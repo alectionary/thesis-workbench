@@ -156,9 +156,9 @@
     }
     .btn:hover:not(:disabled) { filter: brightness(0.95); }
     .btn.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-    .btn.small { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+    .btn.small { padding: 5px 9px; font-size: 12px; border-radius: 6px; white-space: nowrap; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
     .section-header {
       display: flex; justify-content: space-between; align-items: center;
       gap: 12px; margin: 0 0 12px; flex-wrap: wrap;
@@ -189,6 +189,7 @@
       font-size: 13px; font-family: inherit; background: #fff;
     }
     code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+    td:first-child code, td:nth-child(2) code { white-space: nowrap; }
     .toast { font-size: 13px; color: var(--accent); font-weight: 600; }
     .explainer-box {
       background: #fffbeb;
@@ -582,19 +583,54 @@
       );
     }
 
+    function fmtCell(val) {
+      const s = String(val ?? "");
+      if (/^-?\d+\.\d{5,}$/.test(s)) {
+        const n = Number(s);
+        if (Number.isFinite(n)) return n.toFixed(4);
+      }
+      return s;
+    }
+
     async function previewFile(relPath, label) {
       try {
         setToast(`Loading ${relPath}...`);
         const data = await api(`/api/preview?path=${encodeURIComponent(relPath)}`);
         setToast("");
         if (data.kind === "table") {
-          const head = `<tr>${data.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>`;
-          const body = data.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+          const priorityCols = [
+            "model", "n", "df_pub", "df_ours", "cfi_pub", "cfi_ours",
+            "rmsea_pub", "rmsea_ours", "srmr_pub", "srmr_ours", "scaling", "aic_pub", "aic_ours"
+          ];
+          const hasMany = data.headers.length > 10;
+          const keyIdx = hasMany
+            ? priorityCols.map((c) => data.headers.indexOf(c)).filter((i) => i >= 0)
+            : [];
+          const renderTbl = (indices) => {
+            const cols = indices && indices.length ? indices : data.headers.map((_, i) => i);
+            const head = `<tr>${cols.map((i) => `<th>${esc(data.headers[i])}</th>`).join("")}</tr>`;
+            const body = data.rows.map((r) => `<tr>${cols.map((i) => `<td>${esc(fmtCell(r[i]))}</td>`).join("")}</tr>`).join("");
+            return `<div class="preview-table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+          };
+          const toggleHtml = keyIdx.length >= 4
+            ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                <span class="meta">Showing <strong>${keyIdx.length} key comparison columns</strong> (out of ${data.headers.length} total; floats rounded to 4 decimals).</span>
+                <button class="btn secondary small" id="btn-toggle-all-cols">Show All ${data.headers.length} Columns</button>
+              </div>`
+            : "";
           openModal(
             label || relPath,
             `${data.path} · ${data.totalRows} row(s) · read locally from your project folder`,
-            `<div class="preview-table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`
+            `${toggleHtml}<div id="csv-preview-container">${renderTbl(keyIdx.length >= 4 ? keyIdx : null)}</div>`
           );
+          if (keyIdx.length >= 4) {
+            let showingAll = false;
+            document.getElementById("btn-toggle-all-cols").addEventListener("click", (e) => {
+              showingAll = !showingAll;
+              document.getElementById("csv-preview-container").innerHTML = renderTbl(showingAll ? null : keyIdx);
+              e.target.textContent = showingAll ? `Show Key ${keyIdx.length} Columns` : `Show All ${data.headers.length} Columns`;
+            });
+          }
         } else {
           openModal(
             label || relPath,
