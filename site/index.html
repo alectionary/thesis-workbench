@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Thesis Workbench — Local-First Dissertation Verification &amp; Replication</title>
+  <meta name="description" content="A local-first dissertation verification and replication workbench powered by local PubBug. Keep unpublished drafts on 127.0.0.1 while checking chapters, exhibit staleness, and statistical claims." />
+  <meta property="og:title" content="Thesis Workbench — Local-First Dissertation Verification" />
+  <meta property="og:description" content="Verify chapters, track exhibit staleness, triage disagreements, and export a Committee Verification Appendix — 100% locally with zero uploads." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://thesisworkbench.org/" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23111827'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='-apple-system,sans-serif' font-weight='700' font-size='14'>TW</text></svg>" />
+  <style>
+    :root {
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --soft: #f4f4f5;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --muted: #52525b;
+      --subtle: #71717a;
+      --accent: #2563eb;
+      --accent-dark: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bad: #dc2626;
+      --bad-bg: #fee2e2;
+      --code-bg: #0f172a;
+      --code-text: #f8fafc;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Header */
+    header {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .nav-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 650;
+      font-size: 15.5px;
+      letter-spacing: -0.015em;
+    }
+    .brand:hover { text-decoration: none; }
+    .logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #111827;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+    .offline-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+      background: var(--soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .offline-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      flex-shrink: 0;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--accent);
+      color: #fff !important;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s, transform 0.12s, border-color 0.14s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--accent-dark); text-decoration: none; }
+    .btn.secondary {
+      background: var(--surface);
+      color: var(--text) !important;
+      border-color: var(--border);
+    }
+    .btn.secondary:hover { background: var(--soft); }
+    .btn.small { padding: 6px 12px; font-size: 12.5px; border-radius: 7px; }
+
+    /* Sections */
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    section { padding: 56px 0; }
+    section + section { border-top: 1px solid var(--border); }
+
+    /* Hero */
+    .hero { padding: 64px 0 56px; text-align: center; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      margin: 0 auto 16px;
+      max-width: 780px;
+      font-size: clamp(32px, 5vw, 48px);
+      line-height: 1.12;
+      font-weight: 750;
+      letter-spacing: -0.035em;
+      color: var(--text);
+    }
+    .hero p.lead {
+      margin: 0 auto 28px;
+      max-width: 680px;
+      font-size: 17px;
+      color: var(--muted);
+    }
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+    }
+    .privacy-strip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 18px;
+      font-size: 13px;
+      color: var(--muted);
+      box-shadow: var(--shadow);
+    }
+    .privacy-strip span { display: inline-flex; align-items: center; gap: 6px; }
+    .privacy-strip code {
+      background: var(--soft);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    /* Section Headings */
+    .section-head { margin-bottom: 28px; max-width: 720px; }
+    .section-head.centered { margin-left: auto; margin-right: auto; text-align: center; }
+    .section-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .section-head h2 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 3vw, 30px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .section-head p { margin: 0; font-size: 15px; color: var(--muted); }
+
+    /* Install Box */
+    .install-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    .install-tabs {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--soft);
+      padding: 3px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+    .cmd-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13.5px;
+      overflow-x: auto;
+    }
+    .cmd-box code {
+      background: none;
+      padding: 0;
+      color: inherit;
+      white-space: nowrap;
+      font-size: inherit;
+    }
+    .copy-btn {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      font-family: inherit;
+    }
+    .copy-btn:hover { background: rgba(255,255,255,0.2); }
+    .install-notes {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .install-note {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .install-note strong { color: var(--text); display: block; margin-bottom: 2px; font-size: 13px; }
+
+    /* Interactive Preview */
+    .preview-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .preview-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+    .preview-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .preview-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .preview-tab:hover { color: var(--text); background: var(--soft); }
+    .preview-tab.active {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .preview-stage {
+      padding: 20px;
+      background: #f8fafc;
+      text-align: center;
+    }
+    .preview-stage img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      display: block;
+      margin: 0 auto;
+    }
+    .preview-caption {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .preview-caption strong { color: var(--text); }
+
+    /* Feature Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .card p { margin: 0; font-size: 14px; color: var(--muted); }
+    .card code {
+      background: var(--soft);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+
+    /* Pills & Table */
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); }
+    .pill.bad { background: var(--bad-bg); color: var(--bad); }
+    .pill.info { background: var(--accent-soft); color: #1d4ed8; }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow-x: auto;
+      box-shadow: var(--shadow);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--bg);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--subtle);
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Architecture Split */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+    }
+    .split-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+    }
+    .split-card h3 { margin: 6px 0 10px; font-size: 18px; }
+    .split-card ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .split-card li { margin-bottom: 6px; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 32px 0;
+      font-size: 13px;
+      color: var(--subtle);
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { color: var(--muted); }
+
+    @media (max-width: 720px) {
+      .offline-pill, .nav-links .hide-sm { display: none; }
+      .hero { padding: 44px 0 40px; }
+      section { padding: 40px 0; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-inner">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <a class="brand" href="#">
+          <span class="logo">TW</span>
+          <span>Thesis Workbench</span>
+        </a>
+        <span class="offline-pill"><span class="offline-dot"></span>100% Local · Zero Upload</span>
+      </div>
+      <nav class="nav-links" aria-label="Primary">
+        <a class="hide-sm" href="#install">Install</a>
+        <a class="hide-sm" href="#preview">UI Preview</a>
+        <a class="hide-sm" href="#walkthrough">Abbott (2010)</a>
+        <a class="hide-sm" href="#architecture">Architecture</a>
+        <a class="btn small" href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">GitHub &rarr;</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">Open Source · MIT License · Powered by Local PubBug</div>
+        <h1>Verify your dissertation locally before your committee sees it.</h1>
+        <p class="lead">
+          <strong>Thesis Workbench</strong> (<code>thesis-check</code>) is a local-first dissertation verification and replication workbench.
+          Track per-chapter SHA-256 freshness, catch stale tables when scripts change, triage disagreements with two-hypothesis discipline, and export a Committee Verification Appendix — without your unpublished draft ever leaving your machine.
+        </p>
+        <div class="hero-actions">
+          <a class="btn" href="#install">One-Line Install (Mac &amp; Windows)</a>
+          <a class="btn secondary" href="#walkthrough">Explore Abbott (2010) Case Study</a>
+          <a class="btn secondary" href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">View Repository</a>
+        </div>
+        <div class="privacy-strip">
+          <span><span class="offline-dot"></span><strong>Privacy Guarantee:</strong></span>
+          <span><code>allow_network: false</code></span>
+          <span>Binds strictly to <code>127.0.0.1</code></span>
+          <span><strong>$0</strong> &mdash; No AI subscription required</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- One-Line Install -->
+    <section id="install">
+      <div class="container">
+        <div class="section-head centered">
+          <div class="section-label">Quick Install</div>
+          <h2>Zero command line after one paste</h2>
+          <p>Prerequisite: <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js 22+</a> (free installer). Git is optional. Installs local PubBug + Thesis Workbench and creates a double-clickable desktop app.</p>
+        </div>
+
+        <div class="install-card">
+          <div class="install-tabs">
+            <div class="seg-group" role="tablist" aria-label="Operating system">
+              <button class="seg-btn active" type="button" data-os="mac" role="tab" aria-selected="true">macOS (Terminal)</button>
+              <button class="seg-btn" type="button" data-os="win" role="tab" aria-selected="false">Windows 10/11 (PowerShell)</button>
+            </div>
+            <span style="font-size:12.5px;color:var(--subtle);" id="install-meta">Creates <code>~/Applications/Thesis Workbench.app</code></span>
+          </div>
+
+          <div class="cmd-box">
+            <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.sh | bash</code>
+            <button class="copy-btn" type="button" id="copy-install">Copy</button>
+          </div>
+
+          <div class="install-notes">
+            <div class="install-note">
+              <strong>1. Drag &amp; Drop Any Draft</strong>
+              Drop a dissertation <code>.pdf</code>, <code>.docx</code>, <code>.tex</code>, or Markdown chapter straight from Finder or File Explorer.
+            </div>
+            <div class="install-note">
+              <strong>2. Paste a Public Dissertation URL</strong>
+              Fetch a public thesis PDF locally once (such as DigitalCommons@UNL) and run all checks completely offline.
+            </div>
+            <div class="install-note">
+              <strong>3. Explore Bundled Walkthrough</strong>
+              Launch the complete 9-model Abbott (2010) <code>lavaan</code> refit with inline CSV previews and triage cards in one click.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive 4-Tab UI Preview -->
+    <section id="preview">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Local 4-Tab Workspace</div>
+          <h2>Built for multi-month dissertations, not one-off uploads</h2>
+          <p>Switch between the bundled <strong>Abbott (2010)</strong> psychometrics replication and the <strong>In-Progress Draft</strong> demo to inspect all four tabs of the loopback UI.</p>
+        </div>
+
+        <div class="preview-shell">
+          <div class="preview-bar">
+            <div class="preview-tabs" role="tablist" aria-label="Workspace tabs">
+              <button class="preview-tab active" type="button" data-tab="01">1. Chapters &amp; Scope</button>
+              <button class="preview-tab" type="button" data-tab="02">2. Staleness &amp; Compute</button>
+              <button class="preview-tab" type="button" data-tab="03">3. Issues &amp; Blockers</button>
+              <button class="preview-tab" type="button" data-tab="04">4. Defense Dossier</button>
+            </div>
+            <div class="seg-group" aria-label="Dataset selector">
+              <button class="seg-btn active" type="button" data-dataset="abbott">Abbott (2010)</button>
+              <button class="seg-btn" type="button" data-dataset="draft">In-Progress Draft</button>
+            </div>
+          </div>
+
+          <div class="preview-stage">
+            <img id="preview-img" src="images/abbott-01-chapters.svg" alt="Thesis Workbench Chapters and Scope board" />
+          </div>
+
+          <div class="preview-caption">
+            <div id="preview-desc"><strong>Chapters &amp; Scope:</strong> Tracks every chapter&rsquo;s verification status, cross-chapter sample-size (<code>N</code>) consistency, and honest scope accounting for qualitative chapters.</div>
+            <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Read full walkthrough &rarr;</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Capabilities -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Core Capabilities</div>
+          <h2>Deterministic checks with honest scientific triage</h2>
+          <p>Designed for graduate students verifying an in-progress thesis and faculty teaching quantitative methods or replication seminars.</p>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <h3>Content-Addressed Chapter Caching</h3>
+            <p>Caches PubBug results per chapter keyed by <code>(chapter_hashes, pubbug_engine_hash)</code> so editing Chapter 4 never forces a full-dissertation re-audit.</p>
+          </div>
+          <div class="card">
+            <h3>Exhibit-to-Output Staleness</h3>
+            <p>Pins manuscript tables and figures to generating CSV/script SHA-256 hashes. Re-running an R or Python job automatically flags stale exhibits until reconciled.</p>
+          </div>
+          <div class="card">
+            <h3>Two-Hypothesis Triage</h3>
+            <p>Every disagreement tests <strong>Hypothesis 1</strong> (our own estimator, transcription, or matrix-vs-raw-data boundary) before attributing an error to the manuscript.</p>
+          </div>
+          <div class="card">
+            <h3>Sufficient-Statistics Rescues</h3>
+            <p>Missing raw data is not missing evidence. Refit CFA/SEM models directly from published correlation matrices and item SDs in <code>lavaan</code> or <code>OpenMx</code>.</p>
+          </div>
+          <div class="card">
+            <h3>Approved Compute Only</h3>
+            <p>Declared <code>jobs</code> in <code>thesis.yaml</code> never execute silently — scripts require explicit <code>--approve</code> and record reproducible run provenance.</p>
+          </div>
+          <div class="card">
+            <h3>Optional Local AI &amp; Guided Helper</h3>
+            <p>Core checks cost <strong>$0</strong> and run completely offline. Optionally auto-detects local CLI harnesses (Gemini CLI, Antigravity, Claude Code, Codex) or generates IRB-safe copy/paste prompts.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Abbott (2010) Case Study -->
+    <section id="walkthrough">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Bundled Case Study</div>
+          <h2>Replicating Abbott (2010) from sufficient statistics</h2>
+          <p>
+            Refitting all 9 Appendix J CFA models from Table 3.2&rsquo;s <code>37 &times; 37</code> correlation matrix and SDs (<code>N = 296</code>, KMO = <code>0.925</code>) shows how Thesis Workbench separates exact matches, estimator boundaries, printed discrepancies, and transparent self-corrections.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Claim in Abbott (2010)</th>
+                <th>Printed</th>
+                <th>Refit (<code>lavaan</code> / <code>OpenMx</code>)</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Degrees of freedom (all 9 Appendix J models)</td>
+                <td><code>181, 178, 179, 326, 326, 536, 311, 327, 326</code></td>
+                <td>Exact match on all 9</td>
+                <td><span class="pill ok">Match</span></td>
+              </tr>
+              <tr>
+                <td>Refined model SRMR &amp; 5-model AIC parsimony ranking</td>
+                <td>SRMR <code>.057</code> · AIC gap <code>235.09</code></td>
+                <td>SRMR <code>.0578</code> · Identical order (<code>234.12</code>)</td>
+                <td><span class="pill ok">Match</span></td>
+              </tr>
+              <tr>
+                <td>Refined model CFI &amp; RMSEA</td>
+                <td><code>.954</code> / <code>.046</code> (Mplus MLR, <em>c</em> = 1.463)</td>
+                <td><code>.939</code> / <code>.072</code> (Wishart ML)</td>
+                <td><span class="pill info">Explained Boundary</span></td>
+              </tr>
+              <tr>
+                <td>General-factor scaled difference (p. 131)</td>
+                <td>&chi;&sup2;(2) = <code>-21.803</code></td>
+                <td><code>+7.231</code> on <code>1 df</code> (documented formula)</td>
+                <td><span class="pill bad">Open Discrepancy</span></td>
+              </tr>
+              <tr>
+                <td>Initial vs. refined scaled difference (p. 130)</td>
+                <td>&chi;&sup2;(3) = <code>52.457</code></td>
+                <td><code>74.3889</code> via Satorra&ndash;Bentler (2001)</td>
+                <td><span class="pill warn">Self-Correction Logged</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;">
+          <a class="btn small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Abbott (2010) Full Walkthrough &rarr;</a>
+          <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/walkthrough.md" target="_blank" rel="noopener">In-Progress Draft Walkthrough</a>
+          <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">MIT Peer Projects</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture Split -->
+    <section id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-label">Clean Architecture Seam</div>
+          <h2>One engine for math, one workbench for the thesis lifecycle</h2>
+          <p>Thesis Workbench never duplicates forensic detectors — it delegates all deterministic checks to local PubBug with remote endpoints stripped.</p>
+        </div>
+
+        <div class="split-grid">
+          <div class="split-card">
+            <span class="pill info">Forensic Engine</span>
+            <h3>Local PubBug</h3>
+            <ul>
+              <li>Stateless deterministic detectors (<code>Statcheck</code>, <code>GRIM</code>, table &amp; spreadsheet checks)</li>
+              <li><code>dissertation inventory</code>, <code>audit --chapters</code>, <code>validate</code>, <code>verify --ci</code></li>
+              <li><code>matrix</code>, <code>reanalyze</code>, <code>digitize</code>, <code>revision</code>, <code>lean-audit</code>, <code>pdf-links</code></li>
+              <li>Runs strictly offline via <code>PUBBUG_BIN</code> with <code>allow_network: false</code></li>
+            </ul>
+          </div>
+          <div class="split-card">
+            <span class="pill ok">Orchestrator + UI</span>
+            <h3>Thesis Workbench</h3>
+            <ul>
+              <li>Living <code>thesis.yaml</code> manifest &amp; per-chapter SHA-256 verification cache</li>
+              <li>Exhibit-to-output staleness binding &amp; cross-chapter <code>N</code> rollup</li>
+              <li>Approved compute jobs, blocker decisions &amp; two-hypothesis disagreement ledger</li>
+              <li>Loopback <code>127.0.0.1</code> 4-tab UI, <code>vibe-math</code> importer &amp; Committee Dossier export</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div><strong>Thesis Workbench</strong> &middot; MIT License &middot; Copyright &copy; 2026 alectionary</div>
+      <div class="footer-links">
+        <a href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Walkthrough</a>
+        <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">Peer Projects</a>
+        <a href="https://github.com/alectionary/pubbug" target="_blank" rel="noopener">PubBug</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const INSTALL = {
+        mac: {
+          cmd: "curl -fsSL https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.sh | bash",
+          meta: "Creates <code>~/Applications/Thesis Workbench.app</code> and launches it automatically."
+        },
+        win: {
+          cmd: "irm https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.ps1 | iex",
+          meta: "Creates a double-clickable Desktop shortcut (standalone Edge window, no terminal box)."
+        }
+      };
+
+      const cmdEl = document.getElementById("install-cmd");
+      const metaEl = document.getElementById("install-meta");
+      const copyBtn = document.getElementById("copy-install");
+
+      document.querySelectorAll("[data-os]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const os = btn.getAttribute("data-os");
+          document.querySelectorAll("[data-os]").forEach(function (b) {
+            const active = b === btn;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-selected", String(active));
+          });
+          cmdEl.textContent = INSTALL[os].cmd;
+          metaEl.innerHTML = INSTALL[os].meta;
+          copyBtn.textContent = "Copy";
+        });
+      });
+
+      copyBtn.addEventListener("click", function () {
+        navigator.clipboard.writeText(cmdEl.textContent).then(function () {
+          copyBtn.textContent = "Copied!";
+          setTimeout(function () { copyBtn.textContent = "Copy"; }, 1800);
+        });
+      });
+
+      const CAPTIONS = {
+        "01": "<strong>Chapters &amp; Scope:</strong> Tracks every chapter&rsquo;s verification status, cross-chapter sample-size (<code>N</code>) consistency, and honest scope accounting for qualitative chapters.",
+        "02": "<strong>Staleness &amp; Compute:</strong> Cryptographically binds manuscript tables and figures to generating CSV outputs and approved compute jobs, flagging stale chapters immediately.",
+        "03": "<strong>Issues &amp; Blockers:</strong> Separates benign estimator boundaries from genuine printed discrepancies, logs software fallbacks, and records transparent self-corrections.",
+        "04": "<strong>Defense Dossier:</strong> Exports a clean, committee-ready <code>VERIFICATION-APPENDIX.md</code> summarizing verified chapters, pinned hashes, and resolved triage items."
+      };
+
+      const FILES = {
+        abbott: {
+          "01": "images/abbott-01-chapters.svg",
+          "02": "images/abbott-02-staleness.svg",
+          "03": "images/abbott-03-issues.svg",
+          "04": "images/abbott-04-dossier.svg"
+        },
+        draft: {
+          "01": "images/01-chapters.svg",
+          "02": "images/02-staleness.svg",
+          "03": "images/03-issues.svg",
+          "04": "images/04-dossier.svg"
+        }
+      };
+
+      let currentTab = "01";
+      let currentDataset = "abbott";
+      const imgEl = document.getElementById("preview-img");
+      const descEl = document.getElementById("preview-desc");
+
+      function updatePreview() {
+        imgEl.src = FILES[currentDataset][currentTab];
+        descEl.innerHTML = CAPTIONS[currentTab];
+      }
+
+      document.querySelectorAll("[data-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          currentTab = btn.getAttribute("data-tab");
+          document.querySelectorAll("[data-tab]").forEach(function (b) {
+            b.classList.toggle("active", b === btn);
+          });
+          updatePreview();
+        });
+      });
+
+      document.querySelectorAll("[data-dataset]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          currentDataset = btn.getAttribute("data-dataset");
+          document.querySelectorAll("[data-dataset]").forEach(function (b) {
+            b.classList.toggle("active", b === btn);
+          });
+          updatePreview();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
