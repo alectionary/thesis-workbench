@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { exportDossier } from "../src/dossier.mjs";
+import { runAutonomousGeminiAnalysis } from "../src/ai-runner.mjs";
 import { createProjectFromUrl, discoverPdfFromHtml } from "../src/hub.mjs";
 import { importVibeMathStudy, initProject, loadManifest, saveManifest } from "../src/manifest.mjs";
 import {
@@ -508,6 +509,57 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     });
     assert.equal(badRes.statusCode, 500);
     assert.match(badRes.body, /unsafe file path/i);
+
+    // Autonomous one-click Gemini runner (mocked official Gemini API) writes files & refreshes dossier without manual steps
+    const autoRes = await runAutonomousGeminiAnalysis(upJson.activeDir, {
+      pubbugBin: ENGINE_SEAM_PUBBUG,
+      apiKeyOverride: "test-key",
+      fetchImpl: async (url, init) => {
+        assert.match(String(url), /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-2\.5-flash:generateContent/);
+        assert.equal(init.method, "POST");
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          schema: "THESIS_WORKBENCH_BUNDLE_V1",
+                          summary: "Autonomous Gemini pass checked pilot chapter",
+                          files: [{ path: "simulation/auto_check.R", content: "cat('auto\\n')\n" }],
+                          disagreements: [
+                            {
+                              id: "dis-auto-gemini",
+                              chapter: upJson.status.manifest.chapters[0].id,
+                              exhibit: "Pilot check",
+                              reported: "p = 0.0024",
+                              computed: "p = 0.00241",
+                              status: "explained",
+                              hypotheses: [
+                                { side: "ours", statement: "Rounding", tested: true, outcome: "Matches" },
+                                { side: "draft", statement: "Typo", tested: true, outcome: "Refuted" },
+                              ],
+                              resolution: "Rounding only.",
+                            },
+                          ],
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          },
+        };
+      },
+    });
+    assert.equal(autoRes.ok, true);
+    assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "auto_check.R")));
+    assert.match(autoRes.dossierMarkdown, /dis-auto-gemini/);
 
     // Clear project cache & delete local project cleanly (while blocking deletions outside workspaceDir)
     const clearRes = await invokeHandler(handler, "POST", "/api/clear-cache");

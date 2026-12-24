@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
+import { detectAiBackend, runAutonomousGeminiAnalysis, saveSettings } from "./ai-runner.mjs";
 import { exportDossier, generateDossierMarkdown } from "./dossier.mjs";
 import {
   clearAllLocalProjects,
@@ -395,6 +396,49 @@ export function createWorkbenchHandler(
       if (req.method === "GET" && url.pathname === "/api/dossier") {
         const markdown = await generateDossierMarkdown(rootDir);
         sendJson(res, 200, { markdown });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/ai/status") {
+        const aiStatus = await detectAiBackend();
+        sendJson(res, 200, aiStatus);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/settings") {
+        const body = await readJsonBody(req);
+        const key = String(body.geminiApiKey || "").trim();
+        if (!key) {
+          sendJson(res, 400, { error: "Please paste a valid Gemini API key." });
+          return;
+        }
+        await saveSettings({
+          geminiApiKey: key,
+          ...(body.geminiModel ? { geminiModel: String(body.geminiModel) } : {}),
+        });
+        const aiStatus = await detectAiBackend();
+        sendJson(res, 200, { ok: true, ...aiStatus });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/run") {
+        const body = await readJsonBody(req);
+        if (body.geminiApiKey) {
+          await saveSettings({ geminiApiKey: String(body.geminiApiKey).trim() });
+        }
+        try {
+          const result = await runAutonomousGeminiAnalysis(rootDir, {
+            pubbugBin,
+            apiKeyOverride: body.geminiApiKey ? String(body.geminiApiKey).trim() : undefined,
+          });
+          sendJson(res, 200, result);
+        } catch (err) {
+          if (err && err.needsSetup) {
+            sendJson(res, 400, { error: err.message, needsSetup: true });
+            return;
+          }
+          throw err;
+        }
         return;
       }
 

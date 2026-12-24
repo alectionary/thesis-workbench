@@ -315,7 +315,8 @@
       <span class="toast" id="toast"></span>
       <button class="btn ghost small" id="btn-clear-cache" title="Clear cached check results and start fresh">Clear Cache</button>
       <button class="btn secondary small" id="btn-hub">Switch</button>
-      <button class="btn small" id="btn-check-all">Check All</button>
+      <button class="btn secondary small" id="btn-check-all">Check All</button>
+      <button class="btn small" id="btn-run-gemini">Run with Gemini</button>
     </div>
   </header>
 
@@ -379,7 +380,6 @@
 
       <div class="section-header">
         <h3>Refit &amp; Compute Scripts</h3>
-        <button class="btn secondary small" onclick="openAiHelper('refit-r')">Ask Gemini to Write R Refit</button>
       </div>
       <table>
         <thead>
@@ -483,38 +483,22 @@
     </section>
   </main>
 
-  <!-- SIMPLE 2-STEP GEMINI HELPER (ZERO DROPDOWNS, ZERO VISIBLE JSON WALL) -->
+  <!-- ONE-TIME GEMINI SETUP SHEET (ONLY SHOWN IF NO GEMINI CLI OR API KEY IS CONFIGURED) -->
   <div class="modal-backdrop" id="ai-helper-modal" role="dialog" aria-modal="true">
     <div class="modal-card compact">
       <div class="modal-header">
         <div>
-          <strong id="ai-modal-title">Ask Gemini</strong>
-          <div class="meta" id="ai-modal-sub">Only summary numbers are copied — never raw participant data.</div>
+          <strong>Connect Gemini (One-Time Setup)</strong>
+          <div class="meta">Runs the full analysis automatically — no copy/paste, no terminal.</div>
         </div>
         <button class="btn ghost small" id="btn-close-ai-modal">✕</button>
       </div>
       <div class="modal-body">
         <div class="ai-step-row">
-          <div class="ai-step-label">1. Ask your AI</div>
-          <button class="btn" id="btn-copy-open-gemini" style="width:100%;">Copy Question &amp; Open Gemini</button>
-          <div class="ai-alt-links">
-            <span>Or use:</span>
-            <button type="button" id="btn-copy-open-claude">Claude</button>
-            <span>·</span>
-            <button type="button" id="btn-copy-open-chatgpt">ChatGPT</button>
-            <span>·</span>
-            <button type="button" id="btn-copy-prompt-only">Copy only</button>
-          </div>
-          <details class="prompt-peek">
-            <summary style="cursor:pointer;">See what gets copied</summary>
-            <pre id="ai-prompt-peek"></pre>
-          </details>
-        </div>
-
-        <div class="ai-step-row">
-          <div class="ai-step-label">2. Paste the reply to auto-update this report</div>
-          <textarea class="ai-paste" id="ai-paste-input" placeholder="Paste Gemini's reply here..."></textarea>
-          <button class="btn" id="btn-apply-ai-bundle" style="width:100%;">Update Report Automatically</button>
+          <div class="ai-step-label">Gemini API Key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="font-weight:500; font-size:12px; color:var(--accent); margin-left:6px;">Get a free key ↗</a></div>
+          <input type="password" id="gemini-key-input" placeholder="AIza..." style="width:100%; padding:9px 11px; border:1px solid var(--border); border-radius:8px; font-size:14px; margin-bottom:10px;" />
+          <button class="btn" id="btn-save-run-gemini" style="width:100%;">Save Key &amp; Run Full Analysis</button>
+          <div class="meta" style="margin-top:10px;">Saved locally on your laptop only (<code>~/.thesis-workbench/settings.json</code>). Next time, clicking <strong>Run with Gemini</strong> runs immediately in one click.</div>
           <div class="ai-msg" id="ai-msg"></div>
         </div>
       </div>
@@ -584,6 +568,7 @@
       document.getElementById("btn-hub").textContent = hubMode && hasProj ? "Back" : "Switch";
       document.getElementById("btn-check-all").style.display = hubMode ? "none" : "";
       document.getElementById("btn-clear-cache").style.display = hubMode ? "none" : "";
+      document.getElementById("btn-run-gemini").style.display = hubMode ? "none" : "";
       if (hubMode) loadHubProjects();
     }
 
@@ -779,60 +764,43 @@
       }
     }
 
-    async function openAiHelper(task = "triage-h1", disagreementId = "", label = "") {
+    async function runWithGemini(keyOverride = "") {
       if (!currentState || currentState.noProject) return;
-      const titles = {
-        "triage-h1": label ? `Ask Gemini about "${label}"` : "Ask Gemini to Check Disagreement",
-        "refit-r": "Ask Gemini to Write R Refit Script",
-        "digitize-table": "Ask Gemini to Extract Table to CSV",
-      };
-      document.getElementById("ai-modal-title").textContent = titles[task] || "Ask Gemini";
+      const btn = document.getElementById("btn-run-gemini");
       const msg = document.getElementById("ai-msg");
       msg.classList.remove("visible", "error");
-      document.getElementById("ai-paste-input").value = "";
-      document.getElementById("ai-helper-modal").classList.add("open");
-
-      const qs = new URLSearchParams({ task, agentMode: "web_chat", disagreementId });
-      const data = await api(`/api/ai/prompt?${qs.toString()}`);
-      currentAiPrompt = data.prompt;
-      document.getElementById("ai-prompt-peek").textContent = currentAiPrompt;
-    }
-
-    function closeAiHelper() { document.getElementById("ai-helper-modal").classList.remove("open"); }
-
-    async function copyPromptAndOpen(url) {
-      try { await navigator.clipboard.writeText(currentAiPrompt); } catch {}
-      setToast(url ? "Copied — paste in your AI tab." : "Copied.");
-      if (url) window.open(url, "_blank", "noopener");
-    }
-
-    async function applyAiReply() {
-      const rawText = document.getElementById("ai-paste-input").value.trim();
-      const msg = document.getElementById("ai-msg");
-      msg.classList.remove("visible", "error");
-      if (!rawText) {
-        msg.textContent = "Paste the AI reply first.";
-        msg.classList.add("visible", "error");
-        return;
-      }
       try {
-        setToast("Updating report...");
-        const res = await api("/api/ai/apply", {
+        if (!keyOverride) {
+          const st = await api("/api/ai/status");
+          if (!st.configured) {
+            document.getElementById("gemini-key-input").value = "";
+            document.getElementById("ai-helper-modal").classList.add("open");
+            return;
+          }
+        }
+        btn.disabled = true;
+        setToast("Gemini is analyzing dissertation & updating report...");
+        closeAiHelper();
+        const res = await api("/api/ai/run", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rawText }),
+          body: JSON.stringify(keyOverride ? { geminiApiKey: keyOverride } : {}),
         });
         currentState = res.status;
         render();
         document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
-        closeAiHelper();
-        setToast("Report updated.");
+        setToast(`Done: ${res.applied.summary}`);
       } catch (e) {
+        setToast("");
+        document.getElementById("ai-helper-modal").classList.add("open");
         msg.textContent = e.message;
         msg.classList.add("visible", "error");
-        setToast("");
+      } finally {
+        btn.disabled = false;
       }
     }
+
+    function closeAiHelper() { document.getElementById("ai-helper-modal").classList.remove("open"); }
 
     async function runApprovedJob(jobId, cmdText) {
       if (!window.confirm(`Run local script?\n\n${cmdText}`)) return;
@@ -976,7 +944,6 @@
                     <span class="pill ${esc(d.status)}">${esc(d.status)}</span>
                   </div>
                   <div style="display:flex; gap:8px; align-items:center;">
-                    <button class="btn secondary small" onclick='openAiHelper("triage-h1", ${JSON.stringify(d.id)}, ${JSON.stringify(d.exhibit || d.id)})'>Ask Gemini</button>
                     <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
                       ${["open", "explained", "fixed_in_prose", "fixed_in_code", "deferred"]
                         .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`).join("")}
@@ -1106,13 +1073,19 @@
     document.getElementById("btn-import-url").addEventListener("click", importFromUrl);
     document.getElementById("hub-url-input").addEventListener("keydown", (e) => { if (e.key === "Enter") importFromUrl(); });
 
+    document.getElementById("btn-run-gemini").addEventListener("click", () => runWithGemini());
     document.getElementById("btn-close-ai-modal").addEventListener("click", closeAiHelper);
     document.getElementById("ai-helper-modal").addEventListener("click", (e) => { if (e.target.id === "ai-helper-modal") closeAiHelper(); });
-    document.getElementById("btn-copy-open-gemini").addEventListener("click", () => copyPromptAndOpen("https://gemini.google.com/app"));
-    document.getElementById("btn-copy-open-claude").addEventListener("click", () => copyPromptAndOpen("https://claude.ai/new"));
-    document.getElementById("btn-copy-open-chatgpt").addEventListener("click", () => copyPromptAndOpen("https://chatgpt.com/"));
-    document.getElementById("btn-copy-prompt-only").addEventListener("click", () => copyPromptAndOpen(""));
-    document.getElementById("btn-apply-ai-bundle").addEventListener("click", applyAiReply);
+    document.getElementById("btn-save-run-gemini").addEventListener("click", () => {
+      const k = document.getElementById("gemini-key-input").value.trim();
+      if (!k) {
+        const msg = document.getElementById("ai-msg");
+        msg.textContent = "Paste your Gemini API key first.";
+        msg.classList.add("visible", "error");
+        return;
+      }
+      runWithGemini(k);
+    });
 
     document.getElementById("btn-toggle-dis-form").addEventListener("click", () => document.getElementById("disagreement-form").classList.toggle("open"));
     document.getElementById("btn-cancel-dis").addEventListener("click", () => document.getElementById("disagreement-form").classList.remove("open"));
