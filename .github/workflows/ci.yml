@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pubbug_repo:
+        description: "PubBug repository to test the engine seam against (owner/repo)"
+        required: false
+        default: "alectionary/pubbug"
+      pubbug_ref:
+        description: "PubBug branch, tag, or commit SHA to test against"
+        required: false
+        default: "feat/dissertation-engine-seam"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  unit-and-hygiene:
+    name: Syntax, Unit Tests & Repo Hygiene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+      - name: Syntax check all ESM scripts
+        run: npm run check
+      - name: Standalone unit tests (zero external PubBug dependency)
+        run: npm run test:unit
+      - name: Repo hygiene check (commit identity, hostnames, private paths)
+        run: node scripts/check-hygiene.mjs --ci
+
+  pubbug-seam-integration:
+    name: PubBug Engine Seam Integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: thesis-workbench
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ inputs.pubbug_repo || 'alectionary/pubbug' }}
+          ref: ${{ inputs.pubbug_ref || 'feat/dissertation-engine-seam' }}
+          persist-credentials: false
+          path: pubbug
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+      - name: Locate pnpm store
+        id: pnpm-store
+        run: |
+          corepack enable
+          echo "path=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pubbug-pnpm-${{ runner.os }}-${{ hashFiles('pubbug/pnpm-lock.yaml') }}
+          restore-keys: |
+            pubbug-pnpm-${{ runner.os }}-
+      - name: Install PubBug dependencies
+        working-directory: pubbug
+        run: corepack pnpm install --frozen-lockfile
+      - name: Verify PubBug engine-seam version handshake
+        run: |
+          node pubbug/bin/pubbug.mjs version --json
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const out = JSON.parse(execFileSync(process.execPath, ["pubbug/bin/pubbug.mjs", "version", "--json"], { encoding: "utf8" }));
+            if (!out.capabilities.includes("dissertation-chapter-filter")) {
+              throw new Error("Missing dissertation-chapter-filter capability");
+            }
+          '
+      - name: Run thesis-workbench E2E integration suite against PubBug seam
+        working-directory: thesis-workbench
+        env:
+          PUBBUG_BIN: ${{ github.workspace }}/pubbug/bin/pubbug.mjs
+          PUBBUG_OFFLINE_ONLY: "1"
+        run: node --test tests/*.test.mjs
