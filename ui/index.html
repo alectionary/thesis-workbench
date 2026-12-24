@@ -284,20 +284,37 @@
     .ai-msg.error { background: var(--bad-bg); color: var(--bad); }
     .ai-progress-bar {
       display: none;
+      flex-direction: column;
       background: #eff6ff;
       border: 1px solid #93c5fd;
       color: #1e3a8a;
       border-radius: 12px;
       padding: 12px 16px;
       margin-bottom: 16px;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
+      gap: 10px;
       font-size: 13.5px;
     }
     .ai-progress-bar.visible { display: flex; }
     .ai-progress-bar.done { background: var(--ok-bg); border-color: #86efac; color: var(--ok); }
     .ai-progress-bar.error { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
+    .ai-progress-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .ai-log-feed {
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(147, 197, 253, 0.55);
+      border-radius: 8px;
+      padding: 8px 11px;
+      max-height: 112px;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #1e293b;
+    }
+    .ai-progress-bar.done .ai-log-feed { border-color: rgba(134, 239, 172, 0.7); }
+    .ai-progress-bar.error .ai-log-feed { border-color: rgba(252, 165, 165, 0.7); }
+    .ai-log-line { display: flex; gap: 10px; }
+    .ai-log-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); flex-shrink: 0; }
     .spinner {
       width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
       border: 2.5px solid rgba(37, 99, 235, 0.25);
@@ -376,17 +393,20 @@
   <!-- MAIN WORKSPACE -->
   <main id="project-main">
     <div class="ai-progress-bar" id="ai-progress-bar">
-      <div style="display:flex; align-items:center; gap:12px; min-width:0;">
-        <div class="spinner" id="ai-spinner"></div>
-        <div style="min-width:0;">
-          <strong id="ai-progress-title">Running AI analysis...</strong>
-          <div class="meta" id="ai-progress-detail" style="color:inherit; opacity:0.85;"></div>
+      <div class="ai-progress-head">
+        <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+          <div class="spinner" id="ai-spinner"></div>
+          <div style="min-width:0;">
+            <strong id="ai-progress-title">Running AI analysis...</strong>
+            <div class="meta" id="ai-progress-detail" style="color:inherit; opacity:0.85;"></div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+          <span class="meta" id="ai-progress-clock" style="font-family:ui-monospace, monospace; color:inherit;">0:00</span>
+          <button class="btn secondary small" id="btn-cancel-ai">Cancel</button>
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
-        <span class="meta" id="ai-progress-clock" style="font-family:ui-monospace, monospace; color:inherit;">0:00</span>
-        <button class="btn secondary small" id="btn-cancel-ai">Cancel</button>
-      </div>
+      <div class="ai-log-feed" id="ai-log-feed"></div>
     </div>
 
     <div class="subbar">
@@ -898,6 +918,23 @@
       } else {
         title.textContent = run.state === "cancelled" ? "AI analysis cancelled." : `${run.backendName} could not finish.`;
         detail.textContent = run.error || run.message || "";
+      }
+
+      const feed = document.getElementById("ai-log-feed");
+      const logs = Array.isArray(run.logs) ? run.logs : [];
+      if (logs.length > 0) {
+        feed.style.display = "";
+        feed.innerHTML = logs
+          .map((item) => {
+            const m = Math.floor((item.t || 0) / 60);
+            const s = (item.t || 0) % 60;
+            const ts = `${m}:${String(s).padStart(2, "0")}`;
+            return `<div class="ai-log-line"><span class="ai-log-time">${ts}</span><span>${esc(item.text)}</span></div>`;
+          })
+          .join("");
+        feed.scrollTop = feed.scrollHeight;
+      } else {
+        feed.style.display = "none";
       }
     }
 

@@ -504,16 +504,30 @@ export function createWorkbenchHandler(
         const backend = body.backend ? String(body.backend) : "";
         const label = body.label ? String(body.label) : backend || "AI";
         const runId = `run-${Date.now()}`;
+        const startedAt = Date.now();
         activeAiRun = {
           id: runId,
           state: "running",
           backend,
           backendName: label,
-          startedAt: Date.now(),
+          startedAt,
           finishedAt: null,
           message: `Launching ${label}...`,
+          logs: [{ t: 0, text: `Launching ${label}...` }],
           error: "",
           summary: "",
+        };
+
+        const appendLog = (text) => {
+          if (!activeAiRun || activeAiRun.id !== runId) return;
+          const clean = String(text || "").trim();
+          if (!clean) return;
+          const prev = activeAiRun.logs[activeAiRun.logs.length - 1];
+          if (prev && prev.text === clean) return;
+          const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+          activeAiRun.logs.push({ t: elapsedSec, text: clean });
+          if (activeAiRun.logs.length > 80) activeAiRun.logs.shift();
+          activeAiRun.message = clean;
         };
 
         // Run asynchronously so UI gets immediate response + live progress polling
@@ -523,7 +537,7 @@ export function createWorkbenchHandler(
           apiKeyOverride: body.geminiApiKey ? String(body.geminiApiKey).trim() : undefined,
           onProgress: (msg) => {
             if (activeAiRun && activeAiRun.id === runId && activeAiRun.state === "running") {
-              activeAiRun.message = msg;
+              appendLog(msg);
             }
           },
           onChild: (child) => {
@@ -536,7 +550,7 @@ export function createWorkbenchHandler(
               activeAiRun.state = "done";
               activeAiRun.backendName = result.backendName || label;
               activeAiRun.summary = result.applied?.summary || "Updated report.";
-              activeAiRun.message = `Done: ${activeAiRun.summary}`;
+              appendLog(`Done: ${activeAiRun.summary}`);
               activeAiRun.finishedAt = Date.now();
             }
           })
@@ -545,7 +559,7 @@ export function createWorkbenchHandler(
             if (activeAiRun && activeAiRun.id === runId && activeAiRun.state === "running") {
               activeAiRun.state = "error";
               activeAiRun.error = err instanceof Error ? err.message : String(err);
-              activeAiRun.message = activeAiRun.error;
+              appendLog(`Error: ${activeAiRun.error}`);
               activeAiRun.finishedAt = Date.now();
             }
           });

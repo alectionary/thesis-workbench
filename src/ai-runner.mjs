@@ -251,6 +251,31 @@ function buildAutonomousPrompt(status) {
   ].join("\n");
 }
 
+function describeAgyTool(st) {
+  const name = String(st.tool_name || st.tool_info?.name || "tool");
+  const p = st.tool_info?.parameters || {};
+  const rawPath = p.AbsolutePath || p.Path || p.TargetFile || p.DirectoryPath || p.SearchDirectory || "";
+  const shortPath = rawPath ? String(rawPath).split(/[\\/]/).slice(-2).join("/") : "";
+
+  if (name === "view_file" || name === "read_file") {
+    return shortPath ? `Reading ${shortPath}` : "Reading dissertation file";
+  }
+  if (name === "list_dir" || name === "find_by_name") {
+    return shortPath ? `Listing files in ${shortPath}` : "Listing project files";
+  }
+  if (name === "grep_search") {
+    return p.Query ? `Searching for "${String(p.Query).slice(0, 48)}"` : "Searching dissertation text";
+  }
+  if (name === "run_command") {
+    const cmd = String(p.CommandLine || "").trim().replace(/\s+/g, " ");
+    return cmd ? `Running: ${cmd.slice(0, 72)}${cmd.length > 72 ? "…" : ""}` : "Running local inspection command";
+  }
+  if (name === "write_to_file" || name === "replace_file_content" || name === "multi_replace_file_content") {
+    return shortPath ? `Drafting ${shortPath}` : "Drafting update";
+  }
+  return `Using ${name.replace(/_/g, " ")}${shortPath ? ` (${shortPath})` : ""}`;
+}
+
 function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000, onProgress, onChild, streamFormat = "text" }) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(cmd, args, {
@@ -265,6 +290,8 @@ function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000
     let ndjsonBuf = "";
     let finalResponseFromJson = "";
     let streamedText = "";
+    let lastLoggedStepKey = "";
+    let loggedResponseStart = false;
 
     const timer = setTimeout(() => {
       if (settled) return;
@@ -286,15 +313,32 @@ function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000
           try {
             const ev = JSON.parse(trimmed);
             if (ev.event === "init") {
-              onProgress?.("Connected to Google Antigravity (Gemini)...");
+              onProgress?.("Connected to Google Antigravity (Gemini)");
             } else if (ev.event === "step_update") {
               const st = ev.step_update || {};
-              if (st.text_delta) {
+              if (st.step_type === "tool") {
+                const desc = describeAgyTool(st);
+                const key = `${st.step_index}:${st.state}`;
+                if (st.state === "ACTIVE" && key !== lastLoggedStepKey) {
+                  lastLoggedStepKey = key;
+                  onProgress?.(`${desc}...`);
+                } else if (st.state === "DONE" && st.duration_seconds && key !== lastLoggedStepKey) {
+                  lastLoggedStepKey = key;
+                  onProgress?.(`Finished ${desc.toLowerCase()} (${st.duration_seconds.toFixed(1)}s)`);
+                } else if (st.state === "WAITING" && key !== lastLoggedStepKey) {
+                  lastLoggedStepKey = key;
+                  onProgress?.(`Waiting on permission for ${desc}`);
+                }
+              } else if (st.text_delta) {
                 streamedText += st.text_delta;
-                onProgress?.("Writing structured analysis bundle...");
-              } else if (st.step_type && st.step_type !== "user_input") {
-                const nice = String(st.step_type).replace(/_/g, " ");
-                onProgress?.(`Working: ${nice}...`);
+                if (!loggedResponseStart) {
+                  loggedResponseStart = true;
+                  onProgress?.("Writing structured findings & Two-Hypothesis bundle...");
+                }
+              } else if (st.step_type === "agent_response" && st.state === "DONE") {
+                loggedResponseStart = false;
+                const dur = st.duration_seconds ? ` (${st.duration_seconds.toFixed(1)}s)` : "";
+                onProgress?.(`Completed reasoning step${dur}`);
               }
             } else if (ev.event === "result" && ev.result?.response) {
               finalResponseFromJson = String(ev.result.response);
