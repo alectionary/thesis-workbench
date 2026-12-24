@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { initProject, loadManifest, MANIFEST_FILENAME, saveManifest } from "./manifest.mjs";
 import { runChecks } from "./orchestrator.mjs";
@@ -287,4 +287,37 @@ export async function createProjectFromUrl({
     sourceUrl: parsed.href,
     pdfUrl,
   };
+}
+
+export async function deleteLocalProject({ workspaceDir = getDefaultWorkspaceDir(), targetDir }) {
+  const hub = resolve(workspaceDir);
+  const abs = resolve(String(targetDir || ""));
+  const rel = relative(hub, abs);
+  if (!rel || rel.startsWith("..") || rel.includes("../") || rel.includes("..\\")) {
+    throw new Error("Only local projects inside your Thesis Workbench workspace can be deleted.");
+  }
+  await rm(abs, { recursive: true, force: true });
+  return { deleted: abs };
+}
+
+export async function clearAllLocalProjects({ workspaceDir = getDefaultWorkspaceDir() } = {}) {
+  const hub = resolve(workspaceDir);
+  if (!existsSync(hub)) return { deletedCount: 0 };
+  const entries = await readdir(hub, { withFileTypes: true }).catch(() => []);
+  let deletedCount = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    await rm(join(hub, entry.name), { recursive: true, force: true });
+    deletedCount++;
+  }
+  return { deletedCount };
+}
+
+export async function clearProjectCache(projectDir) {
+  const abs = resolve(projectDir);
+  const cacheDir = join(abs, ".thesis-check");
+  if (existsSync(cacheDir)) {
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+  return { cleared: abs };
 }

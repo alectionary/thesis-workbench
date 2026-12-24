@@ -508,6 +508,20 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     });
     assert.equal(badRes.statusCode, 500);
     assert.match(badRes.body, /unsafe file path/i);
+
+    // Clear project cache & delete local project cleanly (while blocking deletions outside workspaceDir)
+    const clearRes = await invokeHandler(handler, "POST", "/api/clear-cache");
+    assert.equal(clearRes.statusCode, 200);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-check")), false);
+
+    const badDelRes = await invokeHandler(handler, "POST", "/api/hub/delete", {
+      dir: path.join(REPO_ROOT, "examples", "abbott-2010"),
+    });
+    assert.equal(badDelRes.statusCode, 500);
+
+    const delRes = await invokeHandler(handler, "POST", "/api/hub/delete", { dir: upJson.activeDir });
+    assert.equal(delRes.statusCode, 200);
+    assert.equal(fs.existsSync(upJson.activeDir), false);
   } finally {
     fs.rmSync(wsDir, { recursive: true, force: true });
   }

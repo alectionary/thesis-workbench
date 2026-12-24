@@ -6,8 +6,11 @@ import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
 import { exportDossier, generateDossierMarkdown } from "./dossier.mjs";
 import {
+  clearAllLocalProjects,
+  clearProjectCache,
   createProjectFromUpload,
   createProjectFromUrl,
+  deleteLocalProject,
   getDefaultWorkspaceDir,
   listHubProjects,
 } from "./hub.mjs";
@@ -136,6 +139,33 @@ export function createWorkbenchHandler(
           workspaceDir: hubDir,
           projects,
         });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/hub/delete") {
+        const body = await readJsonBody(req);
+        if (body.all === true) {
+          const resClear = await clearAllLocalProjects({ workspaceDir: hubDir });
+          if (rootDir && !relative(hubDir, rootDir).startsWith("..")) rootDir = null;
+          const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir });
+          sendJson(res, 200, { ok: true, ...resClear, projects });
+          return;
+        }
+        const resDel = await deleteLocalProject({ workspaceDir: hubDir, targetDir: body.dir });
+        if (rootDir && resolve(rootDir) === resDel.deleted) rootDir = null;
+        const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir });
+        sendJson(res, 200, { ok: true, ...resDel, projects });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/clear-cache") {
+        if (!rootDir) {
+          sendJson(res, 400, { error: "No active project" });
+          return;
+        }
+        await clearProjectCache(rootDir);
+        const status = await getProjectStatus(rootDir);
+        sendJson(res, 200, { ok: true, status });
         return;
       }
 

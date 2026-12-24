@@ -313,6 +313,7 @@
     </div>
     <div class="header-actions">
       <span class="toast" id="toast"></span>
+      <button class="btn ghost small" id="btn-clear-cache" title="Clear cached check results and start fresh">Clear Cache</button>
       <button class="btn secondary small" id="btn-hub">Switch</button>
       <button class="btn small" id="btn-check-all">Check All</button>
     </div>
@@ -339,7 +340,10 @@
       <button class="btn secondary" type="button" id="btn-import-url">Import URL</button>
     </div>
 
-    <div class="hub-section-label">Examples &amp; Your Local Dissertations</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin: 28px 0 10px;">
+      <div class="hub-section-label" style="margin:0;">Examples &amp; Your Local Dissertations</div>
+      <button class="btn ghost small" id="btn-clear-all-local" style="display:none; color:#dc2626;">Delete All Local Cases</button>
+    </div>
     <div class="proj-list" id="hub-projects"></div>
 
     <div class="hub-footer">100% local on 127.0.0.1 · Works on Mac &amp; Windows · Optional Gemini / Claude helper built in</div>
@@ -579,20 +583,70 @@
       document.getElementById("btn-hub").style.display = !hubMode || hasProj ? "" : "none";
       document.getElementById("btn-hub").textContent = hubMode && hasProj ? "Back" : "Switch";
       document.getElementById("btn-check-all").style.display = hubMode ? "none" : "";
+      document.getElementById("btn-clear-cache").style.display = hubMode ? "none" : "";
       if (hubMode) loadHubProjects();
+    }
+
+    async function deleteLocalCase(dir, title, ev) {
+      if (ev) ev.stopPropagation();
+      try {
+        await api("/api/hub/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dir }),
+        });
+        setToast(`Deleted ${title}`);
+        await loadHubProjects();
+        await loadState();
+      } catch (e) {
+        setHubStatus(e.message, { isError: true });
+      }
+    }
+
+    async function clearAllLocalCases() {
+      try {
+        const res = await api("/api/hub/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ all: true }),
+        });
+        setToast(`Cleared ${res.deletedCount} local case(s).`);
+        await loadHubProjects();
+        await loadState();
+      } catch (e) {
+        setHubStatus(e.message, { isError: true });
+      }
+    }
+
+    async function clearCurrentCache() {
+      try {
+        setToast("Clearing cache...");
+        const res = await api("/api/clear-cache", { method: "POST" });
+        currentState = res.status;
+        render();
+        await loadDossier();
+        setToast("Cache cleared — click Check All to run fresh.");
+      } catch (e) {
+        setToast(e.message);
+      }
     }
 
     async function loadHubProjects() {
       try {
         const data = await api("/api/hub/projects");
         const list = data.projects || [];
+        const hasLocal = list.some((p) => p.kind === "local");
+        document.getElementById("btn-clear-all-local").style.display = hasLocal ? "" : "none";
         document.getElementById("hub-projects").innerHTML = list.map((p) => `
           <div class="proj-row" onclick='openProject(${JSON.stringify(p.dir)})'>
             <div>
               <strong>${esc(p.title)}</strong>
               <span class="meta">${esc(p.badge || `${p.chapterCount} chapter(s)`)}</span>
             </div>
-            <span class="btn secondary small">Open</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              ${p.kind === "local" ? `<button class="btn ghost small" style="color:#dc2626;" onclick='deleteLocalCase(${JSON.stringify(p.dir)}, ${JSON.stringify(p.title)}, event)'>Delete</button>` : ""}
+              <span class="btn secondary small">Open</span>
+            </div>
           </div>
         `).join("");
       } catch (e) {
@@ -1002,8 +1056,8 @@
 
     async function checkChapter(chapterId) {
       try {
-        setToast(chapterId ? `Checking ${chapterId}...` : "Checking...");
-        await api("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chapterId }) });
+        setToast(chapterId ? `Checking ${chapterId}...` : "Checking fresh...");
+        await api("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chapterId, useCache: false }) });
         await loadState();
         await loadDossier();
         setToast("Done.");
@@ -1026,6 +1080,8 @@
 
     document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => activateTab(b.dataset.tab)));
     document.getElementById("btn-check-all").addEventListener("click", () => checkChapter(null));
+    document.getElementById("btn-clear-cache").addEventListener("click", clearCurrentCache);
+    document.getElementById("btn-clear-all-local").addEventListener("click", clearAllLocalCases);
     document.getElementById("btn-hub").addEventListener("click", () => showHub(!hubMode || currentState?.noProject));
     document.getElementById("btn-copy-dossier").addEventListener("click", async () => {
       await navigator.clipboard.writeText(document.getElementById("dossier-preview").textContent);
