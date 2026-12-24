@@ -1,0 +1,158 @@
+schema_version: 1
+mode: external_replication
+title: Abbott (2010) — Constructing a Creative Self-Efficacy Inventory (UNL)
+author: Daniel H. Abbott (2010)
+root_document: ""
+engine:
+  pubbug_bin: auto
+  allow_network: false
+chapters:
+  - id: ch3-cfa-models
+    title: "Chapter 3 & Appendix J: CTSE II / CPSE II CFA Models"
+    status: verified
+    sources: [chapters/ch3-measurement-models.md]
+    supplements:
+      - outputs/comparison.csv
+      - outputs/satorra_printed.csv
+      - outputs/matrix_checks.csv
+    checks: [inventory, audit, verify]
+    bindings:
+      - exhibit: Appendix J Nine-Model Comparison
+        produced_by_job: fit-models-r
+        output_files: [outputs/comparison.csv]
+        pinned_output_sha256: 173c644cf29c799b19b432ed978784ebe32c9f0a2ea3c4a4544d287ef412e860
+      - exhibit: "Table 3.2 Matrix Diagnostics (KMO & Eigenvalues)"
+        produced_by_job: fit-models-r
+        output_files: [outputs/matrix_checks.csv]
+        pinned_output_sha256: 8ddbd6302e60307066f53211c4a98157db4b5a7819d4fbe9059ad644be65916f
+      - exhibit: Satorra-Bentler Scaled Difference Checks
+        produced_by_job: fit-models-r
+        output_files: [outputs/satorra_printed.csv]
+        pinned_output_sha256: a2021e06de1f925f0621ca52e825442e045c6b5793af170d0ade564d63a507db
+    lean_dirs: []
+    verified_at: "2026-12-24T19:45:58.335Z"
+    verified_source_sha256: 46b96c44506b4e86dc541f69b5954db8e984129b0260cb99e9ba2908fddb5609
+  - id: ch4-rivals-validity
+    title: "Chapter 4: Rival Parsimony Models & Table 4.1 Validity"
+    status: verified
+    sources: [chapters/ch4-validity-and-rivals.md]
+    supplements: [outputs/comparison.csv]
+    checks: [inventory, audit]
+    bindings:
+      - exhibit: Rival Model AIC Parsimony Ranking
+        produced_by_job: fit-models-r
+        output_files: [outputs/comparison.csv]
+        pinned_output_sha256: 173c644cf29c799b19b432ed978784ebe32c9f0a2ea3c4a4544d287ef412e860
+    lean_dirs: []
+    verified_at: "2026-12-24T19:45:58.408Z"
+    verified_source_sha256: 3539b705f9e5ce3084b41da99cdb1dde27d79018cdeebbf21a7411b247d71c34
+  - id: rq4-interviews
+    title: "Research Question 4: Qualitative Interview Phase (Out of Scope)"
+    status: ready
+    sources: [chapters/ch4-validity-and-rivals.md]
+    supplements: []
+    checks: [inventory]
+    bindings: []
+    lean_dirs: []
+jobs:
+  - id: fit-models-r
+    chapter: ch3-cfa-models
+    runtime: local_shell
+    command: [Rscript, simulation/fit_models.R, out]
+    inputs: [simulation/table32.csv, simulation/fit_models.R]
+    outputs:
+      - outputs/comparison.csv
+      - outputs/satorra_printed.csv
+      - outputs/matrix_checks.csv
+    design_count: 9
+    run_count: 9
+    seeds_detected: false
+invariants:
+  expected_samples:
+    - label: Table 3.2 correlation matrix sample
+      n: 296
+      chapters: [ch3-cfa-models, ch4-rivals-validity]
+  allow_partial_chapters: false
+blockers:
+  - id: blk-mplus-mlr-to-lavaan
+    chapter: ch3-cfa-models
+    kind: engine_fallback
+    source_path: "Mplus 5.2 (MLR on raw participant data, N = 308 -> 296)"
+    fallback: R lavaan 0.6.17 + OpenMx 2.21.11 (Wishart ML on Table 3.2)
+    exact_reproduction: not_possible
+    sufficient_statistics:
+      found: true
+      what: "Table 3.2 37x37 correlation matrix and item SDs (N = 296, min eigen = 0.0851)"
+      sufficient: true
+      why: "Recovers all 9 model dfs, SRMR to ~0.001, unscaled chi-square identities, parsimony order, and Table 4.1 validity correlations; cannot recover raw-data MLR Yuan-Bentler scaling factors"
+    decision:
+      by: person
+      date: 2026-10-29
+      summary: Refit all 9 Appendix J models from Table 3.2 sufficient statistics in both lavaan and OpenMx; keep raw-data MLR scaling limit explicit
+  - id: blk-rq4-qualitative
+    chapter: rq4-interviews
+    kind: out_of_scope
+    source_path: Qualitative interview transcripts (RQ 4)
+    fallback: Explicitly documented as non-covariance phase
+    exact_reproduction: not_possible
+    sufficient_statistics:
+      found: false
+      what: ""
+      sufficient: false
+      why: Qualitative interview coding is not a covariance-structure model
+    decision:
+      by: person
+      date: 2026-10-29
+      summary: Account for RQ 4 explicitly in coverage ledger rather than omitting it
+disagreements:
+  - id: dis-refined-mlr-fit
+    chapter: ch3-cfa-models
+    exhibit: "Refined model CFI & RMSEA (p. 130)"
+    reported: "CFI = .954, RMSEA = .046 (MLR, scaling = 1.463)"
+    computed: "CFI = .939, RMSEA = .072 (Wishart ML on Table 3.2)"
+    source_detector: "job:fit-models-r"
+    status: explained
+    hypotheses:
+      - side: ours
+        statement: Normal-theory ML from a correlation matrix lacks raw-data kurtosis needed for MLR scaling (c = 1.463)
+        tested: true
+        outcome: "Confirmed: SRMR (.057 vs .0578) and implied-structure unscaled chi2 (714.98 vs 715.13) match closely; CFI/RMSEA gap tracks MLR scaling"
+      - side: draft
+        statement: Model specification error in Appendix J
+        tested: true
+        outcome: "Refuted: all 9 Appendix J degrees of freedom match identically"
+    resolution: Explained by estimator boundary (raw-data MLR vs. matrix ML); not an error in Abbott (2010).
+  - id: dis-general-neg-chisq
+    chapter: ch3-cfa-models
+    exhibit: General-factor scaled chi-square difference (p. 131)
+    reported: chi2(2) = -21.803
+    computed: chi2(1) = +7.231 (documented Satorra-Bentler) / +4.023 (non-documented)
+    source_detector: "job:fit-models-r"
+    status: open
+    hypotheses:
+      - side: ours
+        statement: Alternative df or Mplus loglikelihood scaling formula reproduces -21.803 on 2 df
+        tested: true
+        outcome: "Refuted on printed inputs: printed dfs are 179 and 178 (difference = 1, not 2), and neither scaled-difference formula gives -21.803"
+      - side: draft
+        statement: Original hand-calculation or transcription discrepancy in scaled difference line (original Mplus output would settle)
+        tested: true
+        outcome: Consistent with printed summary inputs; substantive conclusion that general factor fits worse still holds
+    resolution: Documented discrepancy on printed line; substantive finding (general factor does not improve fit) still replicates.
+  - id: dis-satorra-formula-self-correction
+    chapter: ch3-cfa-models
+    exhibit: "Initial vs. refined scaled difference (p. 130, CORRECTIONS.md)"
+    reported: chi2(3) = 52.457
+    computed: "52.4568 via (T0-T1)/cd vs. 74.3889 via documented (T0*c0 - T1*c1)/cd"
+    source_detector: "pubbug:reanalyze"
+    status: fixed_in_prose
+    hypotheses:
+      - side: ours
+        statement: Our initial replication note misidentified (T0 - T1)/cd as the documented Satorra-Bentler (2001) formula
+        tested: true
+        outcome: "Confirmed in CORRECTIONS.md (29 Oct 2026): exact decimal recomputation separated the two quotients"
+      - side: draft
+        statement: Printed 52.457 used (T0 - T1)/cd on scaled statistics rather than unscaled numerator
+        tested: true
+        outcome: "Matches 52.4568 to 3 decimals, though original Mplus loglikelihood output is not archived"
+    resolution: "Self-correction logged in CORRECTIONS.md: always verify our own formula identification first."

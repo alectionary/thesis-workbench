@@ -8,8 +8,15 @@ import { generateDossierMarkdown } from "../src/dossier.mjs";
 import { getProjectStatus } from "../src/orchestrator.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DEMO_DIR = join(REPO_ROOT, "examples", "psychometric-dissertation");
 const OUT_DIR = join(REPO_ROOT, "docs", "images");
+
+function getArg(name, fallback) {
+  const idx = process.argv.indexOf(name);
+  return idx >= 0 && idx + 1 < process.argv.length ? process.argv[idx + 1] : fallback;
+}
+
+const DEMO_DIR = resolve(REPO_ROOT, getArg("--dir", "examples/psychometric-dissertation"));
+const PREFIX = getArg("--prefix", "");
 
 function esc(s) {
   return String(s ?? "")
@@ -170,7 +177,7 @@ async function main() {
     .join("");
 
   await writeFile(
-    join(OUT_DIR, "01-chapters.svg"),
+    join(OUT_DIR, `${PREFIX}01-chapters.svg`),
     frameSvg({ title: manifest.title, subtitle, activeTab: "chapters", engineText, kpis, body: cardsSvg, height: 675 }),
     "utf8",
   );
@@ -229,7 +236,7 @@ async function main() {
   `;
 
   await writeFile(
-    join(OUT_DIR, "02-staleness.svg"),
+    join(OUT_DIR, `${PREFIX}02-staleness.svg`),
     frameSvg({ title: manifest.title, subtitle, activeTab: "staleness", engineText, kpis, body: stalenessBody, height: 610 }),
     "utf8",
   );
@@ -239,34 +246,55 @@ async function main() {
     ...(lastCheck?.chapters || []).flatMap((c) => (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f }))),
     ...sampleAlerts.map((a) => ({ chapterId: a.chapterId, severity: a.severity, detector: a.kind, label: a.label, excerpt: a.message })),
   ];
-  const fRows = allFindings
-    .slice(0, 5)
+  const displayRows =
+    allFindings.length > 0
+      ? allFindings.slice(0, 5).map((f) => ({
+          col1: f.chapterId,
+          badge: f.severity,
+          col3: f.detector,
+          col4: f.label,
+          col5: f.excerpt,
+          action: "Triage",
+        }))
+      : (manifest.disagreements || []).slice(0, 5).map((d) => ({
+          col1: d.chapter,
+          badge: d.status,
+          col3: d.id,
+          col4: d.exhibit,
+          col5: `${d.reported} vs ${d.computed}`,
+          action: d.status,
+        }));
+  const fRows = displayRows
     .map((f, i) => {
       const y = 340 + i * 38;
-      const pc = pillColor(f.severity);
+      const pc = pillColor(f.badge);
       return `
-        <text x="52" y="${y}" font-size="12" class="mono" fill="#0f172a">${esc(f.chapterId)}</text>
-        <rect x="200" y="${y - 14}" width="66" height="20" rx="10" fill="${pc.bg}"/>
-        <text x="233" y="${y}" text-anchor="middle" font-size="10" font-weight="700" fill="${pc.fg}">${esc(f.severity)}</text>
-        <text x="284" y="${y}" font-size="12" class="mono" fill="#0f172a">${esc(trunc(f.detector, 22))}</text>
-        <text x="470" y="${y}" font-size="12.5" font-weight="600" fill="#0f172a">${esc(trunc(f.label, 30))}</text>
-        <text x="720" y="${y}" font-size="11.5" class="mono" fill="#526074">${esc(trunc(f.excerpt, 48))}</text>
+        <text x="52" y="${y}" font-size="12" class="mono" fill="#0f172a">${esc(trunc(f.col1, 20))}</text>
+        <rect x="200" y="${y - 14}" width="84" height="20" rx="10" fill="${pc.bg}"/>
+        <text x="242" y="${y}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${pc.fg}">${esc(trunc(String(f.badge).toUpperCase(), 12))}</text>
+        <text x="296" y="${y}" font-size="11.5" class="mono" fill="#0f172a">${esc(trunc(f.col3, 24))}</text>
+        <text x="480" y="${y}" font-size="12" font-weight="600" fill="#0f172a">${esc(trunc(f.col4, 32))}</text>
+        <text x="720" y="${y}" font-size="11.5" class="mono" fill="#526074">${esc(trunc(f.col5, 48))}</text>
         <rect x="1086" y="${y - 15}" width="64" height="24" rx="6" fill="#ffffff" stroke="#dfe5ef"/>
-        <text x="1118" y="${y + 1}" text-anchor="middle" font-size="11" font-weight="600" fill="#1d4ed8">Triage</text>
+        <text x="1118" y="${y + 1}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1d4ed8">${esc(trunc(f.action, 9))}</text>
       `;
     })
     .join("");
 
+  const section3Title =
+    allFindings.length > 0
+      ? "Deterministic PubBug Findings & Cross-Chapter Alerts"
+      : "Recorded Two-Hypothesis Disagreements";
   const blk = manifest.blockers[0];
   const issuesBody = `
-    <text x="36" y="274" font-size="15" font-weight="700" fill="#0f172a">Deterministic PubBug Findings &amp; Cross-Chapter Alerts</text>
+    <text x="36" y="274" font-size="15" font-weight="700" fill="#0f172a">${esc(section3Title)}</text>
     <rect x="36" y="286" width="1128" height="220" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
     <rect x="36" y="286" width="1128" height="32" rx="12" fill="#f1f5f9"/>
     <text x="52" y="307" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
-    <text x="200" y="307" font-size="11" font-weight="700" fill="#526074">SEVERITY</text>
-    <text x="284" y="307" font-size="11" font-weight="700" fill="#526074">DETECTOR</text>
-    <text x="470" y="307" font-size="11" font-weight="700" fill="#526074">FINDING</text>
-    <text x="720" y="307" font-size="11" font-weight="700" fill="#526074">EXCERPT</text>
+    <text x="200" y="307" font-size="11" font-weight="700" fill="#526074">STATUS</text>
+    <text x="296" y="307" font-size="11" font-weight="700" fill="#526074">ID / DETECTOR</text>
+    <text x="480" y="307" font-size="11" font-weight="700" fill="#526074">EXHIBIT / FINDING</text>
+    <text x="720" y="307" font-size="11" font-weight="700" fill="#526074">REPORTED VS COMPUTED</text>
     ${fRows}
 
     <text x="36" y="544" font-size="15" font-weight="700" fill="#0f172a">Software / Data Blockers &amp; Sufficient-Statistics Decisions</text>
@@ -280,7 +308,7 @@ async function main() {
       blk
         ? `
       <text x="52" y="616" font-size="12" class="mono" fill="#0f172a">${esc(blk.id)}</text>
-      <text x="210" y="616" font-size="12.5" font-weight="600" fill="#0f172a">${esc(`${blk.source_path} → ${blk.fallback}`)}</text>
+      <text x="210" y="616" font-size="12" font-weight="600" fill="#0f172a">${esc(trunc(`${blk.source_path} → ${blk.fallback}`, 36))}</text>
       <text x="450" y="616" font-size="12" fill="#15803d">${esc(trunc(blk.sufficient_statistics?.what || "Yes", 42))}</text>
       <text x="770" y="616" font-size="12" fill="#0f172a">${esc(trunc(blk.decision?.summary || "", 52))}</text>
     `
@@ -289,7 +317,7 @@ async function main() {
   `;
 
   await writeFile(
-    join(OUT_DIR, "03-issues.svg"),
+    join(OUT_DIR, `${PREFIX}03-issues.svg`),
     frameSvg({ title: manifest.title, subtitle, activeTab: "issues", engineText, kpis, body: issuesBody, height: 700 }),
     "utf8",
   );
@@ -309,12 +337,12 @@ async function main() {
   `;
 
   await writeFile(
-    join(OUT_DIR, "04-dossier.svg"),
+    join(OUT_DIR, `${PREFIX}04-dossier.svg`),
     frameSvg({ title: manifest.title, subtitle, activeTab: "dossier", engineText, kpis, body: dossierBody, height: 820 }),
     "utf8",
   );
 
-  console.log(`Generated 4 live visual documentation SVGs in ${OUT_DIR}`);
+  console.log(`Generated 4 live visual documentation SVGs (${PREFIX || "default"}) in ${OUT_DIR}`);
 }
 
 main().catch((err) => {

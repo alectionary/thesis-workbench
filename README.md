@@ -6,9 +6,10 @@ Instead of duplicating statistical or forensic detectors—or pushing multi-week
 
 ![Thesis Workbench Chapters Board](docs/images/01-chapters.svg)
 
-> **Visual Guide & Video Script:**
-> - [Step-by-Step Visual Walkthrough (Psychometric Dissertation Demo)](docs/walkthrough.md)
-> - [YouTube Walkthrough Storyboard & Shot List (Grad Students & Professors)](docs/youtube-walkthrough-script.md)
+> **Visual Guides & Walkthroughs:**
+> - [**Abbott (2010) Psychometrics Dissertation: Intro & Full Walkthrough (Grad Students & Professors)**](docs/abbott-2010-walkthrough.md)
+> - [In-Progress Draft Visual Walkthrough (Synthetic Psychometric Demo)](docs/walkthrough.md)
+> - [YouTube Walkthrough Storyboard & Shot List](docs/youtube-walkthrough-script.md)
 
 ## Privacy Guarantee
 

@@ -242,6 +242,27 @@ test("psychometric dissertation example runs clean E2E check against local PubBu
   }
 });
 
+test("Abbott (2010) external replication example validates strictly and runs cleanly via local PubBug", async () => {
+  const srcExample = path.join(REPO_ROOT, "examples", "abbott-2010");
+  const dir = makeTempDir("thesis-wb-abbott-");
+  try {
+    fs.cpSync(srcExample, dir, { recursive: true });
+    const status = await getProjectStatus(dir);
+    assert.equal(status.manifest.mode, "external_replication");
+    assert.equal(status.validation.valid, true, status.validation.errors.join("; "));
+    assert.equal(status.manifest.blockers.length, 2);
+    assert.equal(status.manifest.disagreements.length, 3);
+
+    const report = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG, useCache: false });
+    assert.equal(report.chapters.length, 3);
+    assert.equal(report.rollup.sampleAlerts.length, 0, "Table 3.2 N=296 invariant should hold across Ch. 3 & Ch. 4");
+    const ch3 = report.chapters.find((c) => c.chapterId === "ch3-cfa-models");
+    assert.equal(ch3.staleness.staleCount, 0, "Pinned Abbott 2010 CSVs should be in sync");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("monolithic dissertation init + per-chapter --chapter filtering via PubBug engine seam", async () => {
   const dir = makeTempDir("thesis-wb-mono-");
   try {

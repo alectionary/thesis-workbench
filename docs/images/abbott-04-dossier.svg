@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+  <rect width="1200" height="820" fill="#f5f7fb"/>
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="68" fill="#ffffff"/>
+  <line x1="0" y1="68" x2="1200" y2="68" stroke="#dfe5ef"/>
+  <rect x="36" y="16" width="36" height="36" rx="9" fill="#1d4ed8"/>
+  <text x="54" y="39" text-anchor="middle" font-size="14" font-weight="800" fill="#ffffff">TW</text>
+  <text x="84" y="32" font-size="16" font-weight="700" fill="#0f172a">Abbott (2010) — Constructing a Creative Self-Efficacy Inventory (UNL)</text>
+  <text x="84" y="50" font-size="12" fill="#526074">Mode: external_replication · Author: Daniel H. Abbott (2010) · Verified: 2/3</text>
+  <rect x="1010" y="18" width="154" height="32" rx="8" fill="#1d4ed8"/>
+  <text x="1087" y="39" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Check All Chapters</text>
+
+  <!-- Privacy banner -->
+  <rect x="36" y="80" width="1128" height="30" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="50" y="99" font-size="12" fill="#1e3a8a"><tspan font-weight="700">100% Local Verification Boundary:</tspan> Running on 127.0.0.1 · allow_network: false · PubBug 0.1.0 (8deb222739bac359) · 10 capabilities</text>
+
+  <!-- KPI cards -->
+  
+        <rect x="36" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="50" y="143" font-size="10.5" font-weight="700" fill="#526074">CHAPTERS VERIFIED</text>
+        <text x="50" y="172" font-size="22" font-weight="800" fill="#0f172a">2 / 3</text>
+        <text x="50" y="189" font-size="11" fill="#526074">0 planned · 0 stale</text>
+      
+        <rect x="264" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="278" y="143" font-size="10.5" font-weight="700" fill="#526074">DETERMINISTIC FLAGS</text>
+        <text x="278" y="172" font-size="22" font-weight="800" fill="#15803d">0</text>
+        <text x="278" y="189" font-size="11" fill="#526074">0 cross-chapter N alert</text>
+      
+        <rect x="492" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="506" y="143" font-size="10.5" font-weight="700" fill="#526074">STALE EXHIBITS</text>
+        <text x="506" y="172" font-size="22" font-weight="800" fill="#15803d">0</text>
+        <text x="506" y="189" font-size="11" fill="#526074">Bound tables out of sync</text>
+      
+        <rect x="720" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="734" y="143" font-size="10.5" font-weight="700" fill="#526074">OPEN DISAGREEMENTS</text>
+        <text x="734" y="172" font-size="22" font-weight="800" fill="#b45309">1</text>
+        <text x="734" y="189" font-size="11" fill="#526074">2 blocker logged</text>
+      
+        <rect x="948" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="962" y="143" font-size="10.5" font-weight="700" fill="#526074">INDEXED EXHIBITS</text>
+        <text x="962" y="172" font-size="22" font-weight="800" fill="#0f172a">0</text>
+        <text x="962" y="189" font-size="11" fill="#526074">2 statements · 0 seeds</text>
+      
+
+  <!-- Tabs -->
+  <line x1="36" y1="239" x2="1164" y2="239" stroke="#dfe5ef"/>
+  
+        <text x="46" y="226" font-size="13" font-weight="600" fill="#526074">1. Chapters</text>
+        
+      
+        <text x="169.8" y="226" font-size="13" font-weight="600" fill="#526074">2. Staleness &amp; Compute</text>
+        
+      
+        <text x="379.4" y="226" font-size="13" font-weight="600" fill="#526074">3. Issues, Disagreements &amp; Blockers</text>
+        
+      
+        <text x="690.4" y="226" font-size="13" font-weight="700" fill="#1d4ed8">4. Defense Dossier</text>
+        <rect x="680.4" y="236" width="166.4" height="3" rx="1.5" fill="#1d4ed8"/>
+      
+
+  <!-- Body -->
+  
+    <text x="36" y="274" font-size="15" font-weight="700" fill="#0f172a">Committee &amp; Defense Verification Appendix (VERIFICATION-APPENDIX.md)</text>
+    <rect x="920" y="254" width="244" height="30" rx="8" fill="#1d4ed8"/>
+    <text x="1042" y="274" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Download VERIFICATION-APPENDIX.md</text>
+    <rect x="36" y="294" width="1128" height="496" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
+    <text x="56" y="324" font-size="12" class="mono" fill="#1d4ed8" font-weight="700"># Dissertation Verification &amp; Reproducibility Appendix</text><text x="56" y="342" font-size="12" class="mono" fill="#0f172a" font-weight="400"></text><text x="56" y="360" font-size="12" class="mono" fill="#0f172a" font-weight="400">- **Title:** Abbott (2010) — Constructing a Creative Self-Efficacy Inventory (UNL)</text><text x="56" y="378" font-size="12" class="mono" fill="#0f172a" font-weight="400">- **Author:** Daniel H. Abbott (2010)</text><text x="56" y="396" font-size="12" class="mono" fill="#0f172a" font-weight="400">- **Workflow Mode:** `external_replication`</text><text x="56" y="414" font-size="12" class="mono" fill="#0f172a" font-weight="400">- **Generated At:** 2026-12-24T19:47:16.456Z</text><text x="56" y="432" font-size="12" class="mono" fill="#0f172a" font-weight="400">- **Verification Engine:** PubBug 0.1.0 (`engine 8deb222739bac359`)</text><text x="56" y="450" font-size="12" class="mono" fill="#0f172a" font-weight="400">- **Privacy Boundary:** 100% local execution (`allow_network: false`); unpublished text never transmitted to `pubbug.org`.</text><text x="56" y="468" font-size="12" class="mono" fill="#0f172a" font-weight="400"></text><text x="56" y="486" font-size="12" class="mono" fill="#1d4ed8" font-weight="700">## 1. Chapter Readiness Summary</text><text x="56" y="504" font-size="12" class="mono" fill="#0f172a" font-weight="400"></text><text x="56" y="522" font-size="12" class="mono" fill="#0f172a" font-weight="400">Verified: **2/3** | Stale: **0** | Drafting/Ready: **1** | Planned: **0** | Open Disagreements: **1**</text><text x="56" y="540" font-size="12" class="mono" fill="#0f172a" font-weight="400"></text><text x="56" y="558" font-size="12" class="mono" fill="#0f172a" font-weight="400">| Chapter | Status | Sources | Deterministic Flags | Stale Exhibits | Open Disagreements |</text><text x="56" y="576" font-size="12" class="mono" fill="#0f172a" font-weight="400">| --- | --- | --- | ---: | ---: | ---: |</text><text x="56" y="594" font-size="12" class="mono" fill="#0f172a" font-weight="400">| Chapter 3 &amp; Appendix J: CTSE II / CPSE II CFA Models (`ch3-cfa-models`) | `verified` | `chapters/ch3-measurement-models.md` |…</text><text x="56" y="612" font-size="12" class="mono" fill="#0f172a" font-weight="400">| Chapter 4: Rival Parsimony Models &amp; Table 4.1 Validity (`ch4-rivals-validity`) | `verified` | `chapters/ch4-validity-and-riva…</text><text x="56" y="630" font-size="12" class="mono" fill="#0f172a" font-weight="400">| Research Question 4: Qualitative Interview Phase (Out of Scope) (`rq4-interviews`) | `ready` | `chapters/ch4-validity-and-riv…</text><text x="56" y="648" font-size="12" class="mono" fill="#0f172a" font-weight="400"></text><text x="56" y="666" font-size="12" class="mono" fill="#1d4ed8" font-weight="700">## 2. Exhibit Freshness &amp; Provenance Bindings</text><text x="56" y="684" font-size="12" class="mono" fill="#0f172a" font-weight="400"></text><text x="56" y="702" font-size="12" class="mono" fill="#0f172a" font-weight="400">| Chapter | Exhibit | State | Output Files | Pinned SHA-256 |</text><text x="56" y="720" font-size="12" class="mono" fill="#0f172a" font-weight="400">| --- | --- | --- | --- | --- |</text><text x="56" y="738" font-size="12" class="mono" fill="#0f172a" font-weight="400">| `ch3-cfa-models` | Appendix J Nine-Model Comparison | `in_sync` | `outputs/comparison.csv` | `173c644cf29c` |</text><text x="56" y="756" font-size="12" class="mono" fill="#0f172a" font-weight="400">| `ch3-cfa-models` | Table 3.2 Matrix Diagnostics (KMO &amp; Eigenvalues) | `in_sync` | `outputs/matrix_checks.csv` | `8ddbd6302e60…</text><text x="56" y="774" font-size="12" class="mono" fill="#0f172a" font-weight="400">| `ch3-cfa-models` | Satorra-Bentler Scaled Difference Checks | `in_sync` | `outputs/satorra_printed.csv` | `a2021e06de1f` |</text>
+  
+</svg>
