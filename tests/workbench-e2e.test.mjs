@@ -444,6 +444,70 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.equal(upJson.ok, true);
     assert.equal(upJson.status.manifest.chapters.length, 1);
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "sources", "pilot-chapter.md")));
+
+    // 4. Guided AI Helper prompt + auto-apply bundle updates files, thesis.yaml, and VERIFICATION-APPENDIX.md
+    const promptRes = await invokeHandler(
+      handler,
+      "GET",
+      "/api/ai/prompt?task=triage-h1&agentMode=local_agent",
+    );
+    assert.equal(promptRes.statusCode, 200);
+    const promptJson = JSON.parse(promptRes.body);
+    assert.match(promptJson.prompt, /THESIS_WORKBENCH_BUNDLE_V1/);
+    assert.match(promptJson.prompt, /thesis-check apply/);
+    assert.match(promptJson.prompt, /Hypothesis 1/);
+
+    const geminiReply = [
+      "Here is the Two-Hypothesis check and R verification script:",
+      "```json",
+      JSON.stringify({
+        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        summary: "Added R refit script and resolved pilot rounding check",
+        files: [{ path: "simulation/verify_pilot.R", content: "# R refit check\ncat('ok\\n')\n" }],
+        jobs: [
+          {
+            id: "verify-pilot-r",
+            chapter: upJson.status.manifest.chapters[0].id,
+            command: ["Rscript", "simulation/verify_pilot.R"],
+            inputs: ["simulation/verify_pilot.R"],
+            outputs: [],
+          },
+        ],
+        disagreements: [
+          {
+            id: "dis-pilot-rounding",
+            chapter: upJson.status.manifest.chapters[0].id,
+            exhibit: "Pilot t-test",
+            reported: "p = 0.0024",
+            computed: "p = 0.00241",
+            status: "explained",
+            hypotheses: [
+              { side: "ours", statement: "Rounding to 4 decimals", tested: true, outcome: "Matches exactly" },
+              { side: "draft", statement: "Typo in text", tested: true, outcome: "Refuted" },
+            ],
+            resolution: "4-decimal rounding; consistent.",
+          },
+        ],
+      }),
+      "```",
+    ].join("\n");
+
+    const applyRes = await invokeHandler(handler, "POST", "/api/ai/apply", { rawText: geminiReply });
+    assert.equal(applyRes.statusCode, 200, applyRes.body);
+    const applyJson = JSON.parse(applyRes.body);
+    assert.equal(applyJson.ok, true);
+    assert.deepEqual(applyJson.applied.filesWritten, ["simulation/verify_pilot.R"]);
+    assert.deepEqual(applyJson.applied.disagreementsUpdated, ["dis-pilot-rounding"]);
+    assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "verify_pilot.R")));
+    assert.ok(fs.existsSync(path.join(upJson.activeDir, "VERIFICATION-APPENDIX.md")));
+    assert.match(applyJson.dossierMarkdown, /dis-pilot-rounding/);
+
+    // Traversal attack inside AI bundle must be rejected
+    const badRes = await invokeHandler(handler, "POST", "/api/ai/apply", {
+      bundle: { files: [{ path: "../escape.R", content: "bad" }] },
+    });
+    assert.equal(badRes.statusCode, 500);
+    assert.match(badRes.body, /unsafe file path/i);
   } finally {
     fs.rmSync(wsDir, { recursive: true, force: true });
   }

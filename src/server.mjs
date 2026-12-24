@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateDossierMarkdown } from "./dossier.mjs";
+import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
+import { exportDossier, generateDossierMarkdown } from "./dossier.mjs";
 import {
   createProjectFromUpload,
   createProjectFromUrl,
@@ -11,7 +12,7 @@ import {
   listHubProjects,
 } from "./hub.mjs";
 import { loadManifest, MANIFEST_FILENAME, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
-import { getProjectStatus, runChecks, verifyChapter } from "./orchestrator.mjs";
+import { getProjectStatus, runChecks, runDeclaredJob, verifyChapter } from "./orchestrator.mjs";
 
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
 
@@ -352,6 +353,38 @@ export function createWorkbenchHandler(
       if (req.method === "GET" && url.pathname === "/api/dossier") {
         const markdown = await generateDossierMarkdown(rootDir);
         sendJson(res, 200, { markdown });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/ai/prompt") {
+        const task = url.searchParams.get("task") || "triage-h1";
+        const disagreementId = url.searchParams.get("disagreementId") || "";
+        const agentMode = url.searchParams.get("agentMode") || "web_chat";
+        const status = await getProjectStatus(rootDir);
+        const promptObj = buildAiHelperPrompt({ task, status, disagreementId, agentMode });
+        sendJson(res, 200, { ...promptObj, projectDir: rootDir });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/apply") {
+        const body = await readJsonBody(req);
+        const bundle = body.bundle || extractBundleFromText(body.rawText || "");
+        const result = await applyBundle(rootDir, bundle, { pubbugBin });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/run-job") {
+        const body = await readJsonBody(req);
+        if (!body.jobId || body.approve !== true) {
+          sendJson(res, 400, { error: "Explicit approval (approve: true) and jobId are required." });
+          return;
+        }
+        const jobLog = await runDeclaredJob(rootDir, String(body.jobId), { approve: true });
+        await runChecks(rootDir, { pubbugBin, useCache: true });
+        const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
+        const status = await getProjectStatus(rootDir);
+        sendJson(res, 200, { ok: jobLog.exitCode === 0, jobLog, status, dossierMarkdown: dossier.markdown });
         return;
       }
 

@@ -45,7 +45,14 @@ Use this skill when an author wants to check an **in-progress dissertation** cha
    ```
    Snapshots chapter text and pins all `bindings[].pinned_output_sha256` hashes. Future output edits automatically mark the chapter `stale`.
 
-5. **Export Committee / Defense Verification Dossier:**
+5. **Auto-update the report without manual form-filling (`thesis-check apply`):**
+   When adding scripts, CSV tables, exhibit bindings, blockers, or Two-Hypothesis disagreements, write a single `THESIS_WORKBENCH_BUNDLE_V1` JSON file (e.g., `.thesis-check/agent-bundle.json`) and apply it in one step:
+   ```bash
+   thesis-check apply .thesis-check/agent-bundle.json
+   ```
+   This atomically saves files inside the dissertation folder, updates `thesis.yaml`, re-runs offline local PubBug checks, and automatically regenerates `VERIFICATION-APPENDIX.md`.
+
+6. **Export Committee / Defense Verification Dossier:**
    ```bash
    thesis-check export --out VERIFICATION-APPENDIX.md
    ```

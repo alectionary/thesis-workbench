@@ -1,0 +1,383 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, relative, resolve } from "node:path";
+import { exportDossier } from "./dossier.mjs";
+import { loadManifest, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
+import { getProjectStatus, runChecks } from "./orchestrator.mjs";
+
+const ALLOWED_BUNDLE_FILE_EXTS = new Set([
+  ".r",
+  ".R",
+  ".py",
+  ".csv",
+  ".tsv",
+  ".md",
+  ".txt",
+  ".inp",
+  ".do",
+  ".sas",
+  ".jl",
+  ".json",
+  ".yaml",
+  ".yml",
+]);
+
+function resolveSafeTarget(projectDir, relPath) {
+  if (!relPath || typeof relPath !== "string") {
+    throw new Error("Bundle file path is missing");
+  }
+  const cleaned = relPath.replace(/^\/+/, "");
+  const root = resolve(projectDir);
+  const full = resolve(root, cleaned);
+  const rel = relative(root, full);
+  if (!rel || rel.startsWith("..") || rel.includes("../") || rel.includes("..\\")) {
+    throw new Error(`Refused unsafe file path outside dissertation folder: ${relPath}`);
+  }
+  const extMatch = rel.match(/(\.[^./\\]+)$/);
+  const ext = extMatch ? extMatch[1] : "";
+  if (!ALLOWED_BUNDLE_FILE_EXTS.has(ext)) {
+    throw new Error(`Unsupported file extension in AI bundle: ${rel}`);
+  }
+  return { full, rel: rel.split("\\").join("/") };
+}
+
+export function buildAiHelperPrompt({
+  task = "triage-h1",
+  status,
+  disagreementId = "",
+  agentMode = "web_chat",
+}) {
+  const manifest = status?.manifest || { title: "Dissertation", chapters: [], disagreements: [], blockers: [] };
+  const chaptersSummary = (manifest.chapters || [])
+    .map((c) => `- ${c.id}: ${c.title} (status=${c.status})`)
+    .join("\n");
+
+  const dis =
+    (manifest.disagreements || []).find((d) => d.id === disagreementId) ||
+    (manifest.disagreements || [])[0] ||
+    null;
+
+  const baseRules = [
+    "RULES (NON-NEGOTIABLE):",
+    "1. Test Hypothesis 1 (could our own script, formula, or estimator assumption explain any mismatch?) BEFORE Hypothesis 2 (an error in the dissertation).",
+    "2. Never fabricate computed statistics. If a script must be run locally on the student's laptop to get numbers, output the script and leave disagreement status as \"open\" until executed.",
+    "3. Only reference summary tables/statistics provided here; never request or invent raw participant rows.",
+  ].join("\n");
+
+  let taskInstructions = "";
+  if (task === "refit-r") {
+    taskInstructions = [
+      "TASK: Write a clean, self-contained R script (using `lavaan`) to refit the dissertation's published model(s) from printed summary statistics (e.g., correlation matrix + SDs + N), write `outputs/comparison.csv` comparing published vs. computed fit indices, and register the compute job + exhibit binding so Thesis Workbench tracks freshness automatically.",
+      `Project: ${manifest.title}`,
+      `Chapters:\n${chaptersSummary || "- (none yet)"}`,
+    ].join("\n\n");
+  } else if (task === "digitize-table") {
+    taskInstructions = [
+      "TASK: Convert the printed table I paste below (or attach as a page screenshot) into a clean comma-separated `.csv` file saved under `simulation/` or `outputs/`, verify row/column symmetry or totals, and bind it to the matching chapter exhibit so Thesis Workbench can preview it and track freshness automatically.",
+      `Project: ${manifest.title}`,
+      `Chapters:\n${chaptersSummary || "- (none yet)"}`,
+      "",
+      "[PASTE PRINTED TABLE TEXT OR ATTACH PAGE SCREENSHOT HERE]",
+    ].join("\n\n");
+  } else {
+    const disBlock = dis
+      ? [
+          `Disagreement ID: ${dis.id}`,
+          `Chapter: ${dis.chapter}`,
+          `Exhibit: ${dis.exhibit}`,
+          `Printed in dissertation: ${dis.reported}`,
+          `Computed by our check: ${dis.computed}`,
+          `Current status: ${dis.status}`,
+        ].join("\n")
+      : "Describe the numeric mismatch here: [PASTE PRINTED VS COMPUTED NUMBERS]";
+    taskInstructions = [
+      "TASK: Help me triage this dissertation disagreement using the Two-Hypothesis Rule. First test whether an estimator boundary, scaling factor, rounding rule, or formula choice on our side (Hypothesis 1: ours) explains the difference before considering an author transcription issue (Hypothesis 2: draft). Return an updated disagreement entry so Thesis Workbench refreshes the dashboard and Defense Dossier automatically.",
+      `Project: ${manifest.title}`,
+      disBlock,
+    ].join("\n\n");
+  }
+
+  const bundleFormat = [
+    "AUTO-UPDATE OUTPUT FORMAT (IMPORTANT FOR ZERO-MANUAL-WORK IMPORT):",
+    "End your response with ONE fenced JSON block labeled ```json containing a `THESIS_WORKBENCH_BUNDLE` object matching this exact schema (omit any empty arrays):",
+    "```json",
+    JSON.stringify(
+      {
+        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        summary: "Short plain-English summary of what this update adds or resolves",
+        files: [
+          {
+            path: "simulation/fit_models.R",
+            content: "# optional R/Python script or CSV content",
+          },
+        ],
+        jobs: [
+          {
+            id: "fit-models-r",
+            chapter: manifest.chapters?.[0]?.id || "ch-1",
+            command: ["Rscript", "simulation/fit_models.R"],
+            inputs: ["simulation/fit_models.R"],
+            outputs: ["outputs/comparison.csv"],
+            design_count: 1,
+            run_count: 0,
+          },
+        ],
+        bindings: [
+          {
+            chapter: manifest.chapters?.[0]?.id || "ch-1",
+            exhibit: "Model Comparison Table",
+            produced_by_job: "fit-models-r",
+            output_files: ["outputs/comparison.csv"],
+          },
+        ],
+        disagreements: [
+          {
+            id: dis?.id || "dis-1",
+            chapter: dis?.chapter || manifest.chapters?.[0]?.id || "ch-1",
+            exhibit: dis?.exhibit || "Table / Page reference",
+            reported: dis?.reported || "Printed value",
+            computed: dis?.computed || "Computed value",
+            status: "explained",
+            hypotheses: [
+              {
+                side: "ours",
+                statement: "Hypothesis 1 (check our code/formula/estimator first)",
+                tested: true,
+                outcome: "Exact test result",
+              },
+              {
+                side: "draft",
+                statement: "Hypothesis 2 (check dissertation prose/table)",
+                tested: true,
+                outcome: "Exact test result",
+              },
+            ],
+            resolution: "Concise plain-English verdict",
+          },
+        ],
+        blockers: [],
+      },
+      null,
+      2,
+    ),
+    "```",
+  ].join("\n");
+
+  const localAgentFooter =
+    agentMode === "local_agent"
+      ? [
+          "",
+          "LOCAL AGENT AUTO-UPDATE STEPS (RUN AUTOMATICALLY WITHOUT MANUAL FORM FILLING):",
+          "1. Write the bundle JSON to `.thesis-check/agent-bundle.json` inside the dissertation project folder.",
+          "2. Run `thesis-check apply .thesis-check/agent-bundle.json` (this atomically saves files, updates `thesis.yaml`, re-runs offline local PubBug checks, and regenerates `VERIFICATION-APPENDIX.md`).",
+          "3. If a new R/Python compute script needs to run, show the exact command and ask the user for approval before running `thesis-check run <job-id> --approve`, then run `thesis-check check && thesis-check export` so the report refreshes automatically.",
+        ].join("\n")
+      : [
+          "",
+          "After you respond, I will paste your message back into Thesis Workbench and click 'Apply & Auto-Update Report' to save any scripts/CSVs, update the triage cards, re-run offline checks, and regenerate VERIFICATION-APPENDIX.md automatically.",
+        ].join("\n");
+
+  return {
+    task,
+    agentMode,
+    privacyNote:
+      "IRB & Privacy Check: This prompt contains ONLY summary numbers shown above — never raw participant datasets. Use your university Google Workspace Gemini (or de-identified public text) whenever working on sensitive drafts.",
+    prompt: `${taskInstructions}\n\n${baseRules}\n\n${bundleFormat}\n${localAgentFooter}`,
+  };
+}
+
+export function extractBundleFromText(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) {
+    throw new Error("Paste the AI assistant's response first.");
+  }
+
+  // 1. Prefer fenced JSON block containing THESIS_WORKBENCH_BUNDLE_V1 (or any valid bundle JSON)
+  const jsonFences = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/gi)];
+  for (let i = jsonFences.length - 1; i >= 0; i--) {
+    try {
+      const parsed = JSON.parse(jsonFences[i][1].trim());
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if (
+          parsed.schema === "THESIS_WORKBENCH_BUNDLE_V1" ||
+          parsed.files ||
+          parsed.disagreements ||
+          parsed.blockers ||
+          parsed.jobs ||
+          parsed.bindings
+        ) {
+          return parsed;
+        }
+      }
+    } catch {
+      // try earlier fence
+    }
+  }
+
+  // 2. Try parsing entire input as raw JSON
+  if (text.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      // fall through
+    }
+  }
+
+  // 3. Graceful fallback: if Gemini/Claude returned a plain ```r or ```csv code block without JSON, auto-package it!
+  const rMatch = text.match(/```(?:r|R)\s*\n([\s\S]*?)```/);
+  if (rMatch) {
+    return {
+      schema: "THESIS_WORKBENCH_BUNDLE_V1",
+      summary: "Imported R script from AI assistant response",
+      files: [{ path: "simulation/ai_refit.R", content: rMatch[1] }],
+      jobs: [
+        {
+          id: "ai-refit-r",
+          chapter: "",
+          command: ["Rscript", "simulation/ai_refit.R"],
+          inputs: ["simulation/ai_refit.R"],
+          outputs: [],
+        },
+      ],
+    };
+  }
+
+  const csvMatch = text.match(/```csv\s*\n([\s\S]*?)```/i);
+  if (csvMatch) {
+    return {
+      schema: "THESIS_WORKBENCH_BUNDLE_V1",
+      summary: "Imported CSV table from AI assistant response",
+      files: [{ path: "outputs/ai_extracted_table.csv", content: csvMatch[1] }],
+    };
+  }
+
+  throw new Error(
+    "Could not find a THESIS_WORKBENCH_BUNDLE JSON block (or ```r / ```csv block) in the pasted response. Copy the full reply from Gemini/Claude including the ```json block.",
+  );
+}
+
+export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
+  if (!bundle || typeof bundle !== "object") {
+    throw new Error("Invalid bundle payload");
+  }
+  const rootDir = resolve(projectDir);
+  const { manifest } = await loadManifest(rootDir);
+  const defaultChapter = manifest.chapters[0]?.id || "";
+  const validChapterIds = new Set(manifest.chapters.map((c) => c.id));
+  const pickChapter = (id) => (id && validChapterIds.has(id) ? id : defaultChapter);
+
+  const applied = {
+    summary: String(bundle.summary || "Applied AI helper bundle"),
+    filesWritten: [],
+    jobsUpdated: [],
+    bindingsAdded: [],
+    disagreementsUpdated: [],
+    blockersUpdated: [],
+  };
+
+  // 1. Write declared project files safely inside rootDir
+  for (const f of Array.isArray(bundle.files) ? bundle.files : []) {
+    if (!f || !f.path || typeof f.content !== "string") continue;
+    const safe = resolveSafeTarget(rootDir, f.path);
+    await mkdir(dirname(safe.full), { recursive: true });
+    await writeFile(safe.full, f.content, "utf8");
+    applied.filesWritten.push(safe.rel);
+  }
+
+  // 2. Register or update declared compute jobs (never silently executed!)
+  for (const j of Array.isArray(bundle.jobs) ? bundle.jobs : []) {
+    if (!j || !j.id) continue;
+    const entry = {
+      id: String(j.id),
+      chapter: pickChapter(j.chapter),
+      runtime: String(j.runtime || "local_shell"),
+      command: Array.isArray(j.command) ? j.command.map(String) : [],
+      inputs: Array.isArray(j.inputs) ? j.inputs.map(String) : [],
+      outputs: Array.isArray(j.outputs) ? j.outputs.map(String) : [],
+      ...(j.design_count !== undefined ? { design_count: Number(j.design_count) } : {}),
+      ...(j.run_count !== undefined ? { run_count: Number(j.run_count) } : {}),
+      seeds_detected: Boolean(j.seeds_detected),
+    };
+    const idx = manifest.jobs.findIndex((x) => x.id === entry.id);
+    if (idx >= 0) manifest.jobs[idx] = { ...manifest.jobs[idx], ...entry };
+    else manifest.jobs.push(entry);
+    applied.jobsUpdated.push(entry.id);
+  }
+
+  // 3. Add or update exhibit-to-output freshness bindings
+  for (const b of Array.isArray(bundle.bindings) ? bundle.bindings : []) {
+    if (!b || !b.exhibit || !Array.isArray(b.output_files) || b.output_files.length === 0) continue;
+    const chId = pickChapter(b.chapter);
+    const ch = manifest.chapters.find((c) => c.id === chId);
+    if (!ch) continue;
+    const existing = ch.bindings.find((x) => x.exhibit === b.exhibit);
+    const binding = {
+      exhibit: String(b.exhibit),
+      ...(b.produced_by_job ? { produced_by_job: String(b.produced_by_job) } : {}),
+      output_files: b.output_files.map(String),
+      pinned_output_sha256: existing?.pinned_output_sha256 || "",
+    };
+    if (existing) Object.assign(existing, binding);
+    else ch.bindings.push(binding);
+    applied.bindingsAdded.push(`${ch.id}:${binding.exhibit}`);
+  }
+
+  // 4. Upsert Two-Hypothesis disagreements
+  for (const d of Array.isArray(bundle.disagreements) ? bundle.disagreements : []) {
+    if (!d) continue;
+    const id = String(d.id || `dis-${manifest.disagreements.length + 1}`);
+    const status = VALID_DISAGREEMENT_STATUSES.has(d.status) ? d.status : "open";
+    const existing = manifest.disagreements.find((x) => x.id === id);
+    const next = {
+      id,
+      chapter: pickChapter(d.chapter || existing?.chapter),
+      exhibit: String(d.exhibit ?? existing?.exhibit ?? ""),
+      reported: String(d.reported ?? existing?.reported ?? ""),
+      computed: String(d.computed ?? existing?.computed ?? ""),
+      source_detector: String(d.source_detector ?? existing?.source_detector ?? "ai-helper"),
+      status,
+      hypotheses: Array.isArray(d.hypotheses) ? d.hypotheses : existing?.hypotheses || [],
+      resolution: String(d.resolution ?? existing?.resolution ?? ""),
+      ...(d.evidence_image || existing?.evidence_image
+        ? { evidence_image: String(d.evidence_image || existing.evidence_image) }
+        : {}),
+      ...(d.evidence_caption || existing?.evidence_caption
+        ? { evidence_caption: String(d.evidence_caption || existing.evidence_caption) }
+        : {}),
+    };
+    if (existing) Object.assign(existing, next);
+    else manifest.disagreements.push(next);
+    applied.disagreementsUpdated.push(id);
+  }
+
+  // 5. Upsert blockers
+  for (const b of Array.isArray(bundle.blockers) ? bundle.blockers : []) {
+    if (!b) continue;
+    const id = String(b.id || `blk-${manifest.blockers.length + 1}`);
+    const entry = {
+      ...b,
+      id,
+      chapter: pickChapter(b.chapter),
+    };
+    const idx = manifest.blockers.findIndex((x) => x.id === id);
+    if (idx >= 0) manifest.blockers[idx] = entry;
+    else manifest.blockers.push(entry);
+    applied.blockersUpdated.push(id);
+  }
+
+  await saveManifest(rootDir, manifest);
+
+  // 6. Automatically re-run offline local PubBug checks and regenerate VERIFICATION-APPENDIX.md!
+  const report = await runChecks(rootDir, { pubbugBin, useCache: true });
+  const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
+  const status = await getProjectStatus(rootDir);
+
+  return {
+    ok: true,
+    applied,
+    report,
+    status,
+    dossierPath: dossier.outPath,
+    dossierMarkdown: dossier.markdown,
+  };
+}

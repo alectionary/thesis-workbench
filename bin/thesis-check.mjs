@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import { applyBundle, extractBundleFromText } from "../src/ai-helper.mjs";
 import { exportDossier } from "../src/dossier.mjs";
 import { importVibeMathStudy, initProject } from "../src/manifest.mjs";
 import {
@@ -21,6 +23,7 @@ const USAGE = [
   "  thesis-check check [chapter-id] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
   "  thesis-check verify-chapter <chapter-id> [--dir <dir>] [--json]",
   "  thesis-check run <job-id> [--dir <dir>] --approve [--json]",
+  "  thesis-check apply <bundle.json> [--dir <dir>] [--pubbug <path>] [--json]",
   "  thesis-check export [--dir <dir>] [--out <file>]",
   "  thesis-check import-vibemath <study-dir> [--out <dir>]",
   "  thesis-check app [--port <4321>] [--workspace <dir>] [--open]",
@@ -173,6 +176,28 @@ export async function runCli(argv) {
       );
     }
     return log.exitCode === 0 ? 0 : 1;
+  }
+
+  if (cmd === "apply") {
+    const bundlePath = pos[0];
+    if (!bundlePath) {
+      console.error("Usage: thesis-check apply <bundle.json> [--dir <dir>]");
+      return 1;
+    }
+    const targetDir = resolve(dirFlag || process.cwd());
+    const raw = await readFile(resolve(bundlePath), "utf8");
+    const bundle = extractBundleFromText(raw);
+    const res = await applyBundle(targetDir, bundle, { pubbugBin });
+    if (jsonMode) {
+      console.log(JSON.stringify({ ok: res.ok, applied: res.applied, dossierPath: res.dossierPath }, null, 2));
+    } else {
+      console.log(`Applied bundle: ${res.applied.summary}`);
+      console.log(
+        `  files=${res.applied.filesWritten.length} jobs=${res.applied.jobsUpdated.length} bindings=${res.applied.bindingsAdded.length} disagreements=${res.applied.disagreementsUpdated.length} blockers=${res.applied.blockersUpdated.length}`,
+      );
+      console.log(`Auto-refreshed checks and updated ${res.dossierPath}`);
+    }
+    return 0;
   }
 
   if (cmd === "export") {

@@ -407,6 +407,35 @@
     }
     .proj-card.is-active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12); }
     .pdf-frame { width: 100%; height: 72vh; border: 1px solid var(--border); border-radius: 8px; }
+    .ai-step {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+      margin-bottom: 12px;
+    }
+    .ai-step-title {
+      font-size: 13px; font-weight: 800; color: var(--accent);
+      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px;
+    }
+    .ai-prompt-box {
+      width: 100%; min-height: 170px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 10px;
+    }
+    .ai-paste-box {
+      width: 100%; min-height: 130px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; background: #fff; color: var(--text); border-radius: 8px; padding: 10px;
+    }
+    .privacy-note {
+      background: #fefce8; border: 1px solid #fde047; color: #713f12;
+      border-radius: 8px; padding: 8px 11px; font-size: 12.5px; margin-bottom: 10px;
+    }
+    .ai-result-banner {
+      display: none; background: var(--ok-bg); border: 1px solid #86efac; color: var(--ok);
+      border-radius: 8px; padding: 10px 12px; font-size: 13px; font-weight: 600; margin-top: 10px;
+    }
+    .ai-result-banner.visible { display: block; }
+    .ai-result-banner.error { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
     @media (max-width: 820px) {
       .stepper { grid-template-columns: 1fr 1fr; }
       .dis-body { grid-template-columns: 1fr; }
@@ -426,6 +455,7 @@
     </div>
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
       <span class="toast" id="toast"></span>
+      <button class="btn secondary" id="btn-ai-helper">Ask Gemini / AI Helper</button>
       <button class="btn secondary" id="btn-hub">Start / Switch Dissertation</button>
       <button class="btn secondary" id="btn-refresh">Refresh</button>
       <button class="btn" id="btn-check-all">Check All Chapters</button>
@@ -538,11 +568,14 @@
 
       <div class="section-header">
         <h3>Declared Compute &amp; Simulation Jobs</h3>
-        <span class="meta">Run from terminal with <code>thesis-check run &lt;job-id&gt; --approve</code> (never silently executed).</span>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <span class="meta">Never silently executed — click <strong>Approve &amp; Run</strong> to run locally and auto-refresh the report.</span>
+          <button class="btn secondary small" onclick="openAiHelper('refit-r')">Ask Gemini to Write R Refit</button>
+        </div>
       </div>
       <table>
         <thead>
-          <tr><th>Job ID</th><th>Chapter</th><th>Design Coverage</th><th>Command</th><th>Last Run / Exit</th></tr>
+          <tr><th>Job ID</th><th>Chapter</th><th>Design Coverage</th><th>Command</th><th>Last Run / Exit</th><th>Action</th></tr>
         </thead>
         <tbody id="jobs-body"></tbody>
       </table>
@@ -656,6 +689,67 @@
     </section>
   </main>
 
+  <div class="modal-backdrop" id="ai-helper-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <strong>Guided AI Helper (Gemini / Claude / ChatGPT — Auto-Updates Report)</strong>
+          <div class="meta">No API key or terminal needed · 100% TOS-safe · Paste reply back to auto-update cards &amp; Defense Dossier</div>
+        </div>
+        <button class="btn secondary small" id="btn-close-ai-modal">Close (Esc)</button>
+      </div>
+      <div class="modal-body">
+        <div class="ai-step">
+          <div class="ai-step-title">Step 1 · Choose What You Want Help With</div>
+          <div class="form-grid" style="margin-bottom:0;">
+            <div>
+              <label for="ai-task-select">Task</label>
+              <select id="ai-task-select">
+                <option value="triage-h1">Test Hypothesis 1 on a Disagreement (check our work first)</option>
+                <option value="refit-r">Write an R (lavaan) Refit Script from a Printed Table</option>
+                <option value="digitize-table">Transcribe a Printed Table into CSV</option>
+              </select>
+            </div>
+            <div>
+              <label for="ai-mode-select">How You Are Running the AI</label>
+              <select id="ai-mode-select">
+                <option value="web_chat">Web Chat (University Gemini / Free Gemini / Claude / ChatGPT)</option>
+                <option value="local_agent">Local Coding Agent (Antigravity / Gemini CLI / Claude Code / Codex)</option>
+              </select>
+            </div>
+            <div id="ai-dis-wrap">
+              <label for="ai-dis-select">Disagreement</label>
+              <select id="ai-dis-select"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="ai-step">
+          <div class="ai-step-title">Step 2 · Copy This Pre-Filled Prompt &amp; Open Your AI</div>
+          <div class="privacy-note" id="ai-privacy-note"></div>
+          <textarea class="ai-prompt-box" id="ai-prompt-text" readonly></textarea>
+          <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+            <button class="btn" id="btn-copy-open-gemini">Copy Prompt &amp; Open Gemini</button>
+            <button class="btn secondary" id="btn-copy-open-claude">Copy &amp; Open Claude</button>
+            <button class="btn secondary" id="btn-copy-open-chatgpt">Copy &amp; Open ChatGPT</button>
+            <button class="btn secondary" id="btn-copy-prompt-only">Copy Prompt Only</button>
+          </div>
+        </div>
+
+        <div class="ai-step" style="margin-bottom:0;">
+          <div class="ai-step-title">Step 3 · Paste the AI's Reply Back Here (Auto-Updates Report — No Manual Forms)</div>
+          <div class="meta" style="margin-bottom:8px;">Paste the full response containing the <code>THESIS_WORKBENCH_BUNDLE</code> JSON block (or an <code>```r</code> / <code>```csv</code> block). Thesis Workbench automatically saves files, updates triage cards, re-runs offline PubBug checks, and refreshes <code>VERIFICATION-APPENDIX.md</code>.</div>
+          <textarea class="ai-paste-box" id="ai-paste-input" placeholder="Paste Gemini's / Claude's full response here..."></textarea>
+          <div style="display:flex; gap:8px; margin-top:10px; align-items:center; flex-wrap:wrap;">
+            <button class="btn" id="btn-apply-ai-bundle">Apply &amp; Auto-Update Report</button>
+            <span class="meta">Code is never run silently — any new R/Python job appears on Tab 2 for 1-click approval.</span>
+          </div>
+          <div class="ai-result-banner" id="ai-result-banner"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="preview-modal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
@@ -702,7 +796,104 @@
         : "Start / Switch Dissertation";
       document.getElementById("btn-check-all").style.display = hubMode ? "none" : "";
       document.getElementById("btn-refresh").style.display = hubMode ? "none" : "";
+      document.getElementById("btn-ai-helper").style.display = hubMode ? "none" : "";
       if (hubMode) loadHubProjects();
+    }
+
+    async function refreshAiPrompt() {
+      const task = document.getElementById("ai-task-select").value;
+      const agentMode = document.getElementById("ai-mode-select").value;
+      const disId = document.getElementById("ai-dis-select").value || "";
+      document.getElementById("ai-dis-wrap").style.display = task === "triage-h1" ? "" : "none";
+      const qs = new URLSearchParams({ task, agentMode, disagreementId: disId });
+      const data = await api(`/api/ai/prompt?${qs.toString()}`);
+      document.getElementById("ai-privacy-note").textContent = data.privacyNote;
+      document.getElementById("ai-prompt-text").value = data.prompt;
+    }
+
+    async function openAiHelper(task = "triage-h1", disagreementId = "") {
+      if (!currentState || currentState.noProject) {
+        setHubStatus("Open a dissertation project first, then click Ask Gemini / AI Helper.", true);
+        return;
+      }
+      const disList = currentState.manifest?.disagreements || [];
+      const disSel = document.getElementById("ai-dis-select");
+      disSel.innerHTML = disList.length
+        ? disList.map((d) => `<option value="${esc(d.id)}">${esc(d.id)} — ${esc(d.exhibit || d.chapter)}</option>`).join("")
+        : `<option value="">(New disagreement)</option>`;
+      document.getElementById("ai-task-select").value = task;
+      if (disagreementId) disSel.value = disagreementId;
+      document.getElementById("ai-result-banner").classList.remove("visible", "error");
+      document.getElementById("ai-helper-modal").classList.add("open");
+      await refreshAiPrompt();
+    }
+
+    function closeAiHelper() {
+      document.getElementById("ai-helper-modal").classList.remove("open");
+    }
+
+    async function copyPromptAndMaybeOpen(targetUrl) {
+      const txt = document.getElementById("ai-prompt-text").value;
+      try {
+        await navigator.clipboard.writeText(txt);
+      } catch {
+        document.getElementById("ai-prompt-text").select();
+        document.execCommand("copy");
+      }
+      setToast(targetUrl ? "Copied prompt! Paste it into your AI tab." : "Copied prompt to clipboard.");
+      if (targetUrl) window.open(targetUrl, "_blank", "noopener");
+    }
+
+    async function applyPastedAiBundle() {
+      const rawText = document.getElementById("ai-paste-input").value.trim();
+      const banner = document.getElementById("ai-result-banner");
+      banner.classList.remove("visible", "error");
+      if (!rawText) {
+        banner.textContent = "Paste the AI assistant's reply above first.";
+        banner.classList.add("visible", "error");
+        return;
+      }
+      try {
+        setToast("Applying AI bundle, re-running offline checks & updating Defense Dossier...");
+        const res = await api("/api/ai/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rawText }),
+        });
+        currentState = res.status;
+        render();
+        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
+        const a = res.applied;
+        banner.textContent = `Updated report automatically: ${a.summary} (files: ${a.filesWritten.length}, jobs: ${a.jobsUpdated.length}, bindings: ${a.bindingsAdded.length}, disagreements: ${a.disagreementsUpdated.length}). Offline checks & VERIFICATION-APPENDIX.md refreshed!`;
+        banner.classList.add("visible");
+        document.getElementById("ai-paste-input").value = "";
+        setToast("Report auto-updated.");
+      } catch (e) {
+        banner.textContent = e.message;
+        banner.classList.add("visible", "error");
+        setToast("");
+      }
+    }
+
+    async function runApprovedJob(jobId, cmdText) {
+      const ok = window.confirm(
+        `Approve running this declared local script?\n\n${cmdText}\n\nOutputs will be saved locally and your report will refresh automatically.`
+      );
+      if (!ok) return;
+      try {
+        setToast(`Running local job ${jobId}...`);
+        const res = await api("/api/run-job", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jobId, approve: true }),
+        });
+        currentState = res.status;
+        render();
+        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
+        setToast(`Job ${jobId} finished (exit ${res.jobLog.exitCode}) — report refreshed.`);
+      } catch (e) {
+        setToast(`Error: ${e.message}`);
+      }
     }
 
     async function loadHubProjects() {
@@ -1035,16 +1226,20 @@
 
       const jobs = manifest.jobs || [];
       document.getElementById("jobs-body").innerHTML = jobs.length
-        ? jobs.map((j) => `
+        ? jobs.map((j) => {
+            const cmdStr = (j.command || []).join(" ");
+            return `
             <tr>
               <td><code>${esc(j.id)}</code></td>
               <td><code>${esc(j.chapter)}</code></td>
               <td>${j.design_count !== undefined ? `<strong>${esc(j.run_count ?? 0)} of ${esc(j.design_count)}</strong>` : "—"}</td>
-              <td><code>${esc((j.command || []).join(" "))}</code></td>
+              <td><code>${esc(cmdStr)}</code></td>
               <td>${j.last_run_at ? `${esc(j.last_run_at.slice(0, 19))} (exit ${esc(j.last_exit_code)})` : "<em>not run yet</em>"}</td>
+              <td>${cmdStr ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmdStr)})'>Approve &amp; Run</button>` : "—"}</td>
             </tr>
-          `).join("")
-        : `<tr><td colspan="5" class="meta">No compute jobs declared in <code>thesis.yaml</code>.</td></tr>`;
+          `;
+          }).join("")
+        : `<tr><td colspan="6" class="meta">No compute jobs declared in <code>thesis.yaml</code>.</td></tr>`;
 
       // 3. Findings, Disagreements & Blockers
       const findings = (lastCheck?.chapters || []).flatMap((c) =>
@@ -1108,13 +1303,16 @@
                       ID: <code>${esc(d.id)}</code> · Chapter: <code>${esc(d.chapter)}</code> · Flagged by: <code>${esc(d.source_detector)}</code>
                     </div>
                   </div>
-                  <div style="min-width:170px;">
-                    <label style="margin-bottom:2px;">Triage Status</label>
-                    <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
-                      ${["open", "fixed_in_prose", "fixed_in_code", "explained", "deferred"]
-                        .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`)
-                        .join("")}
-                    </select>
+                  <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
+                    <button class="btn secondary small" onclick='openAiHelper("triage-h1", ${JSON.stringify(d.id)})'>Ask Gemini / AI</button>
+                    <div style="min-width:160px;">
+                      <label style="margin-bottom:2px;">Triage Status</label>
+                      <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
+                        ${["open", "fixed_in_prose", "fixed_in_code", "explained", "deferred"]
+                          .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`)
+                          .join("")}
+                      </select>
+                    </div>
                   </div>
                 </div>
 
@@ -1348,12 +1546,29 @@
       if (e.key === "Enter") importFromUrl();
     });
 
+    document.getElementById("btn-ai-helper").addEventListener("click", () => openAiHelper("triage-h1"));
+    document.getElementById("btn-close-ai-modal").addEventListener("click", closeAiHelper);
+    document.getElementById("ai-helper-modal").addEventListener("click", (e) => {
+      if (e.target.id === "ai-helper-modal") closeAiHelper();
+    });
+    document.getElementById("ai-task-select").addEventListener("change", refreshAiPrompt);
+    document.getElementById("ai-mode-select").addEventListener("change", refreshAiPrompt);
+    document.getElementById("ai-dis-select").addEventListener("change", refreshAiPrompt);
+    document.getElementById("btn-copy-open-gemini").addEventListener("click", () => copyPromptAndMaybeOpen("https://gemini.google.com/app"));
+    document.getElementById("btn-copy-open-claude").addEventListener("click", () => copyPromptAndMaybeOpen("https://claude.ai/new"));
+    document.getElementById("btn-copy-open-chatgpt").addEventListener("click", () => copyPromptAndMaybeOpen("https://chatgpt.com/"));
+    document.getElementById("btn-copy-prompt-only").addEventListener("click", () => copyPromptAndMaybeOpen(""));
+    document.getElementById("btn-apply-ai-bundle").addEventListener("click", applyPastedAiBundle);
+
     document.getElementById("btn-close-modal").addEventListener("click", closeModal);
     document.getElementById("preview-modal").addEventListener("click", (e) => {
       if (e.target.id === "preview-modal") closeModal();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeModal();
+      if (e.key === "Escape") {
+        closeModal();
+        closeAiHelper();
+      }
     });
 
     (async () => {

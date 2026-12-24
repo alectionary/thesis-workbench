@@ -39,7 +39,9 @@ Double-click **`Thesis Workbench`** on Mac or Windows to open the **Start Hub**,
 2. **Paste a public dissertation URL** (e.g., `https://digitalcommons.unl.edu/cehsdiss/68/` for Abbott 2010) to download the public PDF locally once and check it offline.
 3. **Open the bundled Abbott (2010) walkthrough** in one click to explore a complete 9-model R `lavaan` refit with inline CSV previews, embedded dissertation page crops, and Two-Hypothesis triage.
 
-> **Optional Tier 2 (Full Model Refits):** Automatic PDF statistical & staleness checks require **$0 and zero AI subscriptions**. If you also want to transcribe a printed table and refit an author's Mplus/SPSS models in R or Python, you can write the script yourself (still `$0`) or optionally pair Thesis Workbench with an AI coding assistant via [`.agents/skills/dissertation-check/SKILL.md`](.agents/skills/dissertation-check/SKILL.md).
+> **Optional Tier 2 (Guided Gemini / Claude / ChatGPT Helper — Zero API Keys, Auto-Updates Report):** Automatic PDF statistical & staleness checks require **$0 and zero AI subscriptions**. When you want help transcribing a printed table, writing an R `lavaan` refit script, or testing Hypothesis 1 on a disagreement, click **Ask Gemini / AI Helper** inside the app:
+> 1. **Copy Prompt & Open Gemini** (pre-filled with summary numbers only, IRB privacy notice, and the `THESIS_WORKBENCH_BUNDLE_V1` auto-update schema).
+> 2. **Paste Gemini's reply back** and click **Apply & Auto-Update Report** — saves files safely, updates triage cards, re-runs offline PubBug checks, and refreshes `VERIFICATION-APPENDIX.md` automatically (or for local CLI agents like Antigravity / Gemini CLI / Claude Code / Codex, runs `thesis-check apply <bundle.json>` per [`.agents/skills/dissertation-check/SKILL.md`](.agents/skills/dissertation-check/SKILL.md)).
 
 ## CLI Usage (Optional — Mac Terminal & Windows PowerShell)
 
