@@ -20,6 +20,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 function resolveTestPubBugBin() {
   const candidates = [
     process.env.PUBBUG_BIN,
+    path.resolve(REPO_ROOT, "..", "alectionary-pubbug-fork-main", "bin", "pubbug.mjs"),
     path.resolve(REPO_ROOT, "..", "alectionary-pubbug-engine-seam", "bin", "pubbug.mjs"),
     path.resolve(REPO_ROOT, "..", "pubbug", "bin", "pubbug.mjs"),
     path.resolve(REPO_ROOT, "..", "alectionary-pubbug", "bin", "pubbug.mjs"),
@@ -198,6 +199,44 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
     });
     assert.equal(disRes.statusCode, 200);
     assert.equal(JSON.parse(disRes.body).disagreements.length, 1);
+
+    const blkRes = await invokeHandler(handler, "POST", "/api/blockers", {
+      chapter: manifest.chapters[1].id,
+      kind: "engine_fallback",
+      source_path: "Mplus 8.10",
+      fallback: "R lavaan 0.6-19",
+      sufficient_found: true,
+      sufficient_what: "Table 2.1 covariance matrix + N=412",
+      sufficient_ok: true,
+      decision_summary: "Approved lavaan fallback for draft check",
+    });
+    assert.equal(blkRes.statusCode, 200);
+    assert.equal(JSON.parse(blkRes.body).blockers.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("psychometric dissertation example runs clean E2E check against local PubBug", async () => {
+  const srcExample = path.join(REPO_ROOT, "examples", "psychometric-dissertation");
+  const dir = makeTempDir("thesis-wb-psych-demo-");
+  try {
+    fs.cpSync(srcExample, dir, { recursive: true });
+    const report = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG, useCache: false });
+
+    const ch1 = report.chapters.find((c) => c.chapterId === "ch1-introduction");
+    const ch2 = report.chapters.find((c) => c.chapterId === "ch2-methods");
+    const ch3 = report.chapters.find((c) => c.chapterId === "ch3-simulation");
+    const ch4 = report.chapters.find((c) => c.chapterId === "ch4-discussion");
+
+    assert.equal(ch1.totalFlags, 0);
+    assert.equal(ch2.totalFlags, 0);
+    assert.ok(ch3.totalFlags >= 2, "Chapter 3 should flag both Statcheck and percentage arithmetic slips");
+    assert.equal(ch3.staleness.staleCount, 1, "Table 3.2 should surface as stale");
+    assert.equal(ch4.skipped, true, "Planned Chapter 4 should be skipped cleanly");
+    assert.equal(report.rollup.sampleAlerts.length, 1, "Cross-chapter N=398 vs N=412 drift should alert");
+    assert.ok(report.rollup.seedsTotal >= 2, "R/Mplus PRNG seeds should be indexed");
+    assert.ok(report.rollup.exhibitsTotal >= 2, "Tables 2.1 and 3.2 should be indexed");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

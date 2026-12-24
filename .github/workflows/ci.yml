@@ -13,7 +13,7 @@ on:
       pubbug_ref:
         description: "PubBug branch, tag, or commit SHA to test against"
         required: false
-        default: "feat/dissertation-engine-seam"
+        default: "main"
 
 permissions:
   contents: read
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ inputs.pubbug_repo || 'alectionary/pubbug' }}
-          ref: ${{ inputs.pubbug_ref || 'feat/dissertation-engine-seam' }}
+          ref: ${{ inputs.pubbug_ref || 'main' }}
           persist-credentials: false
           path: pubbug
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce

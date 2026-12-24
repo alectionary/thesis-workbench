@@ -2,7 +2,13 @@
 
 A local-first dissertation verification and replication workbench that wraps **local PubBug** as its deterministic forensic engine.
 
-Instead of duplicating statistical or forensic detectors—or pushing multi-week thesis state into PubBug’s stateless web app—`thesis-workbench` owns the living dissertation workspace (`thesis.yaml`, per-chapter hash caching, exhibit-to-output staleness tracking, resumable compute jobs, two-hypothesis disagreement triage, and a 4-tab local UI) and delegates all math, statistical, table, spreadsheet, figure, Lean, and PDF-link checks to local PubBug.
+Instead of duplicating statistical or forensic detectors—or pushing multi-week thesis state into PubBug’s stateless web app—`thesis-workbench` owns the living dissertation workspace (`thesis.yaml`, per-chapter hash caching, exhibit-to-output staleness tracking, approved compute jobs, two-hypothesis disagreement & blocker triage, and a 4-tab local UI) and delegates all math, statistical, table, spreadsheet, figure, matrix, Lean, and PDF-link checks to local PubBug.
+
+![Thesis Workbench Chapters Board](docs/images/01-chapters.svg)
+
+> **Visual Guide & Video Script:**
+> - [Step-by-Step Visual Walkthrough (Psychometric Dissertation Demo)](docs/walkthrough.md)
+> - [YouTube Walkthrough Storyboard & Shot List (Grad Students & Professors)](docs/youtube-walkthrough-script.md)
 
 ## Privacy Guarantee
 
@@ -11,9 +17,20 @@ Unpublished dissertations never leave your machine. `thesis-workbench` runs excl
 ## Requirements
 
 - **Node.js 22+** (zero external runtime dependencies)
-- A local **PubBug** checkout (e.g., `alectionary-pubbug` / `dnncha/pubbug`), discovered automatically if placed beside this repo or via `PUBBUG_BIN=/path/to/pubbug/bin/pubbug.mjs`
+- A local **PubBug** checkout (`alectionary/pubbug` `main` or `dnncha/pubbug`), discovered automatically if placed beside this repo or via `PUBBUG_BIN=/path/to/pubbug/bin/pubbug.mjs`
 
-## Quickstart
+## 30-Second Psychometric Dissertation Demo
+
+Try the bundled synthetic psychometric dissertation ([`examples/psychometric-dissertation`](examples/psychometric-dissertation)):
+
+```bash
+node bin/thesis-check.mjs check --dir examples/psychometric-dissertation
+node bin/thesis-check.mjs ui --dir examples/psychometric-dissertation
+```
+
+Then open `http://127.0.0.1:4321` to inspect verified chapters, a stale simulation table (`Table 3.2`), deterministic Statcheck & arithmetic flags, cross-chapter sample-size (`N`) drift, an Mplus→`lavaan` blocker decision, and a downloadable Committee Verification Appendix.
+
+## Quickstart on Your Own Dissertation
 
 ```bash
 cd /path/to/your-dissertation
@@ -44,7 +61,7 @@ node /path/to/thesis-workbench/bin/thesis-check.mjs import-vibemath /path/to/stu
 
 ## Architecture Split
 
-- **PubBug (Engine):** Stateless deterministic detectors (`version --json`, `dissertation inventory`, `dissertation audit --chapters`, `dissertation validate`, `verify --ci`, `digitize`, `reanalyze`, `revision`, `lean-audit`, `pdf-links`).
+- **PubBug (Engine):** Stateless deterministic detectors (`version --json`, `dissertation inventory`, `dissertation audit --chapters`, `dissertation validate`, `verify --ci`, `digitize`, `matrix`, `reanalyze`, `revision`, `lean-audit`, `pdf-links`).
 - **Thesis Workbench (Orchestrator + UI):** Living `thesis.yaml` manifest, content-addressed per-chapter caching keyed by `(chapter_hashes, pubbug_engine_hash)`, exhibit-to-output staleness binding, cross-chapter sample-size (`N`) rollup, approved compute jobs, disagreement/blocker ledger, local UI, and Committee Dossier export.
 
 ## License

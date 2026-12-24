@@ -1,0 +1,96 @@
+schema_version: 1
+mode: author_draft
+title: "Multilevel Measurement Invariance Under Missingness (Psychometrics Demo)"
+author: "A. Candidate"
+root_document: ""
+engine:
+  pubbug_bin: auto
+  allow_network: false
+chapters:
+  - id: ch1-introduction
+    title: "Chapter 1: Introduction & Hypotheses"
+    status: verified
+    sources: [chapters/ch1-introduction.tex]
+    supplements: []
+    checks: [inventory, audit]
+    bindings: []
+    lean_dirs: []
+    verified_at: "2026-12-24T10:00:00.000Z"
+  - id: ch2-methods
+    title: "Chapter 2: Sample, Measures & Sufficient Statistics"
+    status: verified
+    sources: [chapters/ch2-methods.tex]
+    supplements: []
+    checks: [inventory, audit]
+    bindings: []
+    lean_dirs: []
+    verified_at: "2026-12-24T10:05:00.000Z"
+  - id: ch3-simulation
+    title: "Chapter 3: Monte Carlo Simulation & Empirical Fit"
+    status: drafting
+    sources: [chapters/ch3-simulation.tex]
+    supplements: [outputs/sim_fit_summary.csv]
+    checks: [inventory, audit, verify]
+    bindings:
+      - exhibit: "Table 3.2"
+        produced_by_job: sim-grid
+        output_files: [outputs/sim_fit_summary.csv]
+        pinned_output_sha256: "stale-demo-prior-run-hash"
+    lean_dirs: []
+  - id: ch4-discussion
+    title: "Chapter 4: Discussion & Limitations (In Progress)"
+    status: planned
+    sources: []
+    supplements: []
+    checks: [inventory, audit]
+    bindings: []
+    lean_dirs: []
+jobs:
+  - id: sim-grid
+    chapter: ch3-simulation
+    runtime: local_shell
+    command: [node, code/run_simulation.mjs]
+    inputs: [code/run_simulation.mjs]
+    outputs: [outputs/sim_fit_summary.csv]
+    design_count: 24
+    run_count: 24
+    seeds_detected: true
+invariants:
+  expected_samples:
+    - label: "Primary psychometric cohort"
+      n: 412
+      chapters: [ch2-methods, ch3-simulation]
+  allow_partial_chapters: true
+blockers:
+  - id: blk-mplus-lavaan
+    chapter: ch3-simulation
+    kind: engine_fallback
+    source_path: "Mplus 8.10"
+    fallback: "R lavaan 0.6-19"
+    exact_reproduction: not_possible
+    sufficient_statistics:
+      found: true
+      what: "Table 2.1 means, SDs, correlations, and N = 412"
+      sufficient: true
+      why: "ML CFA/SEM refits directly from published sufficient statistics"
+    decision:
+      by: person
+      date: "2026-12-24"
+      summary: "Verify draft models locally in lavaan; run final Mplus check on department workstation prior to defense"
+disagreements:
+  - id: dis-ch3-rmsea
+    chapter: ch3-simulation
+    exhibit: "Table 3.2"
+    reported: "RMSEA = 0.041"
+    computed: "RMSEA = 0.048"
+    source_detector: "job:sim-grid"
+    status: open
+    hypotheses:
+      - side: code
+        statement: "Table 3.2 was pasted from an earlier simulation run before updating missingness weights"
+        tested: true
+        outcome: "Output CSV hash changed after latest script run"
+      - side: prose
+        statement: "Manual transcription typo while formatting LaTeX table"
+        tested: false
+    resolution: ""

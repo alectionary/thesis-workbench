@@ -96,6 +96,37 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/api/blockers") {
+        const body = await readJsonBody(req);
+        const { manifest } = await loadManifest(rootDir);
+        const id = String(body.id || `blk-${manifest.blockers.length + 1}`);
+        const entry = {
+          id,
+          chapter: String(body.chapter || ""),
+          kind: String(body.kind || "engine_fallback"),
+          source_path: String(body.source_path || ""),
+          fallback: String(body.fallback || ""),
+          exact_reproduction: String(body.exact_reproduction || "not_possible"),
+          sufficient_statistics: {
+            found: Boolean(body.sufficient_found),
+            what: String(body.sufficient_what || ""),
+            sufficient: Boolean(body.sufficient_ok),
+            why: String(body.sufficient_why || ""),
+          },
+          decision: {
+            by: "person",
+            date: new Date().toISOString().slice(0, 10),
+            summary: String(body.decision_summary || ""),
+          },
+        };
+        const idx = manifest.blockers.findIndex((b) => b.id === id);
+        if (idx >= 0) manifest.blockers[idx] = entry;
+        else manifest.blockers.push(entry);
+        await saveManifest(rootDir, manifest);
+        sendJson(res, 200, { ok: true, id, blockers: manifest.blockers });
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/dossier") {
         const markdown = await generateDossierMarkdown(rootDir);
         sendJson(res, 200, { markdown });

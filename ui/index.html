@@ -6,93 +6,203 @@
   <title>Thesis Workbench — Local Dissertation Verification</title>
   <style>
     :root {
-      --bg: #f7f8fa;
+      --bg: #f5f7fb;
       --surface: #ffffff;
-      --border: #e2e6ec;
-      --text: #161b22;
-      --muted: #5c6675;
+      --surface-soft: #f8fafc;
+      --border: #dfe5ef;
+      --text: #0f172a;
+      --muted: #526074;
       --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
       --ok: #15803d;
       --ok-bg: #dcfce7;
       --warn: #b45309;
       --warn-bg: #fef3c7;
       --bad: #b91c1c;
       --bad-bg: #fee2e2;
-      --neutral-bg: #eef1f6;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --neutral-bg: #eef2f6;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.04);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 16px 24px;
+      padding: 18px 28px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 16px;
       flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 10;
     }
-    header h1 { margin: 0; font-size: 18px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #1d4ed8, #0f766e);
+      color: #fff; font-weight: 800; font-size: 16px;
+      display: flex; align-items: center; justify-content: center;
+      letter-spacing: -0.02em;
+    }
+    header h1 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
     .meta { font-size: 13px; color: var(--muted); }
+    main { max-width: 1180px; margin: 22px auto; padding: 0 24px 64px; }
+    .privacy-bar {
+      background: linear-gradient(90deg, #eff6ff, #f0fdfa);
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .step:hover { border-color: #93c5fd; }
+    .step.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12); }
+    .step-num { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+    .step-title { font-size: 13.5px; font-weight: 700; margin-top: 2px; }
+    .step-desc { font-size: 12px; color: var(--muted); }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 26px; font-weight: 800; margin-top: 4px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .kpi-val.ok { color: var(--ok); }
+    .kpi-val.bad { color: var(--bad); }
+    .kpi-val.warn { color: var(--warn); }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+    .tab {
+      background: none; border: none; padding: 10px 16px; cursor: pointer;
+      font-weight: 600; font-size: 14px; color: var(--muted);
+      border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 8px;
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .count-badge {
+      background: var(--neutral-bg); color: var(--text);
+      font-size: 11px; padding: 1px 7px; border-radius: 999px; font-weight: 700;
+    }
+    .count-badge.alert { background: var(--bad-bg); color: var(--bad); }
+    .panel { display: none; }
+    .panel.active { display: block; }
     .pill {
       display: inline-block;
       padding: 2px 9px;
       border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 11px;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
     }
-    .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code { background: var(--ok-bg); color: var(--ok); }
-    .pill.stale, .pill.open, .pill.missing_output { background: var(--bad-bg); color: var(--bad); }
-    .pill.drafting, .pill.ready, .pill.unpinned { background: var(--warn-bg); color: var(--warn); }
-    .pill.planned, .pill.deferred { background: var(--neutral-bg); color: var(--muted); }
-    main { max-width: 1120px; margin: 20px auto; padding: 0 20px 48px; }
-    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
-    .tab {
-      background: none; border: none; padding: 10px 16px; cursor: pointer;
-      font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent;
-    }
-    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-    .panel { display: none; }
-    .panel.active { display: block; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+    .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code, .pill.clean { background: var(--ok-bg); color: var(--ok); }
+    .pill.stale, .pill.open, .pill.missing_output, .pill.high { background: var(--bad-bg); color: var(--bad); }
+    .pill.drafting, .pill.ready, .pill.unpinned, .pill.medium { background: var(--warn-bg); color: var(--warn); }
+    .pill.planned, .pill.deferred, .pill.low, .pill.cap { background: var(--neutral-bg); color: var(--muted); text-transform: none; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
-    .card h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; }
+    .card.stale-card { border-left: 4px solid var(--bad); }
+    .card.verified-card { border-left: 4px solid var(--ok); }
+    .card.planned-card { border-left: 4px solid #94a3b8; opacity: 0.88; }
+    .card h3 { margin: 0 0 8px; font-size: 15.5px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .chip {
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px 8px; font-size: 12px; color: var(--text);
+    }
     .btn {
-      background: var(--accent); color: #fff; border: none; border-radius: 6px;
-      padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
     }
+    .btn:hover:not(:disabled) { filter: brightness(0.95); }
     .btn.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn.small { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-    table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
-    th { background: #f2f4f8; font-weight: 600; }
+    .section-header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; margin: 0 0 12px; flex-wrap: wrap;
+    }
+    .section-header h3 { margin: 0; font-size: 16px; }
+    table {
+      width: 100%; border-collapse: collapse; background: var(--surface);
+      border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
+      box-shadow: var(--shadow); margin-bottom: 22px;
+    }
+    th, td { text-align: left; padding: 11px 13px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+    tr:last-child td { border-bottom: none; }
     pre {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-      padding: 16px; overflow: auto; font-size: 12.5px; white-space: pre-wrap;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; overflow: auto; font-size: 13px; white-space: pre-wrap;
+      box-shadow: var(--shadow); line-height: 1.6;
     }
-    .banner {
-      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
-      padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px;
+    .form-box {
+      background: var(--surface); border: 1px solid #bfdbfe; border-radius: 12px;
+      padding: 16px; margin-bottom: 20px; box-shadow: var(--shadow); display: none;
     }
-    .toast { font-size: 13px; color: var(--muted); }
+    .form-box.open { display: block; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 13px; font-family: inherit; background: #fff;
+    }
+    code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+    .toast { font-size: 13px; color: var(--accent); font-weight: 600; }
+    @media (max-width: 820px) { .stepper { grid-template-columns: 1fr 1fr; } }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1 id="thesis-title">Thesis Workbench</h1>
-      <div class="meta" id="thesis-meta">Loading local manifest...</div>
+    <div class="brand">
+      <div class="logo">TW</div>
+      <div>
+        <h1 id="thesis-title">Thesis Workbench</h1>
+        <div class="meta" id="thesis-meta">Loading local thesis manifest...</div>
+      </div>
     </div>
-    <div style="display:flex; gap:8px; align-items:center;">
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
       <span class="toast" id="toast"></span>
       <button class="btn secondary" id="btn-refresh">Refresh</button>
       <button class="btn" id="btn-check-all">Check All Chapters</button>
@@ -100,14 +210,42 @@
   </header>
 
   <main>
-    <div class="banner">
-      <strong>Local-Only Privacy Boundary:</strong> All PubBug checks and hash tracking run strictly on <code>127.0.0.1</code>. Unpublished dissertation text is never uploaded to <code>pubbug.org</code>.
+    <div class="privacy-bar">
+      <div>
+        <strong>100% Local Verification Boundary:</strong> Unpublished chapters, datasets, and scripts stay on <code>127.0.0.1</code> and are checked locally by PubBug (<code>allow_network: false</code>).
+      </div>
+      <div id="engine-caps" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
     </div>
 
+    <div class="stepper">
+      <div class="step active" data-goto="chapters">
+        <div class="step-num">Step 1</div>
+        <div class="step-title">Inventory &amp; Check Chapters</div>
+        <div class="step-desc">Run deterministic PubBug checks per chapter</div>
+      </div>
+      <div class="step" data-goto="staleness">
+        <div class="step-num">Step 2</div>
+        <div class="step-title">Verify Data &amp; Freshness</div>
+        <div class="step-desc">Confirm tables &amp; figures match latest outputs</div>
+      </div>
+      <div class="step" data-goto="issues">
+        <div class="step-num">Step 3</div>
+        <div class="step-title">Triage Flags &amp; Blockers</div>
+        <div class="step-desc">Test competing hypotheses &amp; log fallbacks</div>
+      </div>
+      <div class="step" data-goto="dossier">
+        <div class="step-num">Step 4</div>
+        <div class="step-title">Export Committee Dossier</div>
+        <div class="step-desc">Generate verifiable defense appendix</div>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpi-strip"></div>
+
     <div class="tabs">
-      <button class="tab active" data-tab="chapters">1. Chapters</button>
-      <button class="tab" data-tab="staleness">2. Staleness &amp; Data</button>
-      <button class="tab" data-tab="issues">3. Issues &amp; Disagreements</button>
+      <button class="tab active" data-tab="chapters">1. Chapters <span class="count-badge" id="cnt-chapters">0</span></button>
+      <button class="tab" data-tab="staleness">2. Staleness &amp; Compute <span class="count-badge" id="cnt-stale">0</span></button>
+      <button class="tab" data-tab="issues">3. Issues, Disagreements &amp; Blockers <span class="count-badge" id="cnt-issues">0</span></button>
       <button class="tab" data-tab="dossier">4. Defense Dossier</button>
     </div>
 
@@ -116,36 +254,124 @@
     </section>
 
     <section class="panel" id="panel-staleness">
+      <div class="section-header">
+        <h3>Exhibit-to-Output Freshness Bindings</h3>
+        <span class="meta">Flags any Table or Figure whose generating CSV/output changed since last verification.</span>
+      </div>
       <table>
         <thead>
-          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output Files</th><th>Pinned SHA-256</th></tr>
+          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output Files</th><th>Pinned vs Current SHA-256</th></tr>
         </thead>
         <tbody id="staleness-body"></tbody>
+      </table>
+
+      <div class="section-header">
+        <h3>Declared Compute &amp; Simulation Jobs</h3>
+        <span class="meta">Run from terminal with <code>thesis-check run &lt;job-id&gt; --approve</code> (never silently executed).</span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Job ID</th><th>Chapter</th><th>Design Coverage</th><th>Command</th><th>Last Run / Exit</th></tr>
+        </thead>
+        <tbody id="jobs-body"></tbody>
       </table>
     </section>
 
     <section class="panel" id="panel-issues">
-      <h3 style="margin-top:0;">Deterministic PubBug Findings &amp; Cross-Chapter Alerts</h3>
-      <table style="margin-bottom:20px;">
+      <div class="section-header">
+        <h3>Deterministic PubBug Findings &amp; Cross-Chapter Alerts</h3>
+        <button class="btn secondary small" id="btn-toggle-dis-form">+ Log New Disagreement</button>
+      </div>
+
+      <div class="form-box" id="disagreement-form">
+        <div style="font-weight:700; margin-bottom:10px;">Record Two-Hypothesis Disagreement</div>
+        <div class="form-grid">
+          <div><label>ID</label><input id="dis-id" placeholder="dis-ch3-tstat" /></div>
+          <div><label>Chapter</label><select id="dis-chapter"></select></div>
+          <div><label>Exhibit / Location</label><input id="dis-exhibit" placeholder="Chapter 3 prose / Table 3.2" /></div>
+          <div><label>Status</label>
+            <select id="dis-status">
+              <option value="open">open</option>
+              <option value="fixed_in_prose">fixed_in_prose</option>
+              <option value="fixed_in_code">fixed_in_code</option>
+              <option value="explained">explained</option>
+              <option value="deferred">deferred</option>
+            </select>
+          </div>
+          <div><label>Reported in Draft</label><input id="dis-reported" placeholder="t(38) = 4.20, p = 0.45" /></div>
+          <div><label>Computed / Observed</label><input id="dis-computed" placeholder="p = 0.00015" /></div>
+        </div>
+        <div class="form-grid">
+          <div><label>Hypothesis 1 (Our Check / Script)</label><input id="dis-h1" placeholder="Check whether p-value was one-tailed or adjusted" /></div>
+          <div><label>Hypothesis 2 (Draft Prose / Table)</label><input id="dis-h2" placeholder="Decimal typo or stale paste from earlier run" /></div>
+        </div>
+        <div style="margin-bottom:10px;"><label>Resolution Notes</label><input id="dis-resolution" placeholder="What settled the disagreement?" /></div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn small" id="btn-save-dis">Save Disagreement</button>
+          <button class="btn secondary small" id="btn-cancel-dis">Cancel</button>
+        </div>
+      </div>
+
+      <table>
         <thead>
-          <tr><th>Chapter</th><th>Severity</th><th>Detector</th><th>Finding</th><th>Excerpt</th></tr>
+          <tr><th>Chapter</th><th>Severity</th><th>Detector</th><th>Finding</th><th>Excerpt</th><th>Action</th></tr>
         </thead>
         <tbody id="findings-body"></tbody>
       </table>
 
-      <h3>Recorded Disagreements</h3>
+      <div class="section-header">
+        <h3>Recorded Disagreements</h3>
+      </div>
       <table>
         <thead>
-          <tr><th>ID</th><th>Chapter</th><th>Exhibit</th><th>Reported vs Computed</th><th>Status</th><th>Triage</th></tr>
+          <tr><th>ID</th><th>Chapter</th><th>Exhibit</th><th>Reported vs Computed</th><th>Hypotheses</th><th>Status</th><th>Triage</th></tr>
         </thead>
         <tbody id="disagreements-body"></tbody>
+      </table>
+
+      <div class="section-header">
+        <h3>Software / Data Blockers &amp; Sufficient-Statistics Decisions</h3>
+        <button class="btn secondary small" id="btn-toggle-blk-form">+ Log Blocker / Engine Fallback</button>
+      </div>
+
+      <div class="form-box" id="blocker-form">
+        <div style="font-weight:700; margin-bottom:10px;">Record Software / Data Blocker &amp; Decision</div>
+        <div class="form-grid">
+          <div><label>Chapter</label><select id="blk-chapter"></select></div>
+          <div><label>Kind</label>
+            <select id="blk-kind">
+              <option value="engine_fallback">engine_fallback</option>
+              <option value="input_unavailable">input_unavailable</option>
+              <option value="not_run">not_run</option>
+            </select>
+          </div>
+          <div><label>Original Software / Input</label><input id="blk-source" placeholder="Mplus 8.10" /></div>
+          <div><label>Fallback / Alternative</label><input id="blk-fallback" placeholder="R lavaan 0.6-19" /></div>
+          <div><label>Sufficient Statistics Found?</label><input id="blk-suff" placeholder="Table 2.1 covariance matrix + N=412" /></div>
+          <div><label>Human Decision Summary</label><input id="blk-decision" placeholder="Approved fallback for draft check" /></div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn small" id="btn-save-blk">Save Blocker Decision</button>
+          <button class="btn secondary small" id="btn-cancel-blk">Cancel</button>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Chapter</th><th>Kind</th><th>Source → Fallback</th><th>Sufficient Statistics</th><th>Decision</th></tr>
+        </thead>
+        <tbody id="blockers-body"></tbody>
       </table>
     </section>
 
     <section class="panel" id="panel-dossier">
-      <div style="margin-bottom:10px; display:flex; gap:8px;">
-        <button class="btn secondary" id="btn-reload-dossier">Regenerate Preview</button>
-        <button class="btn" id="btn-copy-dossier">Copy Markdown</button>
+      <div class="section-header">
+        <h3>Committee &amp; Defense Verification Appendix</h3>
+        <div style="display:flex; gap:8px;">
+          <button class="btn secondary" id="btn-reload-dossier">Regenerate Preview</button>
+          <button class="btn secondary" id="btn-copy-dossier">Copy Markdown</button>
+          <button class="btn" id="btn-download-dossier">Download VERIFICATION-APPENDIX.md</button>
+        </div>
       </div>
       <pre id="dossier-preview">Loading dossier...</pre>
     </section>
@@ -169,41 +395,125 @@
       return data;
     }
 
+    function activateTab(tabName) {
+      document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabName}`));
+      document.querySelectorAll(".step").forEach((s) => s.classList.toggle("active", s.dataset.goto === tabName));
+      if (tabName === "dossier") loadDossier();
+    }
+
+    function populateChapterSelects(chapters) {
+      const opts = chapters.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} — ${esc(c.title)}</option>`).join("");
+      document.getElementById("dis-chapter").innerHTML = opts;
+      document.getElementById("blk-chapter").innerHTML = opts;
+    }
+
+    function prefillDisagreement(chapterId, detector, label, excerpt) {
+      activateTab("issues");
+      const form = document.getElementById("disagreement-form");
+      form.classList.add("open");
+      const slug = `${chapterId}-${detector}`.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 28);
+      document.getElementById("dis-id").value = `dis-${slug}`;
+      document.getElementById("dis-chapter").value = chapterId;
+      document.getElementById("dis-exhibit").value = label;
+      document.getElementById("dis-reported").value = String(excerpt || "").slice(0, 120);
+      document.getElementById("dis-computed").value = "";
+      document.getElementById("dis-h1").value = `Test whether ${detector} assumption (rounding, tails, subset N) explains the flag`;
+      document.getElementById("dis-h2").value = "Transcription typo or stale output pasted into draft";
+      form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
     function render() {
       if (!currentState) return;
       const { manifest, chapters, lastCheck, summary } = currentState;
       document.getElementById("thesis-title").textContent = manifest.title;
-      const eng = lastCheck?.engine
-        ? `PubBug ${lastCheck.engine.pubbugVersion} (${lastCheck.engine.engineHash})`
-        : "PubBug not yet run";
+      const eng = lastCheck?.engine;
       document.getElementById("thesis-meta").textContent =
-        `Mode: ${manifest.mode} · Verified: ${summary.verified}/${summary.totalChapters} · Stale: ${summary.stale} · Engine: ${eng}`;
+        `Mode: ${manifest.mode} · ${manifest.author ? `Author: ${manifest.author} · ` : ""}Engine: ${eng ? `PubBug ${eng.pubbugVersion} (${eng.engineHash})` : "Ready (click Check All Chapters)"}`;
+
+      document.getElementById("engine-caps").innerHTML = (eng?.capabilities || [])
+        .map((c) => `<span class="pill cap">${esc(c)}</span>`)
+        .join("");
 
       const runsById = new Map((lastCheck?.chapters || []).map((c) => [c.chapterId, c]));
+      const totalFindings = (lastCheck?.chapters || []).reduce((s, c) => s + (c.findings?.length || 0), 0);
+      const sampleAlerts = lastCheck?.rollup?.sampleAlerts || [];
+      const totalIssues = totalFindings + sampleAlerts.length;
+      const totalStale = chapters.reduce((s, c) => s + (c.staleness?.staleCount || 0), 0);
+
+      // KPI Strip
+      document.getElementById("kpi-strip").innerHTML = `
+        <div class="kpi">
+          <div class="kpi-label">Chapters Verified</div>
+          <div class="kpi-val ${summary.verified === summary.totalChapters ? "ok" : ""}">${summary.verified} / ${summary.totalChapters}</div>
+          <div class="kpi-sub">${summary.planned} planned · ${summary.drafting + summary.ready} in progress</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Deterministic Flags</div>
+          <div class="kpi-val ${totalIssues > 0 ? "bad" : "ok"}">${lastCheck ? totalIssues : "—"}</div>
+          <div class="kpi-sub">${sampleAlerts.length} cross-chapter N alert(s)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Stale Exhibits</div>
+          <div class="kpi-val ${totalStale > 0 ? "bad" : "ok"}">${totalStale}</div>
+          <div class="kpi-sub">Bound tables &amp; figures out of sync</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Open Disagreements</div>
+          <div class="kpi-val ${summary.openDisagreements > 0 ? "warn" : "ok"}">${summary.openDisagreements}</div>
+          <div class="kpi-sub">${summary.totalBlockers} blocker decision(s) logged</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Inventory Coverage</div>
+          <div class="kpi-val">${lastCheck ? lastCheck.rollup.exhibitsTotal : "—"}</div>
+          <div class="kpi-sub">${lastCheck ? `${lastCheck.rollup.statementsTotal} statements · ${lastCheck.rollup.seedsTotal} seeds` : "Run check to index exhibits"}</div>
+        </div>
+      `;
+
+      document.getElementById("cnt-chapters").textContent = String(chapters.length);
+      const staleBadge = document.getElementById("cnt-stale");
+      staleBadge.textContent = String(totalStale);
+      staleBadge.classList.toggle("alert", totalStale > 0);
+      const issueBadge = document.getElementById("cnt-issues");
+      issueBadge.textContent = String(totalIssues + summary.openDisagreements);
+      issueBadge.classList.toggle("alert", totalIssues + summary.openDisagreements > 0);
+
+      populateChapterSelects(chapters);
 
       // 1. Chapters grid
-      const grid = document.getElementById("chapters-grid");
-      grid.innerHTML = chapters.map((ch) => {
+      document.getElementById("chapters-grid").innerHTML = chapters.map((ch) => {
         const run = runsById.get(ch.id);
+        const inv = run?.inventory?.summary;
+        const cardClass = ch.status === "stale" ? "stale-card" : ch.status === "verified" ? "verified-card" : ch.status === "planned" ? "planned-card" : "";
         const flags = run ? run.totalFlags : "—";
+        const consistent = run ? run.consistentChecks : "—";
         return `
-          <div class="card">
-            <h3>
-              <span>${esc(ch.title)}</span>
-              <span class="pill ${esc(ch.status)}">${esc(ch.status)}</span>
-            </h3>
-            <div class="meta">ID: <code>${esc(ch.id)}</code></div>
-            <div class="meta">Sources: ${ch.sources.length ? ch.sources.map((s) => `<code>${esc(s)}</code>`).join(", ") : "none"}</div>
-            <div class="meta">Flags: <strong>${esc(flags)}</strong> · Stale exhibits: <strong>${ch.staleness.staleCount}</strong> · Disagreements: <strong>${ch.openDisagreements}</strong></div>
+          <div class="card ${cardClass}">
+            <div>
+              <h3>
+                <span>${esc(ch.title)}</span>
+                <span class="pill ${esc(ch.status)}">${esc(ch.status)}</span>
+              </h3>
+              <div class="meta">ID: <code>${esc(ch.id)}</code>${run?.cached ? " · cached" : ""}</div>
+              <div class="meta" style="margin-top:4px;">Sources: ${ch.sources.length ? ch.sources.map((s) => `<code>${esc(s)}</code>`).join(", ") : "<em>not drafted yet</em>"}</div>
+              <div class="chips">
+                <span class="chip">Flags: <strong>${esc(flags)}</strong></span>
+                <span class="chip">Consistent: <strong>${esc(consistent)}</strong></span>
+                <span class="chip">Stale: <strong>${ch.staleness.staleCount}</strong></span>
+                ${inv ? `<span class="chip">Exhibits: <strong>${inv.totalExhibits}</strong></span>` : ""}
+                ${inv && inv.statements > 0 ? `<span class="chip">Statements: <strong>${inv.statements}</strong></span>` : ""}
+                ${inv && inv.seedCount > 0 ? `<span class="chip">Seeds: <strong>${inv.seedCount}</strong></span>` : ""}
+              </div>
+            </div>
             <div class="actions">
-              <button class="btn secondary" onclick="checkChapter('${esc(ch.id)}')">Check Chapter</button>
-              <button class="btn" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Mark Verified &amp; Pin</button>
+              <button class="btn secondary small" onclick="checkChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Check Chapter</button>
+              <button class="btn small" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Mark Verified &amp; Pin</button>
             </div>
           </div>
         `;
       }).join("");
 
-      // 2. Staleness table
+      // 2. Staleness & Jobs
       const bindings = chapters.flatMap((ch) =>
         ch.staleness.bindings.map((b) => ({ chapterId: ch.id, ...b }))
       );
@@ -211,19 +521,35 @@
         ? bindings.map((b) => `
             <tr>
               <td><code>${esc(b.chapterId)}</code></td>
-              <td>${esc(b.exhibit)}</td>
+              <td><strong>${esc(b.exhibit)}</strong></td>
               <td><span class="pill ${esc(b.state)}">${esc(b.state)}</span></td>
               <td>${b.output_files.map((f) => `<code>${esc(f)}</code>`).join(", ")}</td>
-              <td><code>${esc(b.pinned_output_sha256 ? b.pinned_output_sha256.slice(0, 12) : "unpinned")}</code></td>
+              <td>
+                Pinned: <code>${esc(b.pinned_output_sha256 ? b.pinned_output_sha256.slice(0, 12) : "unpinned")}</code><br />
+                Current: <code>${esc(b.current_output_sha256 ? b.current_output_sha256.slice(0, 12) : "missing")}</code>
+              </td>
             </tr>
           `).join("")
         : `<tr><td colspan="5" class="meta">No exhibit bindings declared in <code>thesis.yaml</code> yet.</td></tr>`;
 
-      // 3. Findings + Disagreements
+      const jobs = manifest.jobs || [];
+      document.getElementById("jobs-body").innerHTML = jobs.length
+        ? jobs.map((j) => `
+            <tr>
+              <td><code>${esc(j.id)}</code></td>
+              <td><code>${esc(j.chapter)}</code></td>
+              <td>${j.design_count !== undefined ? `<strong>${esc(j.run_count ?? 0)} of ${esc(j.design_count)}</strong>` : "—"}</td>
+              <td><code>${esc((j.command || []).join(" "))}</code></td>
+              <td>${j.last_run_at ? `${esc(j.last_run_at.slice(0, 19))} (exit ${esc(j.last_exit_code)})` : "<em>not run yet</em>"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" class="meta">No compute jobs declared in <code>thesis.yaml</code>.</td></tr>`;
+
+      // 3. Findings, Disagreements & Blockers
       const findings = (lastCheck?.chapters || []).flatMap((c) =>
         (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f }))
       );
-      const alerts = (lastCheck?.rollup?.sampleAlerts || []).map((a) => ({
+      const alerts = sampleAlerts.map((a) => ({
         chapterId: a.chapterId,
         severity: a.severity,
         detector: a.kind,
@@ -235,13 +561,16 @@
         ? allFindings.map((f) => `
             <tr>
               <td><code>${esc(f.chapterId)}</code></td>
-              <td><strong>${esc(f.severity)}</strong></td>
+              <td><span class="pill ${esc(String(f.severity || "medium").toLowerCase())}">${esc(f.severity)}</span></td>
               <td><code>${esc(f.detector)}</code></td>
-              <td>${esc(f.label)}</td>
+              <td><strong>${esc(f.label)}</strong></td>
               <td><code>${esc(String(f.excerpt || "").slice(0, 160))}</code></td>
+              <td>
+                <button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Triage</button>
+              </td>
             </tr>
           `).join("")
-        : `<tr><td colspan="5" class="meta">${lastCheck ? "No deterministic flags reported." : "Run a check to inspect findings."}</td></tr>`;
+        : `<tr><td colspan="6" class="meta">${lastCheck ? "No deterministic flags reported." : "Click Check All Chapters to inspect findings."}</td></tr>`;
 
       const dis = manifest.disagreements || [];
       document.getElementById("disagreements-body").innerHTML = dis.length
@@ -250,7 +579,8 @@
               <td><code>${esc(d.id)}</code></td>
               <td><code>${esc(d.chapter)}</code></td>
               <td>${esc(d.exhibit)}</td>
-              <td>${esc(d.reported)} vs ${esc(d.computed)}</td>
+              <td><strong>Draft:</strong> ${esc(d.reported)}<br /><strong>Computed:</strong> ${esc(d.computed)}</td>
+              <td>${(d.hypotheses || []).map((h) => `<div>• <em>${esc(h.side)}:</em> ${esc(h.statement)}</div>`).join("") || "<span class='meta'>none</span>"}</td>
               <td><span class="pill ${esc(d.status)}">${esc(d.status)}</span></td>
               <td>
                 <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
@@ -261,7 +591,21 @@
               </td>
             </tr>
           `).join("")
-        : `<tr><td colspan="6" class="meta">No disagreements logged.</td></tr>`;
+        : `<tr><td colspan="7" class="meta">No disagreements logged.</td></tr>`;
+
+      const blockers = manifest.blockers || [];
+      document.getElementById("blockers-body").innerHTML = blockers.length
+        ? blockers.map((b) => `
+            <tr>
+              <td><code>${esc(b.id)}</code></td>
+              <td><code>${esc(b.chapter)}</code></td>
+              <td><span class="pill drafting">${esc(b.kind)}</span></td>
+              <td>${esc(b.source_path || b.reason || "—")}${b.fallback ? ` → <strong>${esc(b.fallback)}</strong>` : ""}</td>
+              <td>${b.sufficient_statistics?.found ? `<strong>Yes:</strong> ${esc(b.sufficient_statistics.what || "")}` : "Not recorded"}</td>
+              <td>${esc(b.decision?.summary || "—")} ${b.decision?.date ? `<div class="meta">${esc(b.decision.date)}</div>` : ""}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="6" class="meta">No software or data blockers recorded.</td></tr>`;
     }
 
     async function loadState() {
@@ -278,7 +622,7 @@
 
     async function checkChapter(chapterId) {
       try {
-        setToast(chapterId ? `Checking ${chapterId}...` : "Checking all chapters...");
+        setToast(chapterId ? `Checking ${chapterId}...` : "Running PubBug checks on all chapters...");
         await api("/api/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -302,7 +646,7 @@
         });
         await loadState();
         await loadDossier();
-        setToast(`Marked ${chapterId} verified.`);
+        setToast(`Marked ${chapterId} verified & pinned.`);
       } catch (e) {
         setToast(`Error: ${e.message}`);
       }
@@ -321,23 +665,86 @@
       }
     }
 
-    document.querySelectorAll(".tab").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
-        if (btn.dataset.tab === "dossier") loadDossier();
-      });
-    });
-
+    document.querySelectorAll(".tab").forEach((btn) =>
+      btn.addEventListener("click", () => activateTab(btn.dataset.tab))
+    );
+    document.querySelectorAll(".step").forEach((el) =>
+      el.addEventListener("click", () => activateTab(el.dataset.goto))
+    );
     document.getElementById("btn-refresh").addEventListener("click", loadState);
     document.getElementById("btn-check-all").addEventListener("click", () => checkChapter(null));
     document.getElementById("btn-reload-dossier").addEventListener("click", loadDossier);
     document.getElementById("btn-copy-dossier").addEventListener("click", async () => {
-      const txt = document.getElementById("dossier-preview").textContent;
-      await navigator.clipboard.writeText(txt);
+      await navigator.clipboard.writeText(document.getElementById("dossier-preview").textContent);
       setToast("Copied Markdown dossier.");
+    });
+    document.getElementById("btn-download-dossier").addEventListener("click", () => {
+      const text = document.getElementById("dossier-preview").textContent;
+      const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "VERIFICATION-APPENDIX.md";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("btn-toggle-dis-form").addEventListener("click", () => {
+      document.getElementById("disagreement-form").classList.toggle("open");
+    });
+    document.getElementById("btn-cancel-dis").addEventListener("click", () => {
+      document.getElementById("disagreement-form").classList.remove("open");
+    });
+    document.getElementById("btn-save-dis").addEventListener("click", async () => {
+      const h1 = document.getElementById("dis-h1").value.trim();
+      const h2 = document.getElementById("dis-h2").value.trim();
+      await api("/api/disagreements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: document.getElementById("dis-id").value.trim() || undefined,
+          chapter: document.getElementById("dis-chapter").value,
+          exhibit: document.getElementById("dis-exhibit").value.trim(),
+          reported: document.getElementById("dis-reported").value.trim(),
+          computed: document.getElementById("dis-computed").value.trim(),
+          status: document.getElementById("dis-status").value,
+          resolution: document.getElementById("dis-resolution").value.trim(),
+          hypotheses: [
+            ...(h1 ? [{ side: "ours", statement: h1, tested: false }] : []),
+            ...(h2 ? [{ side: "draft", statement: h2, tested: false }] : []),
+          ],
+        }),
+      });
+      document.getElementById("disagreement-form").classList.remove("open");
+      await loadState();
+      setToast("Saved disagreement.");
+    });
+
+    document.getElementById("btn-toggle-blk-form").addEventListener("click", () => {
+      document.getElementById("blocker-form").classList.toggle("open");
+    });
+    document.getElementById("btn-cancel-blk").addEventListener("click", () => {
+      document.getElementById("blocker-form").classList.remove("open");
+    });
+    document.getElementById("btn-save-blk").addEventListener("click", async () => {
+      const suff = document.getElementById("blk-suff").value.trim();
+      await api("/api/blockers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chapter: document.getElementById("blk-chapter").value,
+          kind: document.getElementById("blk-kind").value,
+          source_path: document.getElementById("blk-source").value.trim(),
+          fallback: document.getElementById("blk-fallback").value.trim(),
+          sufficient_found: Boolean(suff),
+          sufficient_what: suff,
+          sufficient_ok: Boolean(suff),
+          decision_summary: document.getElementById("blk-decision").value.trim(),
+        }),
+      });
+      document.getElementById("blocker-form").classList.remove("open");
+      await loadState();
+      setToast("Saved blocker decision.");
     });
 
     loadState().then(loadDossier);

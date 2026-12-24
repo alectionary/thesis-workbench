@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="610" viewBox="0 0 1200 610">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+  <rect width="1200" height="610" fill="#f5f7fb"/>
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="68" fill="#ffffff"/>
+  <line x1="0" y1="68" x2="1200" y2="68" stroke="#dfe5ef"/>
+  <rect x="36" y="16" width="36" height="36" rx="9" fill="#1d4ed8"/>
+  <text x="54" y="39" text-anchor="middle" font-size="14" font-weight="800" fill="#ffffff">TW</text>
+  <text x="84" y="32" font-size="16" font-weight="700" fill="#0f172a">Multilevel Measurement Invariance Under Missingness (Psychometrics Demo)</text>
+  <text x="84" y="50" font-size="12" fill="#526074">Mode: author_draft · Author: A. Candidate · Verified: 2/4</text>
+  <rect x="1010" y="18" width="154" height="32" rx="8" fill="#1d4ed8"/>
+  <text x="1087" y="39" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Check All Chapters</text>
+
+  <!-- Privacy banner -->
+  <rect x="36" y="80" width="1128" height="30" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="50" y="99" font-size="12" fill="#1e3a8a"><tspan font-weight="700">100% Local Verification Boundary:</tspan> Running on 127.0.0.1 · allow_network: false · PubBug 0.1.0 (8deb222739bac359) · 10 capabilities</text>
+
+  <!-- KPI cards -->
+  
+        <rect x="36" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="50" y="143" font-size="10.5" font-weight="700" fill="#526074">CHAPTERS VERIFIED</text>
+        <text x="50" y="172" font-size="22" font-weight="800" fill="#0f172a">2 / 4</text>
+        <text x="50" y="189" font-size="11" fill="#526074">1 planned · 1 stale</text>
+      
+        <rect x="264" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="278" y="143" font-size="10.5" font-weight="700" fill="#526074">DETERMINISTIC FLAGS</text>
+        <text x="278" y="172" font-size="22" font-weight="800" fill="#b91c1c">4</text>
+        <text x="278" y="189" font-size="11" fill="#526074">1 cross-chapter N alert</text>
+      
+        <rect x="492" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="506" y="143" font-size="10.5" font-weight="700" fill="#526074">STALE EXHIBITS</text>
+        <text x="506" y="172" font-size="22" font-weight="800" fill="#b91c1c">1</text>
+        <text x="506" y="189" font-size="11" fill="#526074">Bound tables out of sync</text>
+      
+        <rect x="720" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="734" y="143" font-size="10.5" font-weight="700" fill="#526074">OPEN DISAGREEMENTS</text>
+        <text x="734" y="172" font-size="22" font-weight="800" fill="#b45309">1</text>
+        <text x="734" y="189" font-size="11" fill="#526074">1 blocker logged</text>
+      
+        <rect x="948" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
+        <text x="962" y="143" font-size="10.5" font-weight="700" fill="#526074">INDEXED EXHIBITS</text>
+        <text x="962" y="172" font-size="22" font-weight="800" fill="#0f172a">2</text>
+        <text x="962" y="189" font-size="11" fill="#526074">2 statements · 2 seeds</text>
+      
+
+  <!-- Tabs -->
+  <line x1="36" y1="239" x2="1164" y2="239" stroke="#dfe5ef"/>
+  
+        <text x="46" y="226" font-size="13" font-weight="600" fill="#526074">1. Chapters</text>
+        
+      
+        <text x="169.8" y="226" font-size="13" font-weight="700" fill="#1d4ed8">2. Staleness &amp; Compute</text>
+        <rect x="159.8" y="236" width="197.6" height="3" rx="1.5" fill="#1d4ed8"/>
+      
+        <text x="379.4" y="226" font-size="13" font-weight="600" fill="#526074">3. Issues, Disagreements &amp; Blockers</text>
+        
+      
+        <text x="690.4" y="226" font-size="13" font-weight="600" fill="#526074">4. Defense Dossier</text>
+        
+      
+
+  <!-- Body -->
+  
+    <text x="36" y="274" font-size="15" font-weight="700" fill="#0f172a">Exhibit-to-Output Freshness Bindings</text>
+    <rect x="36" y="286" width="1128" height="110" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
+    <rect x="36" y="286" width="1128" height="32" rx="12" fill="#f1f5f9"/>
+    <text x="52" y="307" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
+    <text x="230" y="307" font-size="11" font-weight="700" fill="#526074">EXHIBIT</text>
+    <text x="360" y="307" font-size="11" font-weight="700" fill="#526074">STATE</text>
+    <text x="465" y="307" font-size="11" font-weight="700" fill="#526074">OUTPUT FILES</text>
+    <text x="760" y="307" font-size="11" font-weight="700" fill="#526074">PINNED VS CURRENT SHA-256</text>
+    
+        <text x="52" y="330" font-size="12.5" class="mono" fill="#0f172a">ch3-simulation</text>
+        <text x="230" y="330" font-size="13" font-weight="700" fill="#0f172a">Table 3.2</text>
+        <rect x="355" y="315" width="78" height="22" rx="11" fill="#fee2e2"/>
+        <text x="394" y="330" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b91c1c">STALE</text>
+        <text x="465" y="330" font-size="12" class="mono" fill="#0f172a">outputs/sim_fit_summary.csv</text>
+        <text x="760" y="326" font-size="11.5" class="mono" fill="#526074">Pinned: stale-demo-pr…</text>
+        <text x="760" y="343" font-size="11.5" class="mono" fill="#b91c1c">Current: 570c29fc56131…</text>
+      
+
+    <text x="36" y="454" font-size="15" font-weight="700" fill="#0f172a">Declared Compute &amp; Simulation Jobs</text>
+    <rect x="36" y="466" width="1128" height="100" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
+    <rect x="36" y="466" width="1128" height="32" rx="12" fill="#f1f5f9"/>
+    <text x="52" y="487" font-size="11" font-weight="700" fill="#526074">JOB ID</text>
+    <text x="230" y="487" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
+    <text x="410" y="487" font-size="11" font-weight="700" fill="#526074">COVERAGE</text>
+    <text x="560" y="487" font-size="11" font-weight="700" fill="#526074">COMMAND</text>
+    <text x="920" y="487" font-size="11" font-weight="700" fill="#526074">STATUS</text>
+    
+        <text x="52" y="515" font-size="12.5" class="mono" fill="#0f172a">sim-grid</text>
+        <text x="230" y="515" font-size="12.5" class="mono" fill="#0f172a">ch3-simulation</text>
+        <text x="410" y="515" font-size="13" font-weight="700" fill="#15803d">24 of 24</text>
+        <text x="560" y="515" font-size="12" class="mono" fill="#0f172a">node code/run_simulation.mjs</text>
+        <text x="920" y="515" font-size="12" fill="#526074">Run with --approve</text>
+      
+  
+</svg>

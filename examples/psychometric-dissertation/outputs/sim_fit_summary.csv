@@ -1,0 +1,4 @@
+condition,cfi,rmsea,srmr,replications
+complete_baseline,0.964,0.038,0.031,500
+mar20_fiml,0.958,0.041,0.036,500
+mar20_listwise,0.912,0.074,0.068,500
