@@ -551,6 +551,20 @@ export async function runAutonomousAnalysis(
   };
 }
 
+export function buildClientCopyPrompt(projectDir, status) {
+  const root = resolve(projectDir);
+  const inboxFile = join(root, ".thesis-check", "inbox", "analysis-bundle.json");
+  const base = buildAutonomousPrompt(status);
+  return [
+    base,
+    "",
+    "AUTO-SYNC BACK TO THESIS WORKBENCH (NO MANUAL IMPORT NEEDED):",
+    `- Dissertation folder: ${root}`,
+    `- When finished, write your final THESIS_WORKBENCH_BUNDLE_V1 JSON file directly to: ${inboxFile}`,
+    "- Thesis Workbench watches `.thesis-check/inbox/` automatically — as soon as that JSON file appears, the webpage will apply your files/findings, re-run offline PubBug checks, regenerate VERIFICATION-APPENDIX.md, and refresh live.",
+  ].join("\n");
+}
+
 // Backwards-compatible alias
 export const runAutonomousGeminiAnalysis = runAutonomousAnalysis;
 export const detectAiBackend = detectAiBackends;

@@ -572,6 +572,14 @@
       <div class="modal-body">
         <div id="ai-harness-list" class="proj-list" style="margin-bottom:14px;"></div>
 
+        <div class="proj-row" id="btn-copy-client-prompt" style="margin-bottom:14px; border-style:dashed;">
+          <div>
+            <strong>Copy Prompt for Your Open AI Client</strong>
+            <span class="meta">Paste into Antigravity, Claude, or Codex — auto-syncs back here when saved to <code>.thesis-check/inbox/</code></span>
+          </div>
+          <span class="btn secondary small" id="copy-client-label">Copy</span>
+        </div>
+
         <details class="prompt-peek" id="ai-key-fallback">
           <summary style="cursor:pointer;">Or use a Gemini API key instead</summary>
           <div style="margin-top:10px;">
@@ -855,12 +863,6 @@
       const listEl = document.getElementById("ai-harness-list");
       const harnesses = st.harnesses || [];
 
-      if (harnesses.length === 1 && !st.hasGeminiApiKey) {
-        // Only one local harness installed — run immediately in one click!
-        runWithAi(harnesses[0].id, harnesses[0].name);
-        return;
-      }
-
       if (harnesses.length > 0) {
         listEl.innerHTML = harnesses.map((h) => `
           <div class="proj-row" onclick='runWithAi(${JSON.stringify(h.id)}, ${JSON.stringify(h.name)})'>
@@ -880,6 +882,8 @@
     }
 
     let aiPollTimer = null;
+    let lastKnownManifestMtime = 0;
+    let lastCompletedRunId = "";
 
     function fmtElapsed(ms) {
       const s = Math.max(0, Math.floor(ms / 1000));
@@ -941,19 +945,41 @@
       }
     }
 
+    async function copyClientPrompt() {
+      try {
+        const data = await api("/api/ai/client-prompt");
+        try { await navigator.clipboard.writeText(data.prompt); } catch {}
+        const lbl = document.getElementById("copy-client-label");
+        lbl.textContent = "Copied!";
+        setToast("Copied prompt — watching .thesis-check/inbox/ for auto-sync...");
+        setTimeout(() => { lbl.textContent = "Copy"; }, 2200);
+        // Keep a light background poll watching for the external client's output
+        if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 2500);
+      } catch (e) {
+        const msg = document.getElementById("ai-msg");
+        msg.textContent = e.message;
+        msg.classList.add("visible", "error");
+      }
+    }
+
     async function pollAiStatus() {
       try {
         const data = await api("/api/ai/run-status");
+        if (data.manifestMtimeMs && lastKnownManifestMtime && data.manifestMtimeMs > lastKnownManifestMtime) {
+          lastKnownManifestMtime = data.manifestMtimeMs;
+          await loadState();
+          await loadDossier();
+        } else if (data.manifestMtimeMs) {
+          lastKnownManifestMtime = data.manifestMtimeMs;
+        }
         if (!data.run) return;
         updateProgressUi(data.run);
         if (data.running) {
           if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 1000);
-        } else {
-          if (aiPollTimer) { clearInterval(aiPollTimer); aiPollTimer = null; }
-          if (data.run.state === "done") {
-            await loadState();
-            await loadDossier();
-          }
+        } else if (data.run.state === "done" && data.run.id !== lastCompletedRunId) {
+          lastCompletedRunId = data.run.id;
+          await loadState();
+          await loadDossier();
         }
       } catch {
         // ignore transient poll error
@@ -1337,6 +1363,7 @@
     document.getElementById("hub-url-input").addEventListener("keydown", (e) => { if (e.key === "Enter") importFromUrl(); });
 
     document.getElementById("btn-run-gemini").addEventListener("click", openAiModal);
+    document.getElementById("btn-copy-client-prompt").addEventListener("click", copyClientPrompt);
     document.getElementById("btn-cancel-ai").addEventListener("click", cancelOrDismissAi);
     document.getElementById("btn-close-ai-modal").addEventListener("click", closeAiHelper);
     document.getElementById("ai-helper-modal").addEventListener("click", (e) => { if (e.target.id === "ai-helper-modal") closeAiHelper(); });
@@ -1408,7 +1435,9 @@
       await loadState();
       if (hubInfo.startOnHub) showHub(true);
       else await loadDossier();
-      pollAiStatus();
+      await pollAiStatus();
+      // Light 3s background watch so files dropped into .thesis-check/inbox/ auto-refresh the page
+      if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 3000);
     })();
   </script>
 </body>

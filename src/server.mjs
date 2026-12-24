@@ -1,10 +1,10 @@
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
-import { detectAiBackends, runAutonomousAnalysis, saveSettings } from "./ai-runner.mjs";
+import { buildClientCopyPrompt, detectAiBackends, runAutonomousAnalysis, saveSettings } from "./ai-runner.mjs";
 import { exportDossier, generateDossierMarkdown } from "./dossier.mjs";
 import {
   generateCodecheckCertificateHtml,
@@ -135,6 +135,77 @@ export function createWorkbenchHandler(
   const hubDir = resolve(workspaceDir);
   let activeAiRun = null;
   let activeAiChild = null;
+  let processingInbox = false;
+
+  async function processInboxIfPresent(dir) {
+    if (!dir || processingInbox) return null;
+    const inboxDir = join(dir, ".thesis-check", "inbox");
+    if (!existsSync(inboxDir)) return null;
+    processingInbox = true;
+    try {
+      const entries = await readdir(inboxDir, { withFileTypes: true }).catch(() => []);
+      const jsonFiles = entries
+        .filter((e) => e.isFile() && e.name.toLowerCase().endsWith(".json"))
+        .map((e) => e.name)
+        .sort();
+      if (jsonFiles.length === 0) return null;
+
+      const processedDir = join(inboxDir, "processed");
+      await mkdir(processedDir, { recursive: true });
+      let lastApplied = null;
+      for (const fname of jsonFiles) {
+        const srcPath = join(inboxDir, fname);
+        try {
+          const raw = await readFile(srcPath, "utf8");
+          const bundle = extractBundleFromText(raw);
+          const applied = await applyBundle(dir, bundle, { pubbugBin });
+          await rename(srcPath, join(processedDir, `${Date.now()}-${fname}`));
+          const now = Date.now();
+          activeAiRun = {
+            id: `inbox-${now}`,
+            projectDir: dir,
+            state: "done",
+            backend: "external_client",
+            backendName: "External AI Client (Auto-Synced)",
+            startedAt: now,
+            finishedAt: now,
+            message: `Auto-imported ${fname}: ${applied.applied.summary}`,
+            summary: applied.applied.summary,
+            logs: [
+              { t: 0, text: `Detected ${fname} in .thesis-check/inbox/` },
+              { t: 0, text: `Applied updates, ran offline PubBug checks & refreshed report: ${applied.applied.summary}` },
+            ],
+            error: "",
+          };
+          await persistAiRun(dir, activeAiRun);
+          lastApplied = activeAiRun;
+        } catch (err) {
+          // Wait if file is half-written; if older than 5s, record parse error
+          const st = await stat(srcPath).catch(() => null);
+          if (st && Date.now() - st.mtimeMs > 5000) {
+            await rename(srcPath, join(processedDir, `failed-${Date.now()}-${fname}`)).catch(() => {});
+            const now = Date.now();
+            activeAiRun = {
+              id: `inbox-err-${now}`,
+              projectDir: dir,
+              state: "error",
+              backend: "external_client",
+              backendName: "External AI Client",
+              startedAt: now,
+              finishedAt: now,
+              message: `Could not apply ${fname}: ${err instanceof Error ? err.message : String(err)}`,
+              summary: "",
+              logs: [{ t: 0, text: `Error applying ${fname}: ${err instanceof Error ? err.message : String(err)}` }],
+              error: err instanceof Error ? err.message : String(err),
+            };
+          }
+        }
+      }
+      return lastApplied;
+    } finally {
+      processingInbox = false;
+    }
+  }
 
   async function persistAiRun(dir, runObj) {
     if (!dir || !runObj) return;
@@ -500,10 +571,30 @@ export function createWorkbenchHandler(
       }
 
       if (req.method === "GET" && url.pathname === "/api/ai/run-status") {
+        if (rootDir && (!activeAiRun || activeAiRun.state !== "running")) {
+          await processInboxIfPresent(rootDir);
+        }
         const runToShow = activeAiRun || (await loadPersistedAiRun(rootDir));
+        const manifestStat = rootDir ? await stat(join(rootDir, MANIFEST_FILENAME)).catch(() => null) : null;
         sendJson(res, 200, {
           running: Boolean(activeAiRun && activeAiRun.state === "running"),
           run: runToShow,
+          manifestMtimeMs: manifestStat ? manifestStat.mtimeMs : 0,
+        });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/ai/client-prompt") {
+        if (!rootDir) {
+          sendJson(res, 400, { error: "Open a dissertation project first." });
+          return;
+        }
+        const status = await getProjectStatus(rootDir);
+        await mkdir(join(rootDir, ".thesis-check", "inbox"), { recursive: true });
+        sendJson(res, 200, {
+          prompt: buildClientCopyPrompt(rootDir, status),
+          inboxDir: join(rootDir, ".thesis-check", "inbox"),
+          projectDir: rootDir,
         });
         return;
       }

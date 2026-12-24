@@ -561,6 +561,30 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "auto_check.R")));
     assert.match(autoRes.dossierMarkdown, /dis-auto-gemini/);
 
+    // Copy-Prompt client route + automatic .thesis-check/inbox/ drop-in sync
+    const cpRes = await invokeHandler(handler, "GET", "/api/ai/client-prompt");
+    assert.equal(cpRes.statusCode, 200);
+    const cpJson = JSON.parse(cpRes.body);
+    assert.match(cpJson.prompt, /\.thesis-check\/inbox\/analysis-bundle\.json/);
+    assert.ok(fs.existsSync(cpJson.inboxDir));
+
+    fs.writeFileSync(
+      path.join(cpJson.inboxDir, "analysis-bundle.json"),
+      JSON.stringify({
+        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        summary: "External client dropped analysis bundle",
+        files: [{ path: "simulation/external_client.R", content: "cat('synced\\n')\n" }],
+      }),
+      "utf8",
+    );
+    const stRes = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    assert.equal(stRes.statusCode, 200);
+    const stJson = JSON.parse(stRes.body);
+    assert.equal(stJson.run.state, "done");
+    assert.match(stJson.run.summary, /External client dropped analysis bundle/);
+    assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "external_client.R")));
+    assert.equal(fs.existsSync(path.join(cpJson.inboxDir, "analysis-bundle.json")), false);
+
     // Clear project cache & delete local project cleanly (while blocking deletions outside workspaceDir)
     const clearRes = await invokeHandler(handler, "POST", "/api/clear-cache");
     assert.equal(clearRes.statusCode, 200);
