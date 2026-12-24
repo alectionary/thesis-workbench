@@ -7,6 +7,11 @@ import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-he
 import { detectAiBackends, runAutonomousAnalysis, saveSettings } from "./ai-runner.mjs";
 import { exportDossier, generateDossierMarkdown } from "./dossier.mjs";
 import {
+  generateCodecheckCertificateHtml,
+  generateCodecheckYaml,
+  generateSsdeReadmeMarkdown,
+} from "./exporters.mjs";
+import {
   clearAllLocalProjects,
   clearProjectCache,
   createProjectFromUpload,
@@ -16,7 +21,14 @@ import {
   listHubProjects,
 } from "./hub.mjs";
 import { loadManifest, MANIFEST_FILENAME, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
-import { getProjectStatus, runChecks, runDeclaredJob, verifyChapter } from "./orchestrator.mjs";
+import {
+  getProjectStatus,
+  rehearseDeclaredJob,
+  runChecks,
+  runDeclaredJob,
+  runProjectPreflight,
+  verifyChapter,
+} from "./orchestrator.mjs";
 
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
 
@@ -121,6 +133,8 @@ export function createWorkbenchHandler(
     rootDir = null;
   }
   const hubDir = resolve(workspaceDir);
+  let activeAiRun = null;
+  let activeAiChild = null;
 
   return async (req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
@@ -399,6 +413,45 @@ export function createWorkbenchHandler(
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/export") {
+        const format = url.searchParams.get("format") || "markdown";
+        const status = await getProjectStatus(rootDir);
+        let content = "";
+        let filename = "VERIFICATION-APPENDIX.md";
+        let contentType = "text/markdown; charset=utf-8";
+        if (format === "codecheck-yml") {
+          content = generateCodecheckYaml(status, { projectDir: rootDir });
+          filename = "codecheck.yml";
+          contentType = "text/yaml; charset=utf-8";
+        } else if (format === "codecheck-html") {
+          content = generateCodecheckCertificateHtml(status);
+          filename = "DEFENSE-CERTIFICATE.html";
+          contentType = "text/html; charset=utf-8";
+        } else if (format === "ssde-readme") {
+          content = generateSsdeReadmeMarkdown(status);
+          filename = "REPLICATION-README.md";
+          contentType = "text/markdown; charset=utf-8";
+        } else if (format === "markdown") {
+          content = await generateDossierMarkdown(rootDir);
+        } else {
+          sendJson(res, 400, { error: `Unsupported export format: ${format}` });
+          return;
+        }
+        if (url.searchParams.get("raw") === "1") {
+          res.writeHead(200, { "Content-Type": contentType, "Cache-Control": "no-store" });
+          res.end(content);
+          return;
+        }
+        sendJson(res, 200, { format, filename, content });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/preflight") {
+        const preflight = await runProjectPreflight(rootDir);
+        sendJson(res, 200, preflight);
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/ai/status") {
         const aiStatus = await detectAiBackends();
         sendJson(res, 200, aiStatus);
@@ -417,25 +470,87 @@ export function createWorkbenchHandler(
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/ai/run-status") {
+        sendJson(res, 200, {
+          running: Boolean(activeAiRun && activeAiRun.state === "running"),
+          run: activeAiRun,
+        });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/cancel") {
+        if (activeAiChild) {
+          try { activeAiChild.kill("SIGTERM"); } catch {}
+          activeAiChild = null;
+        }
+        if (activeAiRun && activeAiRun.state === "running") {
+          activeAiRun.state = "cancelled";
+          activeAiRun.message = "Cancelled by user.";
+          activeAiRun.finishedAt = Date.now();
+        }
+        sendJson(res, 200, { ok: true, run: activeAiRun });
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/api/ai/run") {
         const body = await readJsonBody(req);
+        if (activeAiRun && activeAiRun.state === "running") {
+          sendJson(res, 200, { ok: true, alreadyRunning: true, run: activeAiRun });
+          return;
+        }
         if (body.geminiApiKey) {
           await saveSettings({ geminiApiKey: String(body.geminiApiKey).trim() });
         }
-        try {
-          const result = await runAutonomousAnalysis(rootDir, {
-            backend: body.backend ? String(body.backend) : "",
-            pubbugBin,
-            apiKeyOverride: body.geminiApiKey ? String(body.geminiApiKey).trim() : undefined,
+        const backend = body.backend ? String(body.backend) : "";
+        const label = body.label ? String(body.label) : backend || "AI";
+        const runId = `run-${Date.now()}`;
+        activeAiRun = {
+          id: runId,
+          state: "running",
+          backend,
+          backendName: label,
+          startedAt: Date.now(),
+          finishedAt: null,
+          message: `Launching ${label}...`,
+          error: "",
+          summary: "",
+        };
+
+        // Run asynchronously so UI gets immediate response + live progress polling
+        runAutonomousAnalysis(rootDir, {
+          backend,
+          pubbugBin,
+          apiKeyOverride: body.geminiApiKey ? String(body.geminiApiKey).trim() : undefined,
+          onProgress: (msg) => {
+            if (activeAiRun && activeAiRun.id === runId && activeAiRun.state === "running") {
+              activeAiRun.message = msg;
+            }
+          },
+          onChild: (child) => {
+            activeAiChild = child;
+          },
+        })
+          .then((result) => {
+            activeAiChild = null;
+            if (activeAiRun && activeAiRun.id === runId && activeAiRun.state === "running") {
+              activeAiRun.state = "done";
+              activeAiRun.backendName = result.backendName || label;
+              activeAiRun.summary = result.applied?.summary || "Updated report.";
+              activeAiRun.message = `Done: ${activeAiRun.summary}`;
+              activeAiRun.finishedAt = Date.now();
+            }
+          })
+          .catch((err) => {
+            activeAiChild = null;
+            if (activeAiRun && activeAiRun.id === runId && activeAiRun.state === "running") {
+              activeAiRun.state = "error";
+              activeAiRun.error = err instanceof Error ? err.message : String(err);
+              activeAiRun.message = activeAiRun.error;
+              activeAiRun.finishedAt = Date.now();
+            }
           });
-          sendJson(res, 200, result);
-        } catch (err) {
-          if (err && err.needsSetup) {
-            sendJson(res, 400, { error: err.message, needsSetup: true });
-            return;
-          }
-          throw err;
-        }
+
+        sendJson(res, 200, { ok: true, run: activeAiRun });
         return;
       }
 
@@ -468,6 +583,20 @@ export function createWorkbenchHandler(
         const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
         const status = await getProjectStatus(rootDir);
         sendJson(res, 200, { ok: jobLog.exitCode === 0, jobLog, status, dossierMarkdown: dossier.markdown });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/rehearse-job") {
+        const body = await readJsonBody(req);
+        if (!body.jobId || body.approve !== true) {
+          sendJson(res, 400, { error: "Explicit approval (approve: true) and jobId are required." });
+          return;
+        }
+        const rehearsal = await rehearseDeclaredJob(rootDir, String(body.jobId), { approve: true });
+        await runChecks(rootDir, { pubbugBin, useCache: true });
+        const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
+        const status = await getProjectStatus(rootDir);
+        sendJson(res, 200, { ok: rehearsal.deterministic, rehearsal, status, dossierMarkdown: dossier.markdown });
         return;
       }
 

@@ -17,8 +17,13 @@ export const HARNESS_SPECS = [
     id: "antigravity",
     name: "Google Antigravity (Gemini)",
     binaries: ["agy"],
+    streamFormat: "agy-ndjson",
     buildInvocation(binPath, prompt) {
-      return { cmd: binPath, args: ["-p", prompt, "--disable-slash-commands"], stdin: null };
+      return {
+        cmd: binPath,
+        args: ["-p", prompt, "--disable-slash-commands", "--output-format", "stream-json"],
+        stdin: null,
+      };
     },
   },
   {
@@ -207,7 +212,7 @@ function buildAutonomousPrompt(status) {
     '1. For every discrepancy or notable statistical claim you inspect, apply the Two-Hypothesis Rule: test Hypothesis 1 (side: "ours" — could an estimator difference, rounding rule, missing raw-data scaling factor, or formula choice explain it?) BEFORE Hypothesis 2 (side: "draft" — transcription or calculation error in the dissertation).',
     "2. Never fabricate computed numbers from models you did not execute. If a printed summary table (e.g. correlation matrix + SDs + N) allows refitting models in R (lavaan) or Python, write a clean self-contained script under `simulation/` + declare the job under `jobs` + bind its output CSV under `bindings`.",
     "3. Identify any software/data blockers (e.g. Mplus/SPSS raw data unavailable) and explicitly note whether printed sufficient statistics exist.",
-    "4. End your response with ONE fenced ```json block matching this exact schema:",
+    "4. Do NOT write or modify files directly on disk — simply inspect the files and end your reply with ONE fenced ```json block matching this exact schema (Thesis Workbench applies the bundle safely for the user):",
     "```json",
     JSON.stringify({
       schema: "THESIS_WORKBENCH_BUNDLE_V1",
@@ -246,16 +251,20 @@ function buildAutonomousPrompt(status) {
   ].join("\n");
 }
 
-function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000 }) {
+function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000, onProgress, onChild, streamFormat = "text" }) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(cmd, args, {
       cwd,
       env,
       stdio: ["pipe", "pipe", "pipe"],
     });
+    if (onChild) onChild(child);
     const outChunks = [];
     const errChunks = [];
     let settled = false;
+    let ndjsonBuf = "";
+    let finalResponseFromJson = "";
+    let streamedText = "";
 
     const timer = setTimeout(() => {
       if (settled) return;
@@ -264,19 +273,63 @@ function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000
       rejectPromise(new Error(`Local harness timed out after ${Math.round(timeoutMs / 1000)}s.`));
     }, timeoutMs);
 
-    child.stdout.on("data", (d) => outChunks.push(d));
-    child.stderr.on("data", (d) => errChunks.push(d));
+    child.stdout.on("data", (d) => {
+      outChunks.push(d);
+      const chunkStr = d.toString("utf8");
+      if (streamFormat === "agy-ndjson") {
+        ndjsonBuf += chunkStr;
+        const lines = ndjsonBuf.split("\n");
+        ndjsonBuf = lines.pop() || "";
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("{")) continue;
+          try {
+            const ev = JSON.parse(trimmed);
+            if (ev.event === "init") {
+              onProgress?.("Connected to Google Antigravity (Gemini)...");
+            } else if (ev.event === "step_update") {
+              const st = ev.step_update || {};
+              if (st.text_delta) {
+                streamedText += st.text_delta;
+                onProgress?.("Writing structured analysis bundle...");
+              } else if (st.step_type && st.step_type !== "user_input") {
+                const nice = String(st.step_type).replace(/_/g, " ");
+                onProgress?.(`Working: ${nice}...`);
+              }
+            } else if (ev.event === "result" && ev.result?.response) {
+              finalResponseFromJson = String(ev.result.response);
+              onProgress?.("Received analysis — updating report...");
+            }
+          } catch {
+            // ignore non-json lines
+          }
+        }
+      } else {
+        const preview = chunkStr.trim().split(/\r?\n/).pop() || "";
+        if (preview) onProgress?.(preview.slice(0, 110));
+      }
+    });
+    child.stderr.on("data", (d) => {
+      errChunks.push(d);
+      const preview = d.toString("utf8").trim().split(/\r?\n/).pop() || "";
+      if (preview && !preview.startsWith("{")) onProgress?.(preview.slice(0, 110));
+    });
     child.on("error", (err) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       rejectPromise(err);
     });
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      const stdout = Buffer.concat(outChunks).toString("utf8");
+      if (signal === "SIGTERM" || signal === "SIGKILL") {
+        rejectPromise(new Error("Analysis cancelled."));
+        return;
+      }
+      const rawStdout = Buffer.concat(outChunks).toString("utf8");
+      const stdout = finalResponseFromJson || streamedText || rawStdout;
       const stderr = Buffer.concat(errChunks).toString("utf8");
       if (code !== 0 && !stdout.trim()) {
         rejectPromise(new Error(`${cmd} exited ${code}: ${stderr.trim().slice(0, 300)}`));
@@ -328,6 +381,8 @@ export async function runAutonomousAnalysis(
     settingsPath = SETTINGS_FILE,
     fetchImpl = globalThis.fetch,
     spawnRunner = runSpawnWithStdin,
+    onProgress,
+    onChild,
     apiBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
   } = {},
 ) {
@@ -358,6 +413,7 @@ export async function runAutonomousAnalysis(
     }
     const model = modelOverride || settings.geminiModel || "gemini-2.5-flash";
     usedName = `Gemini API (${model})`;
+    onProgress?.(`Sending dissertation to ${usedName}...`);
     const parts = await collectProjectParts(root, status);
     const endpoint = `${apiBaseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetchImpl(endpoint, {
@@ -384,6 +440,7 @@ export async function runAutonomousAnalysis(
       throw new Error(`Local harness "${chosen}" is not installed on this computer.`);
     }
     usedName = spec.name;
+    onProgress?.(`Starting ${spec.name} inside your dissertation folder...`);
     const searchPath = await getFullSearchPath();
     const prompt = buildAutonomousPrompt(status);
     const inv = spec.buildInvocation(found.path, prompt);
@@ -392,6 +449,9 @@ export async function runAutonomousAnalysis(
       env: { ...process.env, PATH: searchPath },
       stdinText: inv.stdin,
       timeoutMs: 240_000,
+      onProgress,
+      onChild,
+      streamFormat: spec.streamFormat || "text",
     });
     rawResponseText = runRes.stdout;
   }
@@ -400,6 +460,7 @@ export async function runAutonomousAnalysis(
     throw new Error(`${usedName} returned an empty response.`);
   }
 
+  onProgress?.("Applying updates, running offline PubBug checks & refreshing report...");
   await saveSettings({ preferredHarness: chosen }, settingsPath).catch(() => {});
   const bundle = extractBundleFromText(rawResponseText);
   const applied = await applyBundle(root, bundle, { pubbugBin });

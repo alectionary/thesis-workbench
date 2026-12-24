@@ -75,8 +75,8 @@
       display: inline-block; padding: 2px 8px; border-radius: 999px;
       font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
     }
-    .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code { background: var(--ok-bg); color: var(--ok); }
-    .pill.stale, .pill.open, .pill.missing_output, .pill.high { background: var(--bad-bg); color: var(--bad); }
+    .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code, .pill.deterministic { background: var(--ok-bg); color: var(--ok); }
+    .pill.stale, .pill.upstream_stale, .pill.open, .pill.missing_output, .pill.high, .pill.nondeterministic { background: var(--bad-bg); color: var(--bad); }
     .pill.drafting, .pill.ready, .pill.unpinned, .pill.medium { background: var(--warn-bg); color: var(--warn); }
     .pill.planned, .pill.deferred, .pill.low { background: var(--soft); color: var(--muted); }
     .meta { font-size: 12.5px; color: var(--muted); }
@@ -282,6 +282,29 @@
     .ai-msg { display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px; font-size: 13px; }
     .ai-msg.visible { display: block; background: var(--ok-bg); color: var(--ok); }
     .ai-msg.error { background: var(--bad-bg); color: var(--bad); }
+    .ai-progress-bar {
+      display: none;
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      color: #1e3a8a;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      font-size: 13.5px;
+    }
+    .ai-progress-bar.visible { display: flex; }
+    .ai-progress-bar.done { background: var(--ok-bg); border-color: #86efac; color: var(--ok); }
+    .ai-progress-bar.error { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
+    .spinner {
+      width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+      border: 2.5px solid rgba(37, 99, 235, 0.25);
+      border-top-color: #2563eb;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
     details.prompt-peek { margin-top: 8px; font-size: 12px; color: var(--muted); }
     details.prompt-peek pre { margin-top: 6px; padding: 10px; font-size: 11px; max-height: 150px; box-shadow: none; background: var(--soft); }
 
@@ -352,6 +375,20 @@
 
   <!-- MAIN WORKSPACE -->
   <main id="project-main">
+    <div class="ai-progress-bar" id="ai-progress-bar">
+      <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+        <div class="spinner" id="ai-spinner"></div>
+        <div style="min-width:0;">
+          <strong id="ai-progress-title">Running AI analysis...</strong>
+          <div class="meta" id="ai-progress-detail" style="color:inherit; opacity:0.85;"></div>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+        <span class="meta" id="ai-progress-clock" style="font-family:ui-monospace, monospace; color:inherit;">0:00</span>
+        <button class="btn secondary small" id="btn-cancel-ai">Cancel</button>
+      </div>
+    </div>
+
     <div class="subbar">
       <div class="tabs">
         <button class="tab active" data-tab="chapters">1. Chapters <span class="badge" id="cnt-chapters">0</span></button>
@@ -383,10 +420,23 @@
       </div>
       <table>
         <thead>
-          <tr><th>Job</th><th>Chapter</th><th>Models</th><th>Command</th><th>Last Run</th><th></th></tr>
+          <tr><th>Job</th><th>Chapter</th><th>Models</th><th>Command</th><th>Last Run &amp; Determinism</th><th></th></tr>
         </thead>
         <tbody id="jobs-body"></tbody>
       </table>
+
+      <div id="preflight-section" style="display:none;">
+        <div class="section-header">
+          <h3>Script Portability Preflight</h3>
+          <span class="meta" id="preflight-summary"></span>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Severity</th><th>File</th><th>Rule</th><th>Issue</th><th>Fix Hint</th></tr>
+          </thead>
+          <tbody id="preflight-body"></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="panel" id="panel-issues">
@@ -473,9 +523,12 @@
 
     <section class="panel" id="panel-dossier">
       <div class="section-header">
-        <h3>Verification Appendix</h3>
-        <div style="display:flex; gap:8px;">
+        <h3>Verification Appendix &amp; Standards Exports</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn secondary small" id="btn-copy-dossier">Copy</button>
+          <button class="btn secondary small" id="btn-export-cert">Certificate (HTML)</button>
+          <button class="btn secondary small" id="btn-export-codecheck">CODECHECK (.yml)</button>
+          <button class="btn secondary small" id="btn-export-ssde">SSDE README</button>
           <button class="btn small" id="btn-download-dossier">Download VERIFICATION-APPENDIX.md</button>
         </div>
       </div>
@@ -803,35 +856,104 @@
       document.getElementById("ai-helper-modal").classList.add("open");
     }
 
+    let aiPollTimer = null;
+
+    function fmtElapsed(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    }
+
+    function updateProgressUi(run) {
+      const bar = document.getElementById("ai-progress-bar");
+      const spin = document.getElementById("ai-spinner");
+      const title = document.getElementById("ai-progress-title");
+      const detail = document.getElementById("ai-progress-detail");
+      const clock = document.getElementById("ai-progress-clock");
+      const cancelBtn = document.getElementById("btn-cancel-ai");
+      const runBtn = document.getElementById("btn-run-gemini");
+
+      if (!run) {
+        bar.classList.remove("visible", "done", "error");
+        runBtn.disabled = false;
+        runBtn.textContent = "Run with AI";
+        return;
+      }
+
+      bar.classList.add("visible");
+      bar.classList.toggle("done", run.state === "done");
+      bar.classList.toggle("error", run.state === "error" || run.state === "cancelled");
+      spin.style.display = run.state === "running" ? "" : "none";
+      const endTs = run.finishedAt || Date.now();
+      clock.textContent = fmtElapsed(endTs - run.startedAt);
+      cancelBtn.textContent = run.state === "running" ? "Cancel" : "Dismiss";
+      runBtn.disabled = run.state === "running";
+      runBtn.textContent = run.state === "running" ? `Running (${clock.textContent})...` : "Run with AI";
+
+      if (run.state === "running") {
+        title.textContent = `${run.backendName} is analyzing this dissertation...`;
+        detail.textContent = run.message || "Working...";
+      } else if (run.state === "done") {
+        title.textContent = `${run.backendName} finished and updated your report.`;
+        detail.textContent = run.summary || "";
+      } else {
+        title.textContent = run.state === "cancelled" ? "AI analysis cancelled." : `${run.backendName} could not finish.`;
+        detail.textContent = run.error || run.message || "";
+      }
+    }
+
+    async function pollAiStatus() {
+      try {
+        const data = await api("/api/ai/run-status");
+        if (!data.run) return;
+        updateProgressUi(data.run);
+        if (data.running) {
+          if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 1000);
+        } else {
+          if (aiPollTimer) { clearInterval(aiPollTimer); aiPollTimer = null; }
+          if (data.run.state === "done") {
+            await loadState();
+            await loadDossier();
+          }
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }
+
     async function runWithAi(backend = "", label = "AI", keyOverride = "") {
       if (!currentState || currentState.noProject) return;
-      const btn = document.getElementById("btn-run-gemini");
       const msg = document.getElementById("ai-msg");
       msg.classList.remove("visible", "error");
       try {
-        btn.disabled = true;
-        setToast(`Running ${label} — updating report automatically...`);
         closeAiHelper();
         const res = await api("/api/ai/run", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...(backend ? { backend } : {}),
+            ...(label ? { label } : {}),
             ...(keyOverride ? { geminiApiKey: keyOverride } : {}),
           }),
         });
-        currentState = res.status;
-        render();
-        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
-        setToast(`${res.backendName}: ${res.applied.summary}`);
+        updateProgressUi(res.run);
+        if (aiPollTimer) clearInterval(aiPollTimer);
+        aiPollTimer = setInterval(pollAiStatus, 1000);
       } catch (e) {
-        setToast("");
         document.getElementById("ai-helper-modal").classList.add("open");
         msg.textContent = e.message;
         msg.classList.add("visible", "error");
-      } finally {
-        btn.disabled = false;
       }
+    }
+
+    async function cancelOrDismissAi() {
+      const bar = document.getElementById("ai-progress-bar");
+      if (bar.classList.contains("done") || bar.classList.contains("error")) {
+        bar.classList.remove("visible", "done", "error");
+        return;
+      }
+      await api("/api/ai/cancel", { method: "POST" });
+      if (aiPollTimer) { clearInterval(aiPollTimer); aiPollTimer = null; }
+      await pollAiStatus();
     }
 
     function closeAiHelper() { document.getElementById("ai-helper-modal").classList.remove("open"); }
@@ -849,6 +971,43 @@
         render();
         document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
         setToast(`Done (exit ${res.jobLog.exitCode}).`);
+      } catch (e) {
+        setToast(e.message);
+      }
+    }
+
+    async function rehearseApprovedJob(jobId, cmdText) {
+      if (!window.confirm(`Run clean-environment 2x determinism rehearsal?\n\n${cmdText}`)) return;
+      try {
+        setToast(`Rehearsing ${jobId} (2x clean env)...`);
+        const res = await api("/api/rehearse-job", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jobId, approve: true }),
+        });
+        currentState = res.status;
+        render();
+        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
+        setToast(res.rehearsal.deterministic ? `Deterministic across 2 runs.` : `Non-deterministic (${res.rehearsal.diffFiles.length} diff).`);
+      } catch (e) {
+        setToast(e.message);
+      }
+    }
+
+    async function downloadStandardExport(format, { openInTab = false } = {}) {
+      try {
+        if (openInTab) {
+          window.open(`/api/export?format=${encodeURIComponent(format)}&raw=1`, "_blank", "noopener");
+          return;
+        }
+        const data = await api(`/api/export?format=${encodeURIComponent(format)}`);
+        const mime = format === "codecheck-html" ? "text/html;charset=utf-8" : format === "codecheck-yml" ? "text/yaml;charset=utf-8" : "text/markdown;charset=utf-8";
+        const blob = new Blob([data.content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = data.filename; a.click();
+        URL.revokeObjectURL(url);
+        setToast(`Downloaded ${data.filename}`);
       } catch (e) {
         setToast(e.message);
       }
@@ -874,7 +1033,10 @@
       const totalFindings = (lastCheck?.chapters || []).reduce((s, c) => s + (c.findings?.length || 0), 0);
       const sampleAlerts = lastCheck?.rollup?.sampleAlerts || [];
       const totalIssues = totalFindings + sampleAlerts.length;
-      const totalStale = chapters.reduce((s, c) => s + (c.staleness?.staleCount || 0), 0);
+      const totalStale = chapters.reduce(
+        (s, c) => s + (c.staleness?.staleCount || 0) + (c.staleness?.bindings || []).filter((b) => b.state === "upstream_stale").length,
+        0,
+      );
 
       document.getElementById("summary-strip").innerHTML = `
         <span><strong class="${summary.verified === summary.totalChapters ? "ok" : ""}">${summary.verified}/${summary.totalChapters}</strong> Verified</span>
@@ -907,8 +1069,8 @@
               <div class="meta">${ch.sources.length ? ch.sources.map((s) => `<code>${esc(s)}</code>`).join(", ") : "Not drafted yet"}</div>
               <div class="meta" style="margin-top:8px;">
                 Flags: <strong>${run ? run.totalFlags : "—"}</strong> ·
-                Stale: <strong>${ch.staleness.staleCount}</strong>
-                ${inv ? ` · Exhibits: <strong>${inv.totalExhibits}</strong>` : ""}
+                Stale: <strong>${ch.staleness.staleCount + (ch.staleness.bindings || []).filter((b) => b.state === "upstream_stale").length}</strong>
+                ${ch.bindingCoverage && ch.bindingCoverage.detectedCount > 0 ? ` · Bound: <strong>${ch.bindingCoverage.boundCount}/${ch.bindingCoverage.detectedCount}</strong>` : inv ? ` · Exhibits: <strong>${inv.totalExhibits}</strong>` : ""}
               </div>
             </div>
             <div class="actions">
@@ -939,18 +1101,42 @@
       document.getElementById("jobs-body").innerHTML = jobs.length
         ? jobs.map((j) => {
             const cmd = (j.command || []).join(" ");
+            const detPill = j.last_rehearsal
+              ? j.last_rehearsal.deterministic
+                ? ` <span class="pill deterministic">2x deterministic</span>`
+                : ` <span class="pill nondeterministic">2x diff</span>`
+              : "";
             return `
               <tr>
                 <td><code>${esc(j.id)}</code></td>
                 <td><code>${esc(j.chapter)}</code></td>
                 <td>${j.design_count !== undefined ? `<strong>${esc(j.run_count ?? 0)}/${esc(j.design_count)}</strong>` : "—"}</td>
                 <td><code>${esc(cmd)}</code></td>
-                <td class="meta">${j.last_run_at ? `${esc(j.last_run_at.slice(0, 10))} (exit ${esc(j.last_exit_code)})` : "Not run"}</td>
-                <td>${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button>` : ""}</td>
+                <td class="meta">${j.last_run_at ? `${esc(j.last_run_at.slice(0, 10))} (exit ${esc(j.last_exit_code)})` : "Not run"}${detPill}</td>
+                <td style="white-space:nowrap;">${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button> <button class="btn secondary small" onclick='rehearseApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Rehearse (2x)</button>` : ""}</td>
               </tr>
             `;
           }).join("")
         : `<tr><td colspan="6" class="meta">No compute scripts declared yet.</td></tr>`;
+
+      const pf = lastCheck?.preflight;
+      const pfSection = document.getElementById("preflight-section");
+      if (pf && pf.findings && pf.findings.length > 0) {
+        pfSection.style.display = "";
+        document.getElementById("preflight-summary").textContent =
+          `${pf.summary.defects} defect(s), ${pf.summary.normalizations} normalization(s) across ${pf.scannedFiles.length} script(s)`;
+        document.getElementById("preflight-body").innerHTML = pf.findings.map((f) => `
+          <tr>
+            <td><span class="pill ${f.category === "defect" ? "high" : "medium"}">${esc(f.severity)} ${esc(f.category)}</span></td>
+            <td><code>${esc(f.file)}:${esc(f.line)}</code></td>
+            <td><code>${esc(f.rule)}</code></td>
+            <td>${esc(f.message)}</td>
+            <td class="meta">${esc(f.losslessFixHint)}</td>
+          </tr>
+        `).join("");
+      } else {
+        pfSection.style.display = "none";
+      }
 
       // 3. Disagreements, Findings & Blockers
       const dis = manifest.disagreements || [];
@@ -1095,6 +1281,9 @@
       a.href = url; a.download = "VERIFICATION-APPENDIX.md"; a.click();
       URL.revokeObjectURL(url);
     });
+    document.getElementById("btn-export-cert").addEventListener("click", () => downloadStandardExport("codecheck-html", { openInTab: true }));
+    document.getElementById("btn-export-codecheck").addEventListener("click", () => downloadStandardExport("codecheck-yml"));
+    document.getElementById("btn-export-ssde").addEventListener("click", () => downloadStandardExport("ssde-readme"));
 
     const dropZone = document.getElementById("drop-zone");
     const fileInput = document.getElementById("file-input");
@@ -1108,6 +1297,7 @@
     document.getElementById("hub-url-input").addEventListener("keydown", (e) => { if (e.key === "Enter") importFromUrl(); });
 
     document.getElementById("btn-run-gemini").addEventListener("click", openAiModal);
+    document.getElementById("btn-cancel-ai").addEventListener("click", cancelOrDismissAi);
     document.getElementById("btn-close-ai-modal").addEventListener("click", closeAiHelper);
     document.getElementById("ai-helper-modal").addEventListener("click", (e) => { if (e.target.id === "ai-helper-modal") closeAiHelper(); });
     document.getElementById("btn-save-run-gemini").addEventListener("click", () => {
@@ -1178,6 +1368,7 @@
       await loadState();
       if (hubInfo.startOnHub) showHub(true);
       else await loadDossier();
+      pollAiStatus();
     })();
   </script>
 </body>
