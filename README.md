@@ -15,39 +15,41 @@ Instead of duplicating statistical or forensic detectors—or pushing multi-week
 
 Unpublished dissertations never leave your machine. `thesis-workbench` runs exclusively against a **local PubBug CLI** (`PUBBUG_BIN` or sibling checkout) with remote endpoints stripped (`allow_network: false`), and its local web UI binds strictly to `127.0.0.1`.
 
-## Requirements (macOS, Windows, and Linux)
+## One-Line Install (Mac & Windows — Zero AI Subscription Needed)
 
-- **Node.js 22+** (free installer at [nodejs.org](https://nodejs.org) — zero external npm packages required for Thesis Workbench)
-- A local copy of **PubBug** (`alectionary/pubbug` `main` or `dnncha/pubbug`) placed in the **same parent folder** as `thesis-workbench` (auto-discovered on macOS, Windows, and Linux without setting environment variables; or point explicitly with `--pubbug /path/to/pubbug/bin/pubbug.mjs`)
+> **No Gemini, Claude, or ChatGPT subscription required (`$0`, 100% local & offline).**
+> Prerequisite: **Node.js 22+** (free installer at [nodejs.org](https://nodejs.org)). Git is optional.
 
-## Step-by-Step Start (Identical on Mac Terminal & Windows PowerShell)
-
-1. **Download both folders side-by-side** (e.g., inside `Documents/dissertation-check/`):
-
+**macOS (paste once in Terminal):**
 ```bash
-git clone https://github.com/alectionary/pubbug.git
-git clone https://github.com/alectionary/thesis-workbench.git
-cd thesis-workbench
+curl -fsSL https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.sh | bash
 ```
+Installs `pubbug` and `thesis-workbench` locally, builds a double-clickable **`Thesis Workbench.app`** in `~/Applications`, and launches it automatically.
 
-2. **Try the real Abbott (2010) psychometrics dissertation walkthrough** (works identically in macOS Terminal and Windows PowerShell):
+**Windows 10 / 11 (paste once in PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.ps1 | iex
+```
+Installs both tools locally, creates a double-clickable **`Thesis Workbench`** Desktop shortcut (standalone Edge desktop window, no black terminal box), and launches it automatically.
+
+### What Happens Next (Zero Command Line After Install)
+
+Double-click **`Thesis Workbench`** on Mac or Windows to open the **Start Hub**, where you can:
+1. **Drag & drop any dissertation PDF** (or Word `.docx` / LaTeX `.tex` / Markdown chapter) straight from Finder or Windows File Explorer for instant offline statistical & arithmetic checks.
+2. **Paste a public dissertation URL** (e.g., `https://digitalcommons.unl.edu/cehsdiss/68/` for Abbott 2010) to download the public PDF locally once and check it offline.
+3. **Open the bundled Abbott (2010) walkthrough** in one click to explore a complete 9-model R `lavaan` refit with inline CSV previews, embedded dissertation page crops, and Two-Hypothesis triage.
+
+> **Optional Tier 2 (Full Model Refits):** Automatic PDF statistical & staleness checks require **$0 and zero AI subscriptions**. If you also want to transcribe a printed table and refit an author's Mplus/SPSS models in R or Python, you can write the script yourself (still `$0`) or optionally pair Thesis Workbench with an AI coding assistant via [`.agents/skills/dissertation-check/SKILL.md`](.agents/skills/dissertation-check/SKILL.md).
+
+## CLI Usage (Optional — Mac Terminal & Windows PowerShell)
 
 ```bash
+# Open the visual Start Hub (drag & drop PDF / paste URL)
+node bin/thesis-check.mjs app --open
+
+# Or jump directly into the bundled Abbott (2010) walkthrough
 node bin/thesis-check.mjs check --dir examples/abbott-2010
 node bin/thesis-check.mjs ui --dir examples/abbott-2010 --open
-```
-
-Your browser opens `http://127.0.0.1:4321` locally (nothing is uploaded). You can click through:
-- **Tab 1 — Chapters:** See every phase (`ch3-cfa-models`, `ch4-rivals-validity`, and out-of-scope `rq4-interviews`), click **Check Chapter**, or click **Preview Source** to read the chapter text inline.
-- **Tab 2 — Staleness & Compute:** Inspect exhibit SHA-256 fingerprints, see the declared R refit job (`9 of 9` CFA models), and click **Preview Table** on `outputs/comparison.csv` or `outputs/satorra_printed.csv` to view the exact numbers right inside the browser.
-- **Tab 3 — Issues, Disagreements & Blockers:** Inspect PubBug flags alongside **Two-Hypothesis Triage cards** (with tested outcomes, recorded verdicts, and click-to-zoom cropped pages from Abbott 2010 pp. 130–131 and Table 3.2).
-- **Tab 4 — Defense Dossier:** Preview, copy, or download `VERIFICATION-APPENDIX.md`.
-
-Or try the bundled synthetic in-progress draft (`examples/psychometric-dissertation`) with intentional Statcheck, percentage, and stale-table issues:
-
-```bash
-node bin/thesis-check.mjs check --dir examples/psychometric-dissertation
-node bin/thesis-check.mjs ui --dir examples/psychometric-dissertation --open
 ```
 
 ## Quickstart on Your Own Dissertation

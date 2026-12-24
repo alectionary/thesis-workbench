@@ -1,19 +1,27 @@
 import { createServer } from "node:http";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateDossierMarkdown } from "./dossier.mjs";
-import { loadManifest, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
+import {
+  createProjectFromUpload,
+  createProjectFromUrl,
+  getDefaultWorkspaceDir,
+  listHubProjects,
+} from "./hub.mjs";
+import { loadManifest, MANIFEST_FILENAME, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import { getProjectStatus, runChecks, verifyChapter } from "./orchestrator.mjs";
 
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
 
-const IMAGE_MIME = new Map([
+const ASSET_MIME = new Map([
   [".png", "image/png"],
   [".jpg", "image/jpeg"],
   [".jpeg", "image/jpeg"],
   [".svg", "image/svg+xml"],
   [".webp", "image/webp"],
+  [".pdf", "application/pdf"],
 ]);
 
 const TEXT_PREVIEW_EXTS = new Set([".csv", ".tsv", ".md", ".txt", ".tex", ".r", ".py", ".yaml", ".yml", ".json"]);
@@ -88,8 +96,26 @@ async function readJsonBody(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
-export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
-  const rootDir = resolve(projectDir);
+async function readRawBody(req, maxBytes = 50 * 1024 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) throw new Error(`File exceeds ${Math.round(maxBytes / (1024 * 1024))} MB limit`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+export function createWorkbenchHandler(
+  projectDir,
+  { pubbugBin, workspaceDir = getDefaultWorkspaceDir(), startOnHub = false } = {},
+) {
+  let rootDir = projectDir ? resolve(projectDir) : null;
+  if (rootDir && !existsSync(join(rootDir, MANIFEST_FILENAME))) {
+    rootDir = null;
+  }
+  const hubDir = resolve(workspaceDir);
 
   return async (req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
@@ -101,6 +127,72 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/hub/projects") {
+        const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir });
+        sendJson(res, 200, {
+          startOnHub: Boolean(startOnHub || !rootDir),
+          activeDir: rootDir,
+          workspaceDir: hubDir,
+          projects,
+        });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/hub/open") {
+        const body = await readJsonBody(req);
+        const target = body.dir ? resolve(String(body.dir)) : null;
+        if (!target || !existsSync(join(target, MANIFEST_FILENAME))) {
+          sendJson(res, 404, { error: "Selected folder does not contain a thesis.yaml project" });
+          return;
+        }
+        rootDir = target;
+        const status = await getProjectStatus(rootDir);
+        sendJson(res, 200, { ok: true, activeDir: rootDir, status });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/hub/upload") {
+        const rawName = req.headers?.["x-filename"] ? decodeURIComponent(String(req.headers["x-filename"])) : "dissertation.pdf";
+        const rawTitle = req.headers?.["x-title"] ? decodeURIComponent(String(req.headers["x-title"])) : "";
+        const buffer = await readRawBody(req, 50 * 1024 * 1024);
+        const created = await createProjectFromUpload({
+          workspaceDir: hubDir,
+          filename: rawName,
+          buffer,
+          title: rawTitle || undefined,
+          pubbugBin: pubbugBin || "auto",
+        });
+        rootDir = created.projectDir;
+        const status = await getProjectStatus(rootDir);
+        sendJson(res, 200, { ok: true, activeDir: rootDir, status, report: created.report });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/hub/import-url") {
+        const body = await readJsonBody(req);
+        const created = await createProjectFromUrl({
+          workspaceDir: hubDir,
+          inputUrl: body.url,
+          pubbugBin: pubbugBin || "auto",
+        });
+        rootDir = created.projectDir;
+        const status = await getProjectStatus(rootDir);
+        sendJson(res, 200, {
+          ok: true,
+          activeDir: rootDir,
+          sourceUrl: created.sourceUrl,
+          pdfUrl: created.pdfUrl,
+          status,
+          report: created.report,
+        });
+        return;
+      }
+
+      if (!rootDir) {
+        sendJson(res, 200, { noProject: true, startOnHub: true });
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/asset") {
         const reqPath = url.searchParams.get("path") || "";
         const safe = resolveSafeProjectPath(rootDir, reqPath);
@@ -108,7 +200,7 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
           sendJson(res, 403, { error: "Path must stay inside the local dissertation folder" });
           return;
         }
-        const mime = IMAGE_MIME.get(extname(safe.full).toLowerCase());
+        const mime = ASSET_MIME.get(extname(safe.full).toLowerCase());
         if (!mime) {
           sendJson(res, 400, { error: "Unsupported asset file type" });
           return;
@@ -131,6 +223,14 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
           return;
         }
         const ext = extname(safe.full).toLowerCase();
+        if (ext === ".pdf") {
+          sendJson(res, 200, {
+            kind: "pdf",
+            path: safe.rel,
+            assetUrl: `/api/asset?path=${encodeURIComponent(safe.rel)}`,
+          });
+          return;
+        }
         if (!TEXT_PREVIEW_EXTS.has(ext)) {
           sendJson(res, 400, { error: `Preview not supported for ${ext || "binary"} files` });
           return;
@@ -262,8 +362,8 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
   };
 }
 
-export async function startUiServer(projectDir, { port = 4321, pubbugBin } = {}) {
-  const server = createServer(createWorkbenchHandler(projectDir, { pubbugBin }));
+export async function startUiServer(projectDir, { port = 4321, pubbugBin, workspaceDir, startOnHub = false } = {}) {
+  const server = createServer(createWorkbenchHandler(projectDir, { pubbugBin, workspaceDir, startOnHub }));
   await new Promise((resolveListen, rejectListen) => {
     server.once("error", rejectListen);
     server.listen(port, "127.0.0.1", () => resolveListen());

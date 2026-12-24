@@ -1,0 +1,255 @@
+import { existsSync } from "node:fs";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { initProject, loadManifest, MANIFEST_FILENAME, saveManifest } from "./manifest.mjs";
+import { runChecks } from "./orchestrator.mjs";
+import { PubBugAdapter } from "./pubbug-adapter.mjs";
+
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ALLOWED_UPLOAD_EXTS = new Set([".pdf", ".docx", ".tex", ".qmd", ".rmd", ".md", ".txt"]);
+
+export function getDefaultWorkspaceDir() {
+  return process.env.THESIS_WORKBENCH_HOME
+    ? resolve(process.env.THESIS_WORKBENCH_HOME)
+    : join(homedir(), "ThesisWorkbench", "projects");
+}
+
+function slugifyName(name, fallback = "dissertation") {
+  const s = String(name || "")
+    .toLowerCase()
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return s || fallback;
+}
+
+function uniqueProjectDir(workspaceDir, baseSlug) {
+  let candidate = join(workspaceDir, baseSlug);
+  if (!existsSync(candidate)) return candidate;
+  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 12);
+  candidate = join(workspaceDir, `${baseSlug}-${stamp}`);
+  let n = 2;
+  while (existsSync(candidate)) {
+    candidate = join(workspaceDir, `${baseSlug}-${stamp}-${n++}`);
+  }
+  return candidate;
+}
+
+export async function listHubProjects({ workspaceDir = getDefaultWorkspaceDir(), activeDir = null } = {}) {
+  const projects = [];
+  const seen = new Set();
+
+  const tryAdd = async (dir, kind, badge) => {
+    const abs = resolve(dir);
+    if (seen.has(abs)) return;
+    if (!existsSync(join(abs, MANIFEST_FILENAME))) return;
+    seen.add(abs);
+    try {
+      const { manifest } = await loadManifest(abs);
+      projects.push({
+        dir: abs,
+        title: manifest.title,
+        author: manifest.author || "",
+        mode: manifest.mode,
+        chapterCount: manifest.chapters.length,
+        disagreementCount: manifest.disagreements.length,
+        kind,
+        badge,
+        active: activeDir ? resolve(activeDir) === abs : false,
+      });
+    } catch {
+      // Skip unreadable manifests cleanly
+    }
+  };
+
+  // Bundled showcase walkthroughs shipped with Thesis Workbench
+  await tryAdd(
+    join(PACKAGE_ROOT, "examples", "abbott-2010"),
+    "example",
+    "Full R lavaan 9-model refit + page crops",
+  );
+  await tryAdd(
+    join(PACKAGE_ROOT, "examples", "psychometric-dissertation"),
+    "example",
+    "Tier-1 $0 automatic Statcheck & staleness demo",
+  );
+
+  // Currently opened project if outside defaults
+  if (activeDir) {
+    await tryAdd(activeDir, "local", "Current project");
+  }
+
+  // User's saved local projects inside workspaceDir
+  if (existsSync(workspaceDir)) {
+    const entries = await readdir(workspaceDir, { withFileTypes: true }).catch(() => []);
+    entries.sort((a, b) => b.name.localeCompare(a.name));
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      await tryAdd(join(workspaceDir, entry.name), "local", "Local project");
+    }
+  }
+
+  return projects;
+}
+
+export async function createProjectFromUpload({
+  workspaceDir = getDefaultWorkspaceDir(),
+  filename,
+  buffer,
+  title,
+  mode = "author_draft",
+  pubbugBin = "auto",
+}) {
+  const safeBase = basename(String(filename || "dissertation.pdf")).replace(/[^a-zA-Z0-9._ -]/g, "_");
+  const ext = extname(safeBase).toLowerCase();
+  if (!ALLOWED_UPLOAD_EXTS.has(ext)) {
+    throw new Error(
+      `Unsupported file type "${ext || "unknown"}". Please drop a PDF, Word (.docx), LaTeX (.tex), or Markdown (.md/.txt) file.`,
+    );
+  }
+  if (!buffer || buffer.length === 0) {
+    throw new Error("Uploaded file is empty.");
+  }
+
+  await mkdir(workspaceDir, { recursive: true });
+  const slug = slugifyName(title || safeBase, "dissertation");
+  const projectDir = uniqueProjectDir(workspaceDir, slug);
+  const sourcesDir = join(projectDir, "sources");
+  await mkdir(sourcesDir, { recursive: true });
+  await writeFile(join(sourcesDir, safeBase), buffer);
+
+  const adapter = new PubBugAdapter({ pubbugBin });
+  const { manifest } = await initProject(projectDir, { mode, pubbugBin, adapter });
+  manifest.title = String(title || safeBase.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
+  await saveManifest(projectDir, manifest);
+
+  const report = await runChecks(projectDir, { pubbugBin, useCache: false });
+  return { projectDir, manifest, report };
+}
+
+function isBlockedHost(hostname) {
+  const h = String(hostname || "").toLowerCase();
+  if (!h) return true;
+  if (h === "localhost" || h === "::1" || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^169\.254\./.test(h) || /^192\.168\./.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+  return false;
+}
+
+export function discoverPdfFromHtml(html, baseUrl) {
+  const text = String(html || "");
+  let title = "";
+  const citationTitle = text.match(/<meta[^>]+name=["']citation_title["'][^>]+content=["']([^"']+)["']/i)
+    || text.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']citation_title["']/i);
+  if (citationTitle) {
+    title = citationTitle[1].replace(/\s+/g, " ").trim();
+  } else {
+    const titleTag = text.match(/<title[^>]*>([^<]+)<\/title>/i);
+    if (titleTag) title = titleTag[1].replace(/\s+/g, " ").trim();
+  }
+
+  const patterns = [
+    /<meta[^>]+name=["']citation_pdf_url["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']citation_pdf_url["']/i,
+    /href=["']([^"']*viewcontent\.cgi[^"']*)["']/i,
+    /href=["']([^"']+\.pdf(?:\?[^"']*)?)["']/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m && m[1]) {
+      const rawHref = m[1].replace(/&amp;/g, "&").trim();
+      try {
+        return { pdfUrl: new URL(rawHref, baseUrl).href, title };
+      } catch {
+        // continue
+      }
+    }
+  }
+  return { pdfUrl: null, title };
+}
+
+export async function createProjectFromUrl({
+  workspaceDir = getDefaultWorkspaceDir(),
+  inputUrl,
+  pubbugBin = "auto",
+  fetchImpl = globalThis.fetch,
+}) {
+  let parsed;
+  try {
+    parsed = new URL(String(inputUrl || "").trim());
+  } catch {
+    throw new Error("Please paste a valid web address starting with https://");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("Only http:// and https:// dissertation links are supported.");
+  }
+  if (isBlockedHost(parsed.hostname)) {
+    throw new Error("Private/local network URLs cannot be fetched via URL import.");
+  }
+
+  const headers = {
+    "User-Agent": "ThesisWorkbench/0.1 (local academic reproducibility check)",
+    Accept: "application/pdf,text/html;q=0.9,*/*;q=0.8",
+  };
+  const firstRes = await fetchImpl(parsed.href, { headers, redirect: "follow" });
+  if (!firstRes.ok) {
+    throw new Error(`Could not download from ${parsed.hostname} (HTTP ${firstRes.status}). You can download the PDF in your browser and drag-and-drop it here instead.`);
+  }
+
+  const ct = String(firstRes.headers.get("content-type") || "").toLowerCase();
+  let pdfUrl = firstRes.url || parsed.href;
+  let pdfBuffer = null;
+  let discoveredTitle = "";
+
+  if (ct.includes("application/pdf") || pdfUrl.toLowerCase().endsWith(".pdf")) {
+    pdfBuffer = Buffer.from(await firstRes.arrayBuffer());
+  } else {
+    const html = await firstRes.text();
+    const found = discoverPdfFromHtml(html, pdfUrl);
+    discoveredTitle = found.title;
+    if (!found.pdfUrl) {
+      throw new Error(
+        `Could not find a direct PDF link on ${parsed.hostname}. Download the PDF from that page and drag-and-drop it into Thesis Workbench instead.`,
+      );
+    }
+    const targetParsed = new URL(found.pdfUrl);
+    if (isBlockedHost(targetParsed.hostname)) {
+      throw new Error("Resolved PDF link points to a blocked local address.");
+    }
+    const pdfRes = await fetchImpl(targetParsed.href, { headers, redirect: "follow" });
+    if (!pdfRes.ok) {
+      throw new Error(
+        `Found PDF link (${targetParsed.href}) but server returned HTTP ${pdfRes.status}. Download the PDF in your browser and drag-and-drop it here instead.`,
+      );
+    }
+    pdfUrl = pdfRes.url || targetParsed.href;
+    pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
+  }
+
+  // Sanity-check PDF magic header (%PDF-)
+  const headStr = pdfBuffer.subarray(0, 16).toString("latin1");
+  if (!headStr.includes("%PDF-")) {
+    throw new Error(
+      "The downloaded link did not return a PDF file (the site may require a browser click or login). Download the PDF in your browser and drag-and-drop it here.",
+    );
+  }
+
+  const fallbackName = `${slugifyName(discoveredTitle || basename(new URL(pdfUrl).pathname) || "dissertation")}.pdf`;
+  const result = await createProjectFromUpload({
+    workspaceDir,
+    filename: fallbackName,
+    buffer: pdfBuffer,
+    title: discoveredTitle || fallbackName.replace(/\.pdf$/i, ""),
+    mode: "external_replication",
+    pubbugBin,
+  });
+
+  return {
+    ...result,
+    sourceUrl: parsed.href,
+    pdfUrl,
+  };
+}

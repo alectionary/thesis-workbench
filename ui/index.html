@@ -320,10 +320,98 @@
     .preview-table-wrap { overflow-x: auto; }
     .preview-table-wrap table { margin-bottom: 0; box-shadow: none; }
     .preview-table-wrap th, .preview-table-wrap td { white-space: nowrap; font-size: 12px; padding: 7px 10px; }
+    .hub-wrap { max-width: 1080px; margin: 24px auto; padding: 0 24px 64px; display: none; }
+    .hub-wrap.active { display: block; }
+    main.hidden { display: none; }
+    .hub-hero {
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: #f8fafc;
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+    .hub-hero h2 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.02em; }
+    .hub-hero p { margin: 0; color: #cbd5e1; font-size: 14px; max-width: 820px; }
+    .tier-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .tier-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 12.5px;
+      color: #e2e8f0;
+    }
+    .tier-card strong { color: #ffffff; display: block; margin-bottom: 2px; font-size: 13px; }
+    .hub-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .drop-zone {
+      background: var(--surface);
+      border: 2px dashed #93c5fd;
+      border-radius: 14px;
+      padding: 28px 22px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      box-shadow: var(--shadow);
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .drop-icon { font-size: 30px; margin-bottom: 8px; }
+    .url-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .hub-status {
+      display: none;
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      color: #1e3a8a;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .hub-status.visible { display: block; }
+    .hub-status.error { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
+    .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+    .proj-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .proj-card.is-active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12); }
+    .pdf-frame { width: 100%; height: 72vh; border: 1px solid var(--border); border-radius: 8px; }
     @media (max-width: 820px) {
       .stepper { grid-template-columns: 1fr 1fr; }
       .dis-body { grid-template-columns: 1fr; }
       .compare-row { grid-template-columns: 1fr; }
+      .hub-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -338,12 +426,61 @@
     </div>
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
       <span class="toast" id="toast"></span>
+      <button class="btn secondary" id="btn-hub">Start / Switch Dissertation</button>
       <button class="btn secondary" id="btn-refresh">Refresh</button>
       <button class="btn" id="btn-check-all">Check All Chapters</button>
     </div>
   </header>
 
-  <main>
+  <section class="hub-wrap" id="hub-view">
+    <div class="hub-hero">
+      <h2>Check a Dissertation on Your Laptop — No Terminal Required</h2>
+      <p>Drop a dissertation PDF (or Word/LaTeX chapter) from Finder or Windows File Explorer, paste a public repository link, or open a bundled walkthrough. Works identically on Mac and Windows.</p>
+      <div class="tier-strip">
+        <div class="tier-card">
+          <strong>$0 · No AI Subscription Required (Automatic Offline Checks)</strong>
+          No Gemini, Claude, or ChatGPT key needed. PubBug deterministically checks reported statistics (t/F/chi2/p), table sums, cross-chapter N drift, and CSV freshness locally.
+        </div>
+        <div class="tier-card">
+          <strong>Optional Tier 2 · Full Statistical Refits (e.g., R lavaan)</strong>
+          To refit an author's CFA/SEM models from a printed table, write your own R/Python script (still $0) — or optionally pair with an AI coding assistant. Every output is still checked deterministically here.
+        </div>
+      </div>
+    </div>
+
+    <div class="hub-status" id="hub-status"></div>
+
+    <div class="hub-grid">
+      <div class="drop-zone" id="drop-zone">
+        <div class="drop-icon">📄</div>
+        <h3 style="margin:0 0 6px; font-size:17px;">Drop a Dissertation PDF Here</h3>
+        <div class="meta" style="margin-bottom:14px;">Supports PDF, Word (<code>.docx</code>), LaTeX (<code>.tex</code>), or Markdown (<code>.md</code> / <code>.txt</code>). Stays 100% on your computer.</div>
+        <input type="file" id="file-input" accept=".pdf,.docx,.tex,.qmd,.rmd,.md,.txt" style="display:none;" />
+        <button class="btn" type="button" id="btn-choose-file">Choose File from Computer...</button>
+      </div>
+
+      <div class="url-box">
+        <div>
+          <h3 style="margin:0 0 6px; font-size:17px;">Or Paste a Public Dissertation URL</h3>
+          <div class="meta" style="margin-bottom:12px;">Paste a university repository page (like UNL DigitalCommons) or direct PDF link. Downloaded locally once, then checked 100% offline.</div>
+          <label for="hub-url-input">Public Dissertation Page or PDF URL</label>
+          <input id="hub-url-input" type="url" placeholder="https://digitalcommons.unl.edu/cehsdiss/68/" />
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn" type="button" id="btn-import-url">Download &amp; Check Offline</button>
+          <button class="btn secondary small" type="button" id="btn-fill-abbott-url">Fill Abbott (2010) UNL URL</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-header">
+      <h3>Bundled Walkthroughs &amp; Your Local Dissertations</h3>
+      <span class="meta" id="hub-workspace-path"></span>
+    </div>
+    <div class="proj-grid" id="hub-projects"></div>
+  </section>
+
+  <main id="project-main">
     <div class="privacy-bar">
       <div>
         <strong>100% Local Verification Boundary:</strong> Unpublished chapters, datasets, and scripts stay on <code>127.0.0.1</code> and are checked locally by PubBug (<code>allow_network: false</code>).
@@ -534,6 +671,7 @@
 
   <script>
     let currentState = null;
+    let hubMode = false;
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -541,6 +679,124 @@
 
     function setToast(msg) {
       document.getElementById("toast").textContent = msg || "";
+    }
+
+    function setHubStatus(msg, isError = false) {
+      const el = document.getElementById("hub-status");
+      if (!msg) {
+        el.classList.remove("visible", "error");
+        el.textContent = "";
+        return;
+      }
+      el.textContent = msg;
+      el.classList.add("visible");
+      el.classList.toggle("error", Boolean(isError));
+    }
+
+    function showHub(show) {
+      hubMode = Boolean(show);
+      document.getElementById("hub-view").classList.toggle("active", hubMode);
+      document.getElementById("project-main").classList.toggle("hidden", hubMode);
+      document.getElementById("btn-hub").textContent = hubMode && currentState && !currentState.noProject
+        ? "← Back to Current Dissertation"
+        : "Start / Switch Dissertation";
+      document.getElementById("btn-check-all").style.display = hubMode ? "none" : "";
+      document.getElementById("btn-refresh").style.display = hubMode ? "none" : "";
+      if (hubMode) loadHubProjects();
+    }
+
+    async function loadHubProjects() {
+      try {
+        const data = await api("/api/hub/projects");
+        document.getElementById("hub-workspace-path").textContent = `Saved locally in ${data.workspaceDir}`;
+        const list = data.projects || [];
+        document.getElementById("hub-projects").innerHTML = list.length
+          ? list.map((p) => `
+              <div class="proj-card ${p.active ? "is-active" : ""}">
+                <div>
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                    <strong style="font-size:15px;">${esc(p.title)}</strong>
+                    <span class="pill ${p.kind === "example" ? "verified" : "drafting"}">${p.kind === "example" ? "walkthrough" : "local"}</span>
+                  </div>
+                  <div class="meta" style="margin-top:4px;">${esc(p.badge || p.mode)}</div>
+                  <div class="meta" style="margin-top:4px;">${esc(p.chapterCount)} chapter(s) · ${esc(p.disagreementCount)} disagreement(s)</div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn small" onclick='openProject(${JSON.stringify(p.dir)})'>${p.active ? "Open Current" : "Open Project"}</button>
+                </div>
+              </div>
+            `).join("")
+          : `<div class="meta">No saved dissertations yet — drop a PDF or paste a public URL above to start.</div>`;
+      } catch (e) {
+        setHubStatus(`Could not load project list: ${e.message}`, true);
+      }
+    }
+
+    async function openProject(dir) {
+      try {
+        setHubStatus("Opening local dissertation workspace...");
+        await api("/api/hub/open", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dir }),
+        });
+        setHubStatus("");
+        await loadState();
+        await loadDossier();
+        showHub(false);
+      } catch (e) {
+        setHubStatus(`Error opening project: ${e.message}`, true);
+      }
+    }
+
+    async function uploadLocalFile(file) {
+      if (!file) return;
+      try {
+        setHubStatus(`Saving "${file.name}" locally and running offline PubBug checks (0% uploaded to the cloud)...`);
+        const buf = await file.arrayBuffer();
+        const res = await fetch("/api/hub/upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "X-Filename": encodeURIComponent(file.name),
+          },
+          body: buf,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Upload failed");
+        setHubStatus("");
+        currentState = data.status;
+        render();
+        await loadDossier();
+        showHub(false);
+        setToast(`Checked "${file.name}" locally.`);
+      } catch (e) {
+        setHubStatus(`Could not import "${file.name}": ${e.message}`, true);
+      }
+    }
+
+    async function importFromUrl() {
+      const urlVal = document.getElementById("hub-url-input").value.trim();
+      if (!urlVal) {
+        setHubStatus("Paste a public dissertation page or PDF URL first.", true);
+        return;
+      }
+      try {
+        setHubStatus("Downloading public dissertation PDF locally and running offline PubBug checks...");
+        const data = await api("/api/hub/import-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: urlVal }),
+        });
+        setHubStatus("");
+        currentState = data.status;
+        render();
+        await loadDossier();
+        showHub(false);
+        setToast("Downloaded locally & checked offline.");
+      } catch (e) {
+        setHubStatus(e.message, true);
+      }
     }
 
     async function api(path, options) {
@@ -631,6 +887,12 @@
               e.target.textContent = showingAll ? `Show Key ${keyIdx.length} Columns` : `Show All ${data.headers.length} Columns`;
             });
           }
+        } else if (data.kind === "pdf") {
+          openModal(
+            label || relPath,
+            `${data.path} · rendered locally from your dissertation folder`,
+            `<iframe class="pdf-frame" src="${esc(data.assetUrl)}" title="${esc(label || relPath)}"></iframe>`
+          );
         } else {
           openModal(
             label || relPath,
@@ -904,11 +1166,19 @@
     async function loadState() {
       setToast("Refreshing...");
       currentState = await api("/api/state");
+      if (currentState?.noProject) {
+        document.getElementById("thesis-title").textContent = "Thesis Workbench";
+        document.getElementById("thesis-meta").textContent = "100% Local · Mac & Windows · $0 No AI Subscription Required";
+        showHub(true);
+        setToast("");
+        return;
+      }
       render();
       setToast("");
     }
 
     async function loadDossier() {
+      if (!currentState || currentState.noProject) return;
       const data = await api("/api/dossier");
       document.getElementById("dossier-preview").textContent = data.markdown;
     }
@@ -1040,6 +1310,44 @@
       setToast("Saved blocker decision.");
     });
 
+    document.getElementById("btn-hub").addEventListener("click", () => {
+      if (hubMode && currentState && !currentState.noProject) {
+        showHub(false);
+      } else {
+        showHub(true);
+      }
+    });
+    const dropZone = document.getElementById("drop-zone");
+    const fileInput = document.getElementById("file-input");
+    document.getElementById("btn-choose-file").addEventListener("click", (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) uploadLocalFile(file);
+    });
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      if (file) uploadLocalFile(file);
+      fileInput.value = "";
+    });
+    document.getElementById("btn-import-url").addEventListener("click", importFromUrl);
+    document.getElementById("btn-fill-abbott-url").addEventListener("click", () => {
+      document.getElementById("hub-url-input").value = "https://digitalcommons.unl.edu/cehsdiss/68/";
+    });
+    document.getElementById("hub-url-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") importFromUrl();
+    });
+
     document.getElementById("btn-close-modal").addEventListener("click", closeModal);
     document.getElementById("preview-modal").addEventListener("click", (e) => {
       if (e.target.id === "preview-modal") closeModal();
@@ -1048,7 +1356,15 @@
       if (e.key === "Escape") closeModal();
     });
 
-    loadState().then(loadDossier);
+    (async () => {
+      const hubInfo = await api("/api/hub/projects");
+      await loadState();
+      if (hubInfo.startOnHub) {
+        showHub(true);
+      } else {
+        await loadDossier();
+      }
+    })();
   </script>
 </body>
 </html>

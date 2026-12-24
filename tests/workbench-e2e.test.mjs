@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { exportDossier } from "../src/dossier.mjs";
+import { createProjectFromUrl, discoverPdfFromHtml } from "../src/hub.mjs";
 import { importVibeMathStudy, initProject, loadManifest, saveManifest } from "../src/manifest.mjs";
 import {
   getProjectStatus,
@@ -377,5 +378,73 @@ test("importVibeMathStudy converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml 
     assert.equal(imported.manifest.disagreements[0].status, "explained");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery, and SSRF guard", async () => {
+  const wsDir = makeTempDir("thesis-wb-hub-");
+  try {
+    // 1. DigitalCommons HTML metadata discovery (matches UNL Abbott 2010 page structure)
+    const sampleHtml = `
+      <html><head>
+        <meta name="citation_title" content="Constructing a Creative Self-Efficacy Inventory: A Mixed Methods Inquiry" />
+        <meta name="citation_pdf_url" content="https://digitalcommons.unl.edu/cgi/viewcontent.cgi?article=1067&amp;context=cehsdiss" />
+      </head><body></body></html>`;
+    const found = discoverPdfFromHtml(sampleHtml, "https://digitalcommons.unl.edu/cehsdiss/68/");
+    assert.equal(
+      found.pdfUrl,
+      "https://digitalcommons.unl.edu/cgi/viewcontent.cgi?article=1067&context=cehsdiss",
+    );
+    assert.match(found.title, /Creative Self-Efficacy Inventory/);
+
+    // 2. SSRF guard blocks localhost/loopback URL imports
+    await assert.rejects(
+      () => createProjectFromUrl({ workspaceDir: wsDir, inputUrl: "http://127.0.0.1:4321/secret.pdf" }),
+      /Private\/local network URLs/i,
+    );
+
+    // 3. Hub handler starts on Hub, lists bundled walkthroughs, and accepts dropped draft upload
+    const handler = createWorkbenchHandler(null, {
+      pubbugBin: ENGINE_SEAM_PUBBUG,
+      workspaceDir: wsDir,
+      startOnHub: true,
+    });
+
+    const hubRes = await invokeHandler(handler, "GET", "/api/hub/projects");
+    assert.equal(hubRes.statusCode, 200);
+    const hubJson = JSON.parse(hubRes.body);
+    assert.equal(hubJson.startOnHub, true);
+    assert.ok(hubJson.projects.some((p) => /Abbott \(2010\)/i.test(p.title)));
+
+    // Simulate drag-and-drop file upload over /api/hub/upload
+    const draftBytes = Buffer.from(
+      "Chapter 1: Pilot Study\n\nWe tested N = 120 students; 60 of 120 (50.0%) passed and t(118) = 3.10, p = 0.0024.\n",
+      "utf8",
+    );
+    const uploadReq = {
+      method: "POST",
+      url: "/api/hub/upload",
+      headers: { "x-filename": encodeURIComponent("pilot-chapter.md") },
+      async *[Symbol.asyncIterator]() {
+        yield draftBytes;
+      },
+    };
+    let statusCode = 200;
+    let body = "";
+    await handler(uploadReq, {
+      writeHead(code) {
+        statusCode = code;
+      },
+      end(chunk) {
+        if (chunk) body += String(chunk);
+      },
+    });
+    assert.equal(statusCode, 200, body);
+    const upJson = JSON.parse(body);
+    assert.equal(upJson.ok, true);
+    assert.equal(upJson.status.manifest.chapters.length, 1);
+    assert.ok(fs.existsSync(path.join(upJson.activeDir, "sources", "pilot-chapter.md")));
+  } finally {
+    fs.rmSync(wsDir, { recursive: true, force: true });
   }
 });

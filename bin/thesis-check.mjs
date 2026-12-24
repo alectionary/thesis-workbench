@@ -23,10 +23,11 @@ const USAGE = [
   "  thesis-check run <job-id> [--dir <dir>] --approve [--json]",
   "  thesis-check export [--dir <dir>] [--out <file>]",
   "  thesis-check import-vibemath <study-dir> [--out <dir>]",
-  "  thesis-check ui [--dir <dir>] [--port <4321>] [--open]",
+  "  thesis-check app [--port <4321>] [--workspace <dir>] [--open]",
+  "  thesis-check ui [--dir <dir>] [--port <4321>] [--hub] [--open]",
 ].join("\n");
 
-const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--port"]);
+const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--port", "--workspace"]);
 
 function getFlag(argv, name) {
   const idx = argv.indexOf(name);
@@ -202,15 +203,18 @@ export async function runCli(argv) {
     return 0;
   }
 
-  if (cmd === "ui") {
-    const targetDir = resolve(dirFlag || pos[0] || process.cwd());
+  if (cmd === "ui" || cmd === "app") {
+    const explicitDir = dirFlag || pos[0];
+    const targetDir = explicitDir ? resolve(explicitDir) : cmd === "app" ? null : resolve(process.cwd());
+    const workspaceDir = getFlag(rest, "--workspace");
+    const startOnHub = cmd === "app" || rest.includes("--hub");
     const port = Number(getFlag(rest, "--port") || 4321);
     const shouldOpen = rest.includes("--open");
-    const { url } = await startUiServer(targetDir, { port, pubbugBin });
+    const { url } = await startUiServer(targetDir, { port, pubbugBin, workspaceDir, startOnHub });
     console.log("");
-    console.log(`Thesis Workbench UI is running locally at:  ${url}`);
-    console.log(`Project folder:                             ${targetDir}`);
-    console.log("Privacy lock:                               127.0.0.1 only (nothing uploaded)");
+    console.log(`Thesis Workbench is running locally at:     ${url}`);
+    console.log(`Mode:                                       ${startOnHub ? "Visual Start Hub (drag & drop PDF / paste URL)" : targetDir}`);
+    console.log("Privacy lock:                               127.0.0.1 only (unpublished drafts never uploaded)");
     console.log("");
     if (shouldOpen) {
       try {
