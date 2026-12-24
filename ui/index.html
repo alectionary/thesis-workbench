@@ -282,6 +282,7 @@
     .ai-msg { display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px; font-size: 13px; }
     .ai-msg.visible { display: block; background: var(--ok-bg); color: var(--ok); }
     .ai-msg.error { background: var(--bad-bg); color: var(--bad); }
+    .ai-progress-wrap { max-width: 1140px; margin: 14px auto 0; padding: 0 24px; }
     .ai-progress-bar {
       display: none;
       flex-direction: column;
@@ -290,7 +291,6 @@
       color: #1e3a8a;
       border-radius: 12px;
       padding: 12px 16px;
-      margin-bottom: 16px;
       gap: 10px;
       font-size: 13.5px;
     }
@@ -360,6 +360,26 @@
     </div>
   </header>
 
+  <!-- PERSISTENT LIVE AI RUN BANNER (VISIBLE ACROSS BOTH START SCREEN & PROJECT WORKSPACE, SURVIVES TAB CLOSE/REOPEN) -->
+  <div class="ai-progress-wrap">
+    <div class="ai-progress-bar" id="ai-progress-bar">
+      <div class="ai-progress-head">
+        <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+          <div class="spinner" id="ai-spinner"></div>
+          <div style="min-width:0;">
+            <strong id="ai-progress-title">Running AI analysis...</strong>
+            <div class="meta" id="ai-progress-detail" style="color:inherit; opacity:0.85;"></div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+          <span class="meta" id="ai-progress-clock" style="font-family:ui-monospace, monospace; color:inherit;">0:00</span>
+          <button class="btn secondary small" id="btn-cancel-ai">Cancel</button>
+        </div>
+      </div>
+      <div class="ai-log-feed" id="ai-log-feed"></div>
+    </div>
+  </div>
+
   <!-- START SCREEN -->
   <section class="hub-wrap" id="hub-view">
     <div class="hub-title">
@@ -392,23 +412,6 @@
 
   <!-- MAIN WORKSPACE -->
   <main id="project-main">
-    <div class="ai-progress-bar" id="ai-progress-bar">
-      <div class="ai-progress-head">
-        <div style="display:flex; align-items:center; gap:12px; min-width:0;">
-          <div class="spinner" id="ai-spinner"></div>
-          <div style="min-width:0;">
-            <strong id="ai-progress-title">Running AI analysis...</strong>
-            <div class="meta" id="ai-progress-detail" style="color:inherit; opacity:0.85;"></div>
-          </div>
-        </div>
-        <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
-          <span class="meta" id="ai-progress-clock" style="font-family:ui-monospace, monospace; color:inherit;">0:00</span>
-          <button class="btn secondary small" id="btn-cancel-ai">Cancel</button>
-        </div>
-      </div>
-      <div class="ai-log-feed" id="ai-log-feed"></div>
-    </div>
-
     <div class="subbar">
       <div class="tabs">
         <button class="tab active" data-tab="chapters">1. Chapters <span class="badge" id="cnt-chapters">0</span></button>

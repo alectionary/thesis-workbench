@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
@@ -136,6 +136,34 @@ export function createWorkbenchHandler(
   let activeAiRun = null;
   let activeAiChild = null;
 
+  async function persistAiRun(dir, runObj) {
+    if (!dir || !runObj) return;
+    try {
+      const stateDir = join(dir, ".thesis-check");
+      await mkdir(stateDir, { recursive: true });
+      await writeFile(join(stateDir, "ai-run.json"), JSON.stringify(runObj, null, 2), "utf8");
+    } catch {
+      // non-fatal
+    }
+  }
+
+  async function loadPersistedAiRun(dir) {
+    if (!dir) return null;
+    try {
+      const raw = await readFile(join(dir, ".thesis-check", "ai-run.json"), "utf8");
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.state === "running") {
+        // Server restarted while a previous run was active; mark cleanly instead of hanging forever
+        parsed.state = "interrupted";
+        parsed.message = "Previous server session restarted before this run finished. Click Run with AI to re-run.";
+        parsed.finishedAt = parsed.finishedAt || Date.now();
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
   return async (req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
     try {
@@ -148,8 +176,9 @@ export function createWorkbenchHandler(
 
       if (req.method === "GET" && url.pathname === "/api/hub/projects") {
         const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir });
+        const hasLiveRun = Boolean(activeAiRun && activeAiRun.state === "running");
         sendJson(res, 200, {
-          startOnHub: Boolean(startOnHub || !rootDir),
+          startOnHub: hasLiveRun ? false : Boolean(startOnHub || !rootDir),
           activeDir: rootDir,
           workspaceDir: hubDir,
           projects,
@@ -471,9 +500,10 @@ export function createWorkbenchHandler(
       }
 
       if (req.method === "GET" && url.pathname === "/api/ai/run-status") {
+        const runToShow = activeAiRun || (await loadPersistedAiRun(rootDir));
         sendJson(res, 200, {
           running: Boolean(activeAiRun && activeAiRun.state === "running"),
-          run: activeAiRun,
+          run: runToShow,
         });
         return;
       }
@@ -487,6 +517,7 @@ export function createWorkbenchHandler(
           activeAiRun.state = "cancelled";
           activeAiRun.message = "Cancelled by user.";
           activeAiRun.finishedAt = Date.now();
+          await persistAiRun(activeAiRun.projectDir || rootDir, activeAiRun);
         }
         sendJson(res, 200, { ok: true, run: activeAiRun });
         return;
@@ -505,8 +536,10 @@ export function createWorkbenchHandler(
         const label = body.label ? String(body.label) : backend || "AI";
         const runId = `run-${Date.now()}`;
         const startedAt = Date.now();
+        const runDir = rootDir;
         activeAiRun = {
           id: runId,
+          projectDir: runDir,
           state: "running",
           backend,
           backendName: label,
@@ -517,6 +550,7 @@ export function createWorkbenchHandler(
           error: "",
           summary: "",
         };
+        await persistAiRun(runDir, activeAiRun);
 
         const appendLog = (text) => {
           if (!activeAiRun || activeAiRun.id !== runId) return;
@@ -528,10 +562,11 @@ export function createWorkbenchHandler(
           activeAiRun.logs.push({ t: elapsedSec, text: clean });
           if (activeAiRun.logs.length > 80) activeAiRun.logs.shift();
           activeAiRun.message = clean;
+          persistAiRun(runDir, activeAiRun);
         };
 
         // Run asynchronously so UI gets immediate response + live progress polling
-        runAutonomousAnalysis(rootDir, {
+        runAutonomousAnalysis(runDir, {
           backend,
           pubbugBin,
           apiKeyOverride: body.geminiApiKey ? String(body.geminiApiKey).trim() : undefined,
@@ -552,6 +587,7 @@ export function createWorkbenchHandler(
               activeAiRun.summary = result.applied?.summary || "Updated report.";
               appendLog(`Done: ${activeAiRun.summary}`);
               activeAiRun.finishedAt = Date.now();
+              persistAiRun(runDir, activeAiRun);
             }
           })
           .catch((err) => {
@@ -561,6 +597,7 @@ export function createWorkbenchHandler(
               activeAiRun.error = err instanceof Error ? err.message : String(err);
               appendLog(`Error: ${activeAiRun.error}`);
               activeAiRun.finishedAt = Date.now();
+              persistAiRun(runDir, activeAiRun);
             }
           });
 
