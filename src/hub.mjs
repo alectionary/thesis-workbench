@@ -194,9 +194,30 @@ export async function createProjectFromUrl({
     "User-Agent": "ThesisWorkbench/0.1 (local academic reproducibility check)",
     Accept: "application/pdf,text/html;q=0.9,*/*;q=0.8",
   };
-  const firstRes = await fetchImpl(parsed.href, { headers, redirect: "follow" });
+  const makeBrowserErr = (msg, openUrl) => {
+    const err = new Error(msg);
+    err.needsBrowserDownload = true;
+    err.openUrl = openUrl;
+    return err;
+  };
+
+  let firstRes;
+  try {
+    firstRes = await fetchImpl(parsed.href, { headers, redirect: "follow" });
+  } catch {
+    throw makeBrowserErr(
+      `Could not reach ${parsed.hostname} directly. Open the page in your browser, save the PDF, and drop it here.`,
+      parsed.href,
+    );
+  }
   if (!firstRes.ok) {
-    throw new Error(`Could not download from ${parsed.hostname} (HTTP ${firstRes.status}). You can download the PDF in your browser and drag-and-drop it here instead.`);
+    const isCf = Boolean(firstRes.headers.get("cf-mitigated")) || firstRes.status === 403 || firstRes.status === 401;
+    throw makeBrowserErr(
+      isCf
+        ? `${parsed.hostname} requires a browser check before downloading. Open it in your browser, save the PDF, and drop it here.`
+        : `Could not download from ${parsed.hostname} (HTTP ${firstRes.status}). Save the PDF in your browser and drop it here.`,
+      parsed.href,
+    );
   }
 
   const ct = String(firstRes.headers.get("content-type") || "").toLowerCase();
@@ -211,18 +232,31 @@ export async function createProjectFromUrl({
     const found = discoverPdfFromHtml(html, pdfUrl);
     discoveredTitle = found.title;
     if (!found.pdfUrl) {
-      throw new Error(
-        `Could not find a direct PDF link on ${parsed.hostname}. Download the PDF from that page and drag-and-drop it into Thesis Workbench instead.`,
+      throw makeBrowserErr(
+        `No direct PDF link found on ${parsed.hostname}. Open the page in your browser, save the PDF, and drop it here.`,
+        parsed.href,
       );
     }
     const targetParsed = new URL(found.pdfUrl);
     if (isBlockedHost(targetParsed.hostname)) {
       throw new Error("Resolved PDF link points to a blocked local address.");
     }
-    const pdfRes = await fetchImpl(targetParsed.href, { headers, redirect: "follow" });
+    let pdfRes;
+    try {
+      pdfRes = await fetchImpl(targetParsed.href, { headers, redirect: "follow" });
+    } catch {
+      throw makeBrowserErr(
+        `Could not reach ${targetParsed.hostname} directly. Open the page in your browser, save the PDF, and drop it here.`,
+        parsed.href,
+      );
+    }
     if (!pdfRes.ok) {
-      throw new Error(
-        `Found PDF link (${targetParsed.href}) but server returned HTTP ${pdfRes.status}. Download the PDF in your browser and drag-and-drop it here instead.`,
+      const isCf = Boolean(pdfRes.headers.get("cf-mitigated")) || pdfRes.status === 403 || pdfRes.status === 401;
+      throw makeBrowserErr(
+        isCf
+          ? `${targetParsed.hostname} requires a human browser check before downloading PDFs. Click below to open the page, save the PDF, and drop it here.`
+          : `Server returned HTTP ${pdfRes.status}. Open the page in your browser, save the PDF, and drop it here.`,
+        parsed.href,
       );
     }
     pdfUrl = pdfRes.url || targetParsed.href;
@@ -232,8 +266,9 @@ export async function createProjectFromUrl({
   // Sanity-check PDF magic header (%PDF-)
   const headStr = pdfBuffer.subarray(0, 16).toString("latin1");
   if (!headStr.includes("%PDF-")) {
-    throw new Error(
-      "The downloaded link did not return a PDF file (the site may require a browser click or login). Download the PDF in your browser and drag-and-drop it here.",
+    throw makeBrowserErr(
+      `${parsed.hostname} returned a web page instead of a PDF (likely a login or browser check). Open it in your browser, save the PDF, and drop it here.`,
+      parsed.href,
     );
   }
 

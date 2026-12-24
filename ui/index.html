@@ -3,444 +3,302 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Thesis Workbench — Local Dissertation Verification</title>
+  <title>Thesis Workbench</title>
   <style>
     :root {
-      --bg: #f5f7fb;
+      --bg: #fafafa;
       --surface: #ffffff;
-      --surface-soft: #f8fafc;
-      --border: #dfe5ef;
-      --text: #0f172a;
-      --muted: #526074;
-      --accent: #1d4ed8;
+      --soft: #f4f4f5;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --muted: #71717a;
+      --accent: #2563eb;
       --accent-soft: #eff6ff;
       --ok: #15803d;
       --ok-bg: #dcfce7;
       --warn: #b45309;
       --warn-bg: #fef3c7;
-      --bad: #b91c1c;
+      --bad: #dc2626;
       --bad-bg: #fee2e2;
-      --neutral-bg: #eef2f6;
-      --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.04);
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+
     header {
-      background: var(--surface);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-      padding: 18px 28px;
+      padding: 12px 24px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 16px;
-      flex-wrap: wrap;
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 20;
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; overflow: hidden; }
+    .brand-title { min-width: 0; overflow: hidden; }
     .logo {
-      width: 36px; height: 36px; border-radius: 10px;
-      background: linear-gradient(135deg, #1d4ed8, #0f766e);
-      color: #fff; font-weight: 800; font-size: 16px;
-      display: flex; align-items: center; justify-content: center;
-      letter-spacing: -0.02em;
+      width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
+      background: #111827; color: #fff; font-weight: 700; font-size: 13px;
+      display: flex; align-items: center; justify-content: center; letter-spacing: -0.02em;
     }
-    header h1 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
-    .meta { font-size: 13px; color: var(--muted); }
-    main { max-width: 1180px; margin: 22px auto; padding: 0 24px 64px; }
-    .privacy-bar {
-      background: linear-gradient(90deg, #eff6ff, #f0fdfa);
-      border: 1px solid #bfdbfe;
-      color: #1e3a8a;
-      padding: 10px 14px;
-      border-radius: 10px;
-      margin-bottom: 16px;
-      font-size: 13px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
+    header h1 {
+      margin: 0; font-size: 15.5px; font-weight: 650; letter-spacing: -0.015em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .stepper {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(180px, 1fr));
-      gap: 10px;
-      margin-bottom: 18px;
+    .offline-pill {
+      display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+      font-size: 12px; color: var(--muted); font-weight: 500;
     }
-    .step {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      cursor: pointer;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-    .step:hover { border-color: #93c5fd; }
-    .step.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12); }
-    .step-num { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
-    .step-title { font-size: 13.5px; font-weight: 700; margin-top: 2px; }
-    .step-desc { font-size: 12px; color: var(--muted); }
-    .kpis {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-    .kpi {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      box-shadow: var(--shadow);
-    }
-    .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-val { font-size: 26px; font-weight: 800; margin-top: 4px; letter-spacing: -0.02em; }
-    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .kpi-val.ok { color: var(--ok); }
-    .kpi-val.bad { color: var(--bad); }
-    .kpi-val.warn { color: var(--warn); }
-    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
-    .tab {
-      background: none; border: none; padding: 10px 16px; cursor: pointer;
-      font-weight: 600; font-size: 14px; color: var(--muted);
-      border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 8px;
-    }
-    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-    .count-badge {
-      background: var(--neutral-bg); color: var(--text);
-      font-size: 11px; padding: 1px 7px; border-radius: 999px; font-weight: 700;
-    }
-    .count-badge.alert { background: var(--bad-bg); color: var(--bad); }
-    .panel { display: none; }
-    .panel.active { display: block; }
-    .pill {
-      display: inline-block;
-      padding: 2px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      white-space: nowrap;
-    }
-    .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code, .pill.clean { background: var(--ok-bg); color: var(--ok); }
-    .pill.stale, .pill.open, .pill.missing_output, .pill.high { background: var(--bad-bg); color: var(--bad); }
-    .pill.drafting, .pill.ready, .pill.unpinned, .pill.medium { background: var(--warn-bg); color: var(--warn); }
-    .pill.planned, .pill.deferred, .pill.low, .pill.cap { background: var(--neutral-bg); color: var(--muted); text-transform: none; font-weight: 600; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .card.stale-card { border-left: 4px solid var(--bad); }
-    .card.verified-card { border-left: 4px solid var(--ok); }
-    .card.planned-card { border-left: 4px solid #94a3b8; opacity: 0.88; }
-    .card h3 { margin: 0 0 8px; font-size: 15.5px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
-    .chip {
-      background: var(--surface-soft); border: 1px solid var(--border);
-      border-radius: 6px; padding: 2px 8px; font-size: 12px; color: var(--text);
-    }
+    .offline-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .toast { font-size: 12.5px; color: var(--accent); font-weight: 500; margin-right: 4px; }
+
     .btn {
       background: var(--accent); color: #fff; border: none; border-radius: 8px;
       padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: opacity 0.12s, background 0.12s; white-space: nowrap;
     }
-    .btn:hover:not(:disabled) { filter: brightness(0.95); }
+    .btn:hover:not(:disabled) { opacity: 0.92; }
     .btn.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-    .btn.small { padding: 5px 9px; font-size: 12px; border-radius: 6px; white-space: nowrap; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
-    .section-header {
-      display: flex; justify-content: space-between; align-items: center;
-      gap: 12px; margin: 0 0 12px; flex-wrap: wrap;
+    .btn.secondary:hover:not(:disabled) { background: var(--soft); }
+    .btn.small { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .btn.ghost { background: none; color: var(--muted); border: none; padding: 5px 8px; font-weight: 500; }
+    .btn.ghost:hover { color: var(--text); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
     }
-    .section-header h3 { margin: 0; font-size: 16px; }
-    table {
-      width: 100%; border-collapse: collapse; background: var(--surface);
-      border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
-      box-shadow: var(--shadow); margin-bottom: 22px;
-    }
-    th, td { text-align: left; padding: 11px 13px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
-    th { background: #f1f5f9; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
-    tr:last-child td { border-bottom: none; }
-    pre {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-      padding: 20px; overflow: auto; font-size: 13px; white-space: pre-wrap;
-      box-shadow: var(--shadow); line-height: 1.6;
-    }
-    .form-box {
-      background: var(--surface); border: 1px solid #bfdbfe; border-radius: 12px;
-      padding: 16px; margin-bottom: 20px; box-shadow: var(--shadow); display: none;
-    }
-    .form-box.open { display: block; }
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
-    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-    input, select, textarea {
-      width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
-      font-size: 13px; font-family: inherit; background: #fff;
-    }
-    code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
-    td:first-child code, td:nth-child(2) code { white-space: nowrap; }
-    .toast { font-size: 13px; color: var(--accent); font-weight: 600; }
-    .explainer-box {
-      background: #fffbeb;
-      border: 1px solid #fde68a;
-      border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 18px;
-      font-size: 13px;
-      color: #78350f;
-    }
-    .explainer-box strong { color: #451a03; }
-    .explainer-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 12px;
-      margin-top: 8px;
-    }
-    .explainer-col {
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid #fcd34d;
-      border-radius: 8px;
-      padding: 10px 12px;
-    }
-    .dis-list { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
-    .dis-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 18px;
-      box-shadow: var(--shadow);
-    }
-    .dis-card.status-open { border-left: 4px solid var(--bad); }
-    .dis-card.status-explained, .dis-card.status-fixed_in_prose, .dis-card.status-fixed_in_code { border-left: 4px solid var(--ok); }
-    .dis-head {
-      display: flex; justify-content: space-between; align-items: flex-start;
-      gap: 12px; flex-wrap: wrap; margin-bottom: 10px;
-    }
-    .dis-body {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.95fr);
-      gap: 16px;
-      align-items: start;
-    }
-    .dis-body.no-img { grid-template-columns: 1fr; }
-    .compare-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    .compare-box {
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 11px;
-      font-size: 13px;
-    }
-    .compare-label {
-      font-size: 11px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.04em; color: var(--muted); margin-bottom: 3px;
-    }
-    .hyp-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
-    .hyp-item {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 11px;
-      font-size: 13px;
-      background: #fcfdff;
-    }
-    .hyp-item.side-ours { border-left: 3px solid var(--accent); }
-    .hyp-item.side-draft { border-left: 3px solid #64748b; }
-    .hyp-outcome {
-      margin-top: 5px;
-      padding-top: 5px;
-      border-top: 1px dashed var(--border);
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .resolution-strip {
-      background: #f0fdf4;
-      border: 1px solid #bbf7d0;
-      color: #14532d;
-      border-radius: 8px;
-      padding: 8px 11px;
-      font-size: 13px;
-    }
-    .resolution-strip.open {
-      background: #fef2f2;
-      border-color: #fecaca;
-      color: #7f1d1d;
-    }
-    .evidence-box {
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      text-align: center;
-    }
-    .evidence-box img {
-      max-width: 100%;
-      max-height: 230px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      cursor: zoom-in;
-      display: block;
-      margin: 0 auto 6px;
-      background: #fff;
-    }
-    .evidence-cap { font-size: 12px; color: var(--muted); text-align: left; }
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
-      display: none; align-items: center; justify-content: center;
-      padding: 24px; z-index: 100;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-card {
-      background: var(--surface); border-radius: 14px;
-      max-width: 1080px; width: 100%; max-height: 88vh;
-      display: flex; flex-direction: column; overflow: hidden;
-      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
-    }
-    .modal-header {
-      padding: 14px 18px; border-bottom: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    }
-    .modal-body { padding: 16px 18px; overflow: auto; }
-    .modal-body img { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto; }
-    .preview-table-wrap { overflow-x: auto; }
-    .preview-table-wrap table { margin-bottom: 0; box-shadow: none; }
-    .preview-table-wrap th, .preview-table-wrap td { white-space: nowrap; font-size: 12px; padding: 7px 10px; }
-    .hub-wrap { max-width: 1080px; margin: 24px auto; padding: 0 24px 64px; display: none; }
+    .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code { background: var(--ok-bg); color: var(--ok); }
+    .pill.stale, .pill.open, .pill.missing_output, .pill.high { background: var(--bad-bg); color: var(--bad); }
+    .pill.drafting, .pill.ready, .pill.unpinned, .pill.medium { background: var(--warn-bg); color: var(--warn); }
+    .pill.planned, .pill.deferred, .pill.low { background: var(--soft); color: var(--muted); }
+    .meta { font-size: 12.5px; color: var(--muted); }
+    code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+    /* START HUB — calm, centered, zero clutter */
+    .hub-wrap { max-width: 720px; margin: 44px auto 72px; padding: 0 24px; display: none; }
     .hub-wrap.active { display: block; }
     main.hidden { display: none; }
-    .hub-hero {
-      background: linear-gradient(135deg, #0f172a, #1e3a8a);
-      color: #f8fafc;
-      border-radius: 16px;
-      padding: 24px 28px;
-      margin-bottom: 18px;
-      box-shadow: var(--shadow);
-    }
-    .hub-hero h2 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.02em; }
-    .hub-hero p { margin: 0; color: #cbd5e1; font-size: 14px; max-width: 820px; }
-    .tier-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 12px;
-      margin-top: 14px;
-    }
-    .tier-card {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      border-radius: 10px;
-      padding: 11px 14px;
-      font-size: 12.5px;
-      color: #e2e8f0;
-    }
-    .tier-card strong { color: #ffffff; display: block; margin-bottom: 2px; font-size: 13px; }
-    .hub-grid {
-      display: grid;
-      grid-template-columns: 1.05fr 0.95fr;
-      gap: 16px;
-      margin-bottom: 22px;
-    }
+    .hub-title { text-align: center; margin-bottom: 28px; }
+    .hub-title h2 { margin: 0 0 8px; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+    .hub-title p { margin: 0; font-size: 15px; color: var(--muted); }
+
     .drop-zone {
       background: var(--surface);
-      border: 2px dashed #93c5fd;
-      border-radius: 14px;
-      padding: 28px 22px;
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 16px;
+      padding: 40px 28px;
       text-align: center;
       cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
+      transition: border-color 0.15s, background 0.15s, transform 0.12s;
       box-shadow: var(--shadow);
+      margin-bottom: 16px;
     }
     .drop-zone:hover, .drop-zone.dragover {
       border-color: var(--accent);
       background: var(--accent-soft);
     }
-    .drop-icon { font-size: 30px; margin-bottom: 8px; }
-    .url-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 22px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 12px;
+    .drop-zone h3 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
+
+    .url-bar {
+      display: flex; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 8px; box-shadow: var(--shadow);
+      margin-bottom: 16px;
     }
+    .url-bar input {
+      flex: 1; border: none; outline: none; font-size: 14px; padding: 6px 10px;
+      background: transparent; color: var(--text); font-family: inherit;
+    }
+
     .hub-status {
-      display: none;
-      background: #eff6ff;
-      border: 1px solid #93c5fd;
-      color: #1e3a8a;
-      border-radius: 10px;
-      padding: 12px 16px;
-      margin-bottom: 18px;
-      font-size: 13.5px;
-      font-weight: 600;
+      display: none; border-radius: 10px; padding: 12px 14px;
+      margin-bottom: 18px; font-size: 13.5px; background: var(--accent-soft);
+      border: 1px solid #bfdbfe; color: #1e3a8a;
     }
-    .hub-status.visible { display: block; }
-    .hub-status.error { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
-    .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
-    .proj-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 10px;
+    .hub-status.visible { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .hub-status.error { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+
+    .hub-section-label {
+      font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin: 28px 0 10px;
     }
-    .proj-card.is-active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12); }
+    .proj-list { display: flex; flex-direction: column; gap: 8px; }
+    .proj-row {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 13px 16px; display: flex; justify-content: space-between; align-items: center;
+      gap: 14px; cursor: pointer; transition: border-color 0.12s, background 0.12s;
+    }
+    .proj-row:hover { border-color: #93c5fd; background: #fcfdff; }
+    .proj-row strong { font-size: 14.5px; display: block; }
+    .hub-footer { text-align: center; margin-top: 28px; font-size: 12.5px; color: var(--muted); }
+
+    /* MAIN WORKSPACE — compact chrome, 85% content */
+    main { max-width: 1140px; margin: 0 auto; padding: 16px 24px 64px; }
+    .subbar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+    .tab {
+      background: none; border: none; padding: 10px 14px; cursor: pointer;
+      font-weight: 600; font-size: 13.5px; color: var(--muted);
+      border-bottom: 2px solid transparent; display: inline-flex; align-items: center; gap: 7px;
+      margin-bottom: -1px;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .badge {
+      background: var(--soft); color: var(--muted);
+      font-size: 11px; padding: 1px 6px; border-radius: 999px; font-weight: 700;
+    }
+    .badge.alert { background: var(--bad-bg); color: var(--bad); }
+    .summary-strip {
+      display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); padding-bottom: 8px; flex-wrap: wrap;
+    }
+    .summary-strip strong { color: var(--text); }
+    .summary-strip strong.ok { color: var(--ok); }
+    .summary-strip strong.bad { color: var(--bad); }
+    .summary-strip strong.warn { color: var(--warn); }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .section-header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; margin: 0 0 12px; flex-wrap: wrap;
+    }
+    .section-header h3 { margin: 0; font-size: 15px; font-weight: 650; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    }
+    .card.verified-card { border-left: 3px solid var(--ok); }
+    .card.stale-card { border-left: 3px solid var(--bad); }
+    .card h4 { margin: 0 0 6px; font-size: 14.5px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    table {
+      width: 100%; border-collapse: collapse; background: var(--surface);
+      border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
+      box-shadow: var(--shadow); margin-bottom: 22px;
+    }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+    th { background: var(--soft); font-weight: 650; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+    tr:last-child td { border-bottom: none; }
+    td:first-child code { white-space: nowrap; }
+
+    /* DISAGREEMENT CARDS */
+    .dis-list { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+    .dis-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; box-shadow: var(--shadow);
+    }
+    .dis-card.status-open { border-left: 3px solid var(--bad); }
+    .dis-card.status-explained, .dis-card.status-fixed_in_prose, .dis-card.status-fixed_in_code { border-left: 3px solid var(--ok); }
+    .dis-head {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
+    }
+    .dis-body {
+      display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.95fr); gap: 16px; align-items: start;
+    }
+    .dis-body.no-img { grid-template-columns: 1fr; }
+    .compare-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .compare-box { background: var(--soft); border-radius: 8px; padding: 9px 11px; font-size: 13px; }
+    .compare-label { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); margin-bottom: 2px; }
+    .hyp-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-size: 13px; margin-bottom: 8px; background: #fff;
+    }
+    .hyp-item.side-ours { border-left: 3px solid var(--accent); }
+    .hyp-outcome { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+    .verdict {
+      background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d;
+      border-radius: 8px; padding: 8px 11px; font-size: 13px;
+    }
+    .verdict.open { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
+    .evidence-box { background: var(--soft); border-radius: 10px; padding: 10px; text-align: center; }
+    .evidence-box img {
+      max-width: 100%; max-height: 230px; border-radius: 6px; border: 1px solid var(--border);
+      cursor: zoom-in; display: block; margin: 0 auto 6px; background: #fff;
+    }
+    .triage-note {
+      background: #fffbeb; border: 1px solid #fde68a; color: #78350f;
+      border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px;
+    }
+
+    pre {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; overflow: auto; font-size: 13px; white-space: pre-wrap; box-shadow: var(--shadow); line-height: 1.6;
+    }
+    select, input[type="text"], textarea {
+      padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; font-family: inherit; background: #fff; color: var(--text);
+    }
+
+    /* MODALS */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(9, 9, 11, 0.55);
+      backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; padding: 24px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface); border-radius: 16px;
+      max-width: 1040px; width: 100%; max-height: 88vh;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+    }
+    .modal-card.compact { max-width: 500px; }
+    .modal-header {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .modal-body { padding: 18px 20px; overflow: auto; }
+    .modal-body img { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto; }
+    .preview-table-wrap { overflow-x: auto; }
+    .preview-table-wrap table { margin-bottom: 0; box-shadow: none; }
+    .preview-table-wrap th, .preview-table-wrap td { white-space: nowrap; font-size: 12px; padding: 7px 10px; }
     .pdf-frame { width: 100%; height: 72vh; border: 1px solid var(--border); border-radius: 8px; }
-    .ai-step {
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 13px 15px;
-      margin-bottom: 12px;
+
+    /* SIMPLE 2-STEP AI POPOVER */
+    .ai-step-row { margin-bottom: 16px; }
+    .ai-step-row:last-child { margin-bottom: 0; }
+    .ai-step-label { font-size: 13px; font-weight: 650; margin-bottom: 8px; }
+    .ai-alt-links { margin-top: 8px; font-size: 12.5px; color: var(--muted); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .ai-alt-links button { background: none; border: none; color: var(--accent); cursor: pointer; padding: 0; font-size: 12.5px; font-weight: 500; }
+    .ai-alt-links button:hover { text-decoration: underline; }
+    .ai-paste { width: 100%; min-height: 92px; resize: vertical; margin-bottom: 10px; }
+    .ai-msg { display: none; margin-top: 10px; padding: 9px 12px; border-radius: 8px; font-size: 13px; }
+    .ai-msg.visible { display: block; background: var(--ok-bg); color: var(--ok); }
+    .ai-msg.error { background: var(--bad-bg); color: var(--bad); }
+    details.prompt-peek { margin-top: 8px; font-size: 12px; color: var(--muted); }
+    details.prompt-peek pre { margin-top: 6px; padding: 10px; font-size: 11px; max-height: 150px; box-shadow: none; background: var(--soft); }
+
+    .form-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-bottom: 18px; display: none;
     }
-    .ai-step-title {
-      font-size: 13px; font-weight: 800; color: var(--accent);
-      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px;
-    }
-    .ai-prompt-box {
-      width: 100%; min-height: 170px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 10px;
-    }
-    .ai-paste-box {
-      width: 100%; min-height: 130px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px; background: #fff; color: var(--text); border-radius: 8px; padding: 10px;
-    }
-    .privacy-note {
-      background: #fefce8; border: 1px solid #fde047; color: #713f12;
-      border-radius: 8px; padding: 8px 11px; font-size: 12.5px; margin-bottom: 10px;
-    }
-    .ai-result-banner {
-      display: none; background: var(--ok-bg); border: 1px solid #86efac; color: var(--ok);
-      border-radius: 8px; padding: 10px 12px; font-size: 13px; font-weight: 600; margin-top: 10px;
-    }
-    .ai-result-banner.visible { display: block; }
-    .ai-result-banner.error { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
+    .form-box.open { display: block; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .form-grid label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .form-grid input, .form-grid select { width: 100%; }
+
     @media (max-width: 820px) {
-      .stepper { grid-template-columns: 1fr 1fr; }
-      .dis-body { grid-template-columns: 1fr; }
-      .compare-row { grid-template-columns: 1fr; }
-      .hub-grid { grid-template-columns: 1fr; }
+      .offline-pill { display: none; }
+    }
+    @media (max-width: 780px) {
+      .dis-body, .compare-row { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -448,106 +306,55 @@
   <header>
     <div class="brand">
       <div class="logo">TW</div>
-      <div>
+      <div class="brand-title">
         <h1 id="thesis-title">Thesis Workbench</h1>
-        <div class="meta" id="thesis-meta">Loading local thesis manifest...</div>
       </div>
+      <span class="offline-pill"><span class="offline-dot"></span>Offline · Local only</span>
     </div>
-    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+    <div class="header-actions">
       <span class="toast" id="toast"></span>
-      <button class="btn secondary" id="btn-ai-helper">Ask Gemini / AI Helper</button>
-      <button class="btn secondary" id="btn-hub">Start / Switch Dissertation</button>
-      <button class="btn secondary" id="btn-refresh">Refresh</button>
-      <button class="btn" id="btn-check-all">Check All Chapters</button>
+      <button class="btn secondary small" id="btn-hub">Switch</button>
+      <button class="btn small" id="btn-check-all">Check All</button>
     </div>
   </header>
 
+  <!-- START SCREEN -->
   <section class="hub-wrap" id="hub-view">
-    <div class="hub-hero">
-      <h2>Check a Dissertation on Your Laptop — No Terminal Required</h2>
-      <p>Drop a dissertation PDF (or Word/LaTeX chapter) from Finder or Windows File Explorer, paste a public repository link, or open a bundled walkthrough. Works identically on Mac and Windows.</p>
-      <div class="tier-strip">
-        <div class="tier-card">
-          <strong>$0 · No AI Subscription Required (Automatic Offline Checks)</strong>
-          No Gemini, Claude, or ChatGPT key needed. PubBug deterministically checks reported statistics (t/F/chi2/p), table sums, cross-chapter N drift, and CSV freshness locally.
-        </div>
-        <div class="tier-card">
-          <strong>Optional Tier 2 · Full Statistical Refits (e.g., R lavaan)</strong>
-          To refit an author's CFA/SEM models from a printed table, write your own R/Python script (still $0) — or optionally pair with an AI coding assistant. Every output is still checked deterministically here.
-        </div>
-      </div>
+    <div class="hub-title">
+      <h2>Check a dissertation on your laptop.</h2>
+      <p>Drop a PDF to check statistics, tables, and sample sizes offline — free, private, no AI subscription needed.</p>
     </div>
 
     <div class="hub-status" id="hub-status"></div>
 
-    <div class="hub-grid">
-      <div class="drop-zone" id="drop-zone">
-        <div class="drop-icon">📄</div>
-        <h3 style="margin:0 0 6px; font-size:17px;">Drop a Dissertation PDF Here</h3>
-        <div class="meta" style="margin-bottom:14px;">Supports PDF, Word (<code>.docx</code>), LaTeX (<code>.tex</code>), or Markdown (<code>.md</code> / <code>.txt</code>). Stays 100% on your computer.</div>
-        <input type="file" id="file-input" accept=".pdf,.docx,.tex,.qmd,.rmd,.md,.txt" style="display:none;" />
-        <button class="btn" type="button" id="btn-choose-file">Choose File from Computer...</button>
-      </div>
-
-      <div class="url-box">
-        <div>
-          <h3 style="margin:0 0 6px; font-size:17px;">Or Paste a Public Dissertation URL</h3>
-          <div class="meta" style="margin-bottom:12px;">Paste a university repository page (like UNL DigitalCommons) or direct PDF link. Downloaded locally once, then checked 100% offline.</div>
-          <label for="hub-url-input">Public Dissertation Page or PDF URL</label>
-          <input id="hub-url-input" type="url" placeholder="https://digitalcommons.unl.edu/cehsdiss/68/" />
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <button class="btn" type="button" id="btn-import-url">Download &amp; Check Offline</button>
-          <button class="btn secondary small" type="button" id="btn-fill-abbott-url">Fill Abbott (2010) UNL URL</button>
-        </div>
-      </div>
+    <div class="drop-zone" id="drop-zone">
+      <h3>Drop a dissertation PDF here</h3>
+      <div class="meta" style="margin-bottom:16px;">Or Word (.docx), LaTeX (.tex), or Markdown — never uploaded anywhere.</div>
+      <input type="file" id="file-input" accept=".pdf,.docx,.tex,.qmd,.rmd,.md,.txt" style="display:none;" />
+      <button class="btn" type="button" id="btn-choose-file">Choose File</button>
     </div>
 
-    <div class="section-header">
-      <h3>Bundled Walkthroughs &amp; Your Local Dissertations</h3>
-      <span class="meta" id="hub-workspace-path"></span>
+    <div class="url-bar">
+      <input id="hub-url-input" type="url" placeholder="Or paste a direct public PDF link (e.g. https://arxiv.org/pdf/...)" />
+      <button class="btn secondary" type="button" id="btn-import-url">Import URL</button>
     </div>
-    <div class="proj-grid" id="hub-projects"></div>
+
+    <div class="hub-section-label">Examples &amp; Your Local Dissertations</div>
+    <div class="proj-list" id="hub-projects"></div>
+
+    <div class="hub-footer">100% local on 127.0.0.1 · Works on Mac &amp; Windows · Optional Gemini / Claude helper built in</div>
   </section>
 
+  <!-- MAIN WORKSPACE -->
   <main id="project-main">
-    <div class="privacy-bar">
-      <div>
-        <strong>100% Local Verification Boundary:</strong> Unpublished chapters, datasets, and scripts stay on <code>127.0.0.1</code> and are checked locally by PubBug (<code>allow_network: false</code>).
+    <div class="subbar">
+      <div class="tabs">
+        <button class="tab active" data-tab="chapters">1. Chapters <span class="badge" id="cnt-chapters">0</span></button>
+        <button class="tab" data-tab="staleness">2. Data &amp; Tables <span class="badge" id="cnt-stale">0</span></button>
+        <button class="tab" data-tab="issues">3. Issues &amp; Triage <span class="badge" id="cnt-issues">0</span></button>
+        <button class="tab" data-tab="dossier">4. Defense Appendix</button>
       </div>
-      <div id="engine-caps" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
-    </div>
-
-    <div class="stepper">
-      <div class="step active" data-goto="chapters">
-        <div class="step-num">Step 1</div>
-        <div class="step-title">Inventory &amp; Check Chapters</div>
-        <div class="step-desc">Run deterministic PubBug checks per chapter</div>
-      </div>
-      <div class="step" data-goto="staleness">
-        <div class="step-num">Step 2</div>
-        <div class="step-title">Verify Data &amp; Freshness</div>
-        <div class="step-desc">Confirm tables &amp; figures match latest outputs</div>
-      </div>
-      <div class="step" data-goto="issues">
-        <div class="step-num">Step 3</div>
-        <div class="step-title">Triage Flags &amp; Blockers</div>
-        <div class="step-desc">Test competing hypotheses &amp; log fallbacks</div>
-      </div>
-      <div class="step" data-goto="dossier">
-        <div class="step-num">Step 4</div>
-        <div class="step-title">Export Committee Dossier</div>
-        <div class="step-desc">Generate verifiable defense appendix</div>
-      </div>
-    </div>
-
-    <div class="kpis" id="kpi-strip"></div>
-
-    <div class="tabs">
-      <button class="tab active" data-tab="chapters">1. Chapters <span class="count-badge" id="cnt-chapters">0</span></button>
-      <button class="tab" data-tab="staleness">2. Staleness &amp; Compute <span class="count-badge" id="cnt-stale">0</span></button>
-      <button class="tab" data-tab="issues">3. Issues, Disagreements &amp; Blockers <span class="count-badge" id="cnt-issues">0</span></button>
-      <button class="tab" data-tab="dossier">4. Defense Dossier</button>
+      <div class="summary-strip" id="summary-strip"></div>
     </div>
 
     <section class="panel active" id="panel-chapters">
@@ -556,98 +363,82 @@
 
     <section class="panel" id="panel-staleness">
       <div class="section-header">
-        <h3>Exhibit-to-Output Freshness Bindings</h3>
-        <span class="meta">Flags any Table or Figure whose generating CSV/output changed since last verification. Click <strong>Preview Table</strong> to inspect the computed numbers right here.</span>
+        <h3>Tables &amp; Output Freshness</h3>
+        <span class="meta">Flags any table whose CSV changed since last verification.</span>
       </div>
       <table>
         <thead>
-          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output Files</th><th>Pinned vs Current SHA-256</th><th>Inspect</th></tr>
+          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output File</th><th>SHA-256</th><th></th></tr>
         </thead>
         <tbody id="staleness-body"></tbody>
       </table>
 
       <div class="section-header">
-        <h3>Declared Compute &amp; Simulation Jobs</h3>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <span class="meta">Never silently executed — click <strong>Approve &amp; Run</strong> to run locally and auto-refresh the report.</span>
-          <button class="btn secondary small" onclick="openAiHelper('refit-r')">Ask Gemini to Write R Refit</button>
-        </div>
+        <h3>Refit &amp; Compute Scripts</h3>
+        <button class="btn secondary small" onclick="openAiHelper('refit-r')">Ask Gemini to Write R Refit</button>
       </div>
       <table>
         <thead>
-          <tr><th>Job ID</th><th>Chapter</th><th>Design Coverage</th><th>Command</th><th>Last Run / Exit</th><th>Action</th></tr>
+          <tr><th>Job</th><th>Chapter</th><th>Models</th><th>Command</th><th>Last Run</th><th></th></tr>
         </thead>
         <tbody id="jobs-body"></tbody>
       </table>
     </section>
 
     <section class="panel" id="panel-issues">
-      <div class="explainer-box">
-        <strong>How Disagreement Triage Works — What the Tool Checks vs. What You Decide</strong>
-        <div class="explainer-grid">
-          <div class="explainer-col">
-            <strong>1. Automatic (PubBug + your refit script):</strong> Flags numeric mismatches (<code>t</code>/<code>F</code>/<code>p</code>, table sums, cross-chapter <code>N</code> drift, stale CSV hashes) and places your computed outputs next to the draft values.
-          </div>
-          <div class="explainer-col">
-            <strong>2. Human-Guided (Two-Hypothesis Rule):</strong> The tool <em>never</em> guesses who is wrong. Every disagreement requires testing <strong>Hypothesis 1 (Check our own code, formula, or estimator first)</strong> before <strong>Hypothesis 2 (Check the paper/draft)</strong>, attaching source page crops when helpful, and logging the verdict — including our own self-corrections.
-          </div>
-        </div>
+      <div class="triage-note">
+        <strong>Tool vs. You:</strong> PubBug flags numeric mismatches automatically, but <em>never</em> guesses who was wrong. Test <strong>Hypothesis 1 (our code/assumptions)</strong> before blaming the paper.
       </div>
 
       <div class="section-header">
-        <h3>Deterministic PubBug Findings &amp; Cross-Chapter Alerts</h3>
-        <button class="btn secondary small" id="btn-toggle-dis-form">+ Log New Disagreement</button>
+        <h3>Disagreements &amp; Source Page Evidence</h3>
+        <button class="btn secondary small" id="btn-toggle-dis-form">+ Log Disagreement</button>
       </div>
 
       <div class="form-box" id="disagreement-form">
-        <div style="font-weight:700; margin-bottom:10px;">Record Two-Hypothesis Disagreement</div>
         <div class="form-grid">
-          <div><label>ID</label><input id="dis-id" placeholder="dis-ch3-tstat" /></div>
+          <div><label>ID</label><input id="dis-id" type="text" placeholder="dis-ch3-fit" /></div>
           <div><label>Chapter</label><select id="dis-chapter"></select></div>
-          <div><label>Exhibit / Location</label><input id="dis-exhibit" placeholder="Chapter 3 prose / Table 3.2" /></div>
+          <div><label>Exhibit / Page</label><input id="dis-exhibit" type="text" placeholder="Table 3.2 / p. 130" /></div>
           <div><label>Status</label>
             <select id="dis-status">
               <option value="open">open</option>
+              <option value="explained">explained</option>
               <option value="fixed_in_prose">fixed_in_prose</option>
               <option value="fixed_in_code">fixed_in_code</option>
-              <option value="explained">explained</option>
               <option value="deferred">deferred</option>
             </select>
           </div>
-          <div><label>Reported in Draft</label><input id="dis-reported" placeholder="t(38) = 4.20, p = 0.45" /></div>
-          <div><label>Computed / Observed</label><input id="dis-computed" placeholder="p = 0.00015" /></div>
+          <div><label>Printed in Dissertation</label><input id="dis-reported" type="text" /></div>
+          <div><label>Computed by Check</label><input id="dis-computed" type="text" /></div>
+          <div><label>Hypothesis 1 (Check Our Work First)</label><input id="dis-h1" type="text" /></div>
+          <div><label>Hypothesis 2 (Check Dissertation)</label><input id="dis-h2" type="text" /></div>
         </div>
-        <div class="form-grid">
-          <div><label>Hypothesis 1 (Our Check / Script)</label><input id="dis-h1" placeholder="Check whether p-value was one-tailed or adjusted" /></div>
-          <div><label>Hypothesis 2 (Draft Prose / Table)</label><input id="dis-h2" placeholder="Decimal typo or stale paste from earlier run" /></div>
-        </div>
-        <div style="margin-bottom:10px;"><label>Resolution Notes</label><input id="dis-resolution" placeholder="What settled the disagreement?" /></div>
+        <div style="margin-bottom:10px;"><input id="dis-resolution" type="text" style="width:100%;" placeholder="Verdict / resolution notes" /></div>
         <div style="display:flex; gap:8px;">
-          <button class="btn small" id="btn-save-dis">Save Disagreement</button>
+          <button class="btn small" id="btn-save-dis">Save</button>
           <button class="btn secondary small" id="btn-cancel-dis">Cancel</button>
         </div>
       </div>
 
+      <div class="dis-list" id="disagreements-body"></div>
+
+      <div class="section-header">
+        <h3>Automatic PubBug Flags</h3>
+      </div>
       <table>
         <thead>
-          <tr><th>Chapter</th><th>Severity</th><th>Detector</th><th>Finding</th><th>Excerpt</th><th>Action</th></tr>
+          <tr><th>Chapter</th><th>Severity</th><th>Detector</th><th>Finding</th><th>Excerpt</th><th></th></tr>
         </thead>
         <tbody id="findings-body"></tbody>
       </table>
 
       <div class="section-header">
-        <h3>Recorded Disagreements (Two-Hypothesis Triage &amp; Source Evidence)</h3>
-        <span class="meta">Click any cropped dissertation page to zoom in full screen.</span>
-      </div>
-      <div class="dis-list" id="disagreements-body"></div>
-
-      <div class="section-header">
-        <h3>Software / Data Blockers &amp; Sufficient-Statistics Decisions</h3>
-        <button class="btn secondary small" id="btn-toggle-blk-form">+ Log Blocker / Engine Fallback</button>
+        <h3>Software / Data Blockers</h3>
+        <button class="btn secondary small" id="btn-toggle-blk-form">+ Log Blocker</button>
       </div>
 
       <div class="form-box" id="blocker-form">
-        <div style="font-weight:700; margin-bottom:10px;">Record Software / Data Blocker &amp; Decision</div>
         <div class="form-grid">
           <div><label>Chapter</label><select id="blk-chapter"></select></div>
           <div><label>Kind</label>
@@ -657,20 +448,20 @@
               <option value="not_run">not_run</option>
             </select>
           </div>
-          <div><label>Original Software / Input</label><input id="blk-source" placeholder="Mplus 8.10" /></div>
-          <div><label>Fallback / Alternative</label><input id="blk-fallback" placeholder="R lavaan 0.6-19" /></div>
-          <div><label>Sufficient Statistics Found?</label><input id="blk-suff" placeholder="Table 2.1 covariance matrix + N=412" /></div>
-          <div><label>Human Decision Summary</label><input id="blk-decision" placeholder="Approved fallback for draft check" /></div>
+          <div><label>Original Software</label><input id="blk-source" type="text" placeholder="Mplus 5.2" /></div>
+          <div><label>Fallback</label><input id="blk-fallback" type="text" placeholder="R lavaan" /></div>
+          <div><label>Sufficient Statistics</label><input id="blk-suff" type="text" placeholder="Table 3.2 correlation matrix" /></div>
+          <div><label>Decision</label><input id="blk-decision" type="text" placeholder="Approved fallback" /></div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button class="btn small" id="btn-save-blk">Save Blocker Decision</button>
+          <button class="btn small" id="btn-save-blk">Save</button>
           <button class="btn secondary small" id="btn-cancel-blk">Cancel</button>
         </div>
       </div>
 
       <table>
         <thead>
-          <tr><th>ID</th><th>Chapter</th><th>Kind</th><th>Source → Fallback</th><th>Sufficient Statistics &amp; Evidence</th><th>Decision</th></tr>
+          <tr><th>ID</th><th>Chapter</th><th>Kind</th><th>Source → Fallback</th><th>Sufficient Stats &amp; Crop</th><th>Decision</th></tr>
         </thead>
         <tbody id="blockers-body"></tbody>
       </table>
@@ -678,78 +469,55 @@
 
     <section class="panel" id="panel-dossier">
       <div class="section-header">
-        <h3>Committee &amp; Defense Verification Appendix</h3>
+        <h3>Verification Appendix</h3>
         <div style="display:flex; gap:8px;">
-          <button class="btn secondary" id="btn-reload-dossier">Regenerate Preview</button>
-          <button class="btn secondary" id="btn-copy-dossier">Copy Markdown</button>
-          <button class="btn" id="btn-download-dossier">Download VERIFICATION-APPENDIX.md</button>
+          <button class="btn secondary small" id="btn-copy-dossier">Copy</button>
+          <button class="btn small" id="btn-download-dossier">Download VERIFICATION-APPENDIX.md</button>
         </div>
       </div>
-      <pre id="dossier-preview">Loading dossier...</pre>
+      <pre id="dossier-preview">Loading...</pre>
     </section>
   </main>
 
+  <!-- SIMPLE 2-STEP GEMINI HELPER (ZERO DROPDOWNS, ZERO VISIBLE JSON WALL) -->
   <div class="modal-backdrop" id="ai-helper-modal" role="dialog" aria-modal="true">
-    <div class="modal-card">
+    <div class="modal-card compact">
       <div class="modal-header">
         <div>
-          <strong>Guided AI Helper (Gemini / Claude / ChatGPT — Auto-Updates Report)</strong>
-          <div class="meta">No API key or terminal needed · 100% TOS-safe · Paste reply back to auto-update cards &amp; Defense Dossier</div>
+          <strong id="ai-modal-title">Ask Gemini</strong>
+          <div class="meta" id="ai-modal-sub">Only summary numbers are copied — never raw participant data.</div>
         </div>
-        <button class="btn secondary small" id="btn-close-ai-modal">Close (Esc)</button>
+        <button class="btn ghost small" id="btn-close-ai-modal">✕</button>
       </div>
       <div class="modal-body">
-        <div class="ai-step">
-          <div class="ai-step-title">Step 1 · Choose What You Want Help With</div>
-          <div class="form-grid" style="margin-bottom:0;">
-            <div>
-              <label for="ai-task-select">Task</label>
-              <select id="ai-task-select">
-                <option value="triage-h1">Test Hypothesis 1 on a Disagreement (check our work first)</option>
-                <option value="refit-r">Write an R (lavaan) Refit Script from a Printed Table</option>
-                <option value="digitize-table">Transcribe a Printed Table into CSV</option>
-              </select>
-            </div>
-            <div>
-              <label for="ai-mode-select">How You Are Running the AI</label>
-              <select id="ai-mode-select">
-                <option value="web_chat">Web Chat (University Gemini / Free Gemini / Claude / ChatGPT)</option>
-                <option value="local_agent">Local Coding Agent (Antigravity / Gemini CLI / Claude Code / Codex)</option>
-              </select>
-            </div>
-            <div id="ai-dis-wrap">
-              <label for="ai-dis-select">Disagreement</label>
-              <select id="ai-dis-select"></select>
-            </div>
+        <div class="ai-step-row">
+          <div class="ai-step-label">1. Ask your AI</div>
+          <button class="btn" id="btn-copy-open-gemini" style="width:100%;">Copy Question &amp; Open Gemini</button>
+          <div class="ai-alt-links">
+            <span>Or use:</span>
+            <button type="button" id="btn-copy-open-claude">Claude</button>
+            <span>·</span>
+            <button type="button" id="btn-copy-open-chatgpt">ChatGPT</button>
+            <span>·</span>
+            <button type="button" id="btn-copy-prompt-only">Copy only</button>
           </div>
+          <details class="prompt-peek">
+            <summary style="cursor:pointer;">See what gets copied</summary>
+            <pre id="ai-prompt-peek"></pre>
+          </details>
         </div>
 
-        <div class="ai-step">
-          <div class="ai-step-title">Step 2 · Copy This Pre-Filled Prompt &amp; Open Your AI</div>
-          <div class="privacy-note" id="ai-privacy-note"></div>
-          <textarea class="ai-prompt-box" id="ai-prompt-text" readonly></textarea>
-          <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
-            <button class="btn" id="btn-copy-open-gemini">Copy Prompt &amp; Open Gemini</button>
-            <button class="btn secondary" id="btn-copy-open-claude">Copy &amp; Open Claude</button>
-            <button class="btn secondary" id="btn-copy-open-chatgpt">Copy &amp; Open ChatGPT</button>
-            <button class="btn secondary" id="btn-copy-prompt-only">Copy Prompt Only</button>
-          </div>
-        </div>
-
-        <div class="ai-step" style="margin-bottom:0;">
-          <div class="ai-step-title">Step 3 · Paste the AI's Reply Back Here (Auto-Updates Report — No Manual Forms)</div>
-          <div class="meta" style="margin-bottom:8px;">Paste the full response containing the <code>THESIS_WORKBENCH_BUNDLE</code> JSON block (or an <code>```r</code> / <code>```csv</code> block). Thesis Workbench automatically saves files, updates triage cards, re-runs offline PubBug checks, and refreshes <code>VERIFICATION-APPENDIX.md</code>.</div>
-          <textarea class="ai-paste-box" id="ai-paste-input" placeholder="Paste Gemini's / Claude's full response here..."></textarea>
-          <div style="display:flex; gap:8px; margin-top:10px; align-items:center; flex-wrap:wrap;">
-            <button class="btn" id="btn-apply-ai-bundle">Apply &amp; Auto-Update Report</button>
-            <span class="meta">Code is never run silently — any new R/Python job appears on Tab 2 for 1-click approval.</span>
-          </div>
-          <div class="ai-result-banner" id="ai-result-banner"></div>
+        <div class="ai-step-row">
+          <div class="ai-step-label">2. Paste the reply to auto-update this report</div>
+          <textarea class="ai-paste" id="ai-paste-input" placeholder="Paste Gemini's reply here..."></textarea>
+          <button class="btn" id="btn-apply-ai-bundle" style="width:100%;">Update Report Automatically</button>
+          <div class="ai-msg" id="ai-msg"></div>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- FILE / CSV / IMAGE PREVIEW MODAL -->
   <div class="modal-backdrop" id="preview-modal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
@@ -757,7 +525,7 @@
           <strong id="modal-title">Preview</strong>
           <div class="meta" id="modal-subtitle"></div>
         </div>
-        <button class="btn secondary small" id="btn-close-modal">Close (Esc)</button>
+        <button class="btn ghost small" id="btn-close-modal">✕</button>
       </div>
       <div class="modal-body" id="modal-body"></div>
     </div>
@@ -766,166 +534,75 @@
   <script>
     let currentState = null;
     let hubMode = false;
+    let currentAiPrompt = "";
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     }
+    function setToast(msg) { document.getElementById("toast").textContent = msg || ""; }
 
-    function setToast(msg) {
-      document.getElementById("toast").textContent = msg || "";
-    }
-
-    function setHubStatus(msg, isError = false) {
+    function setHubStatus(msg, { isError = false, openUrl = "" } = {}) {
       const el = document.getElementById("hub-status");
       if (!msg) {
         el.classList.remove("visible", "error");
-        el.textContent = "";
+        el.innerHTML = "";
         return;
       }
-      el.textContent = msg;
+      const btnHtml = openUrl
+        ? `<a class="btn small" href="${esc(openUrl)}" target="_blank" rel="noopener" style="text-decoration:none;">Open Page in Browser</a>`
+        : "";
+      el.innerHTML = `<span>${esc(msg)}</span>${btnHtml}`;
       el.classList.add("visible");
       el.classList.toggle("error", Boolean(isError));
+    }
+
+    async function api(path, options) {
+      const res = await fetch(path, options);
+      const data = await res.json();
+      if (!res.ok) {
+        const err = new Error(data.error || "Request failed");
+        err.needsBrowserDownload = Boolean(data.needsBrowserDownload);
+        err.openUrl = data.openUrl || "";
+        throw err;
+      }
+      return data;
     }
 
     function showHub(show) {
       hubMode = Boolean(show);
       document.getElementById("hub-view").classList.toggle("active", hubMode);
       document.getElementById("project-main").classList.toggle("hidden", hubMode);
-      document.getElementById("btn-hub").textContent = hubMode && currentState && !currentState.noProject
-        ? "← Back to Current Dissertation"
-        : "Start / Switch Dissertation";
+      const hasProj = Boolean(currentState && !currentState.noProject);
+      document.getElementById("thesis-title").textContent = hubMode
+        ? "Thesis Workbench"
+        : (currentState?.manifest?.title || "Thesis Workbench");
+      document.getElementById("btn-hub").style.display = !hubMode || hasProj ? "" : "none";
+      document.getElementById("btn-hub").textContent = hubMode && hasProj ? "Back" : "Switch";
       document.getElementById("btn-check-all").style.display = hubMode ? "none" : "";
-      document.getElementById("btn-refresh").style.display = hubMode ? "none" : "";
-      document.getElementById("btn-ai-helper").style.display = hubMode ? "none" : "";
       if (hubMode) loadHubProjects();
-    }
-
-    async function refreshAiPrompt() {
-      const task = document.getElementById("ai-task-select").value;
-      const agentMode = document.getElementById("ai-mode-select").value;
-      const disId = document.getElementById("ai-dis-select").value || "";
-      document.getElementById("ai-dis-wrap").style.display = task === "triage-h1" ? "" : "none";
-      const qs = new URLSearchParams({ task, agentMode, disagreementId: disId });
-      const data = await api(`/api/ai/prompt?${qs.toString()}`);
-      document.getElementById("ai-privacy-note").textContent = data.privacyNote;
-      document.getElementById("ai-prompt-text").value = data.prompt;
-    }
-
-    async function openAiHelper(task = "triage-h1", disagreementId = "") {
-      if (!currentState || currentState.noProject) {
-        setHubStatus("Open a dissertation project first, then click Ask Gemini / AI Helper.", true);
-        return;
-      }
-      const disList = currentState.manifest?.disagreements || [];
-      const disSel = document.getElementById("ai-dis-select");
-      disSel.innerHTML = disList.length
-        ? disList.map((d) => `<option value="${esc(d.id)}">${esc(d.id)} — ${esc(d.exhibit || d.chapter)}</option>`).join("")
-        : `<option value="">(New disagreement)</option>`;
-      document.getElementById("ai-task-select").value = task;
-      if (disagreementId) disSel.value = disagreementId;
-      document.getElementById("ai-result-banner").classList.remove("visible", "error");
-      document.getElementById("ai-helper-modal").classList.add("open");
-      await refreshAiPrompt();
-    }
-
-    function closeAiHelper() {
-      document.getElementById("ai-helper-modal").classList.remove("open");
-    }
-
-    async function copyPromptAndMaybeOpen(targetUrl) {
-      const txt = document.getElementById("ai-prompt-text").value;
-      try {
-        await navigator.clipboard.writeText(txt);
-      } catch {
-        document.getElementById("ai-prompt-text").select();
-        document.execCommand("copy");
-      }
-      setToast(targetUrl ? "Copied prompt! Paste it into your AI tab." : "Copied prompt to clipboard.");
-      if (targetUrl) window.open(targetUrl, "_blank", "noopener");
-    }
-
-    async function applyPastedAiBundle() {
-      const rawText = document.getElementById("ai-paste-input").value.trim();
-      const banner = document.getElementById("ai-result-banner");
-      banner.classList.remove("visible", "error");
-      if (!rawText) {
-        banner.textContent = "Paste the AI assistant's reply above first.";
-        banner.classList.add("visible", "error");
-        return;
-      }
-      try {
-        setToast("Applying AI bundle, re-running offline checks & updating Defense Dossier...");
-        const res = await api("/api/ai/apply", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rawText }),
-        });
-        currentState = res.status;
-        render();
-        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
-        const a = res.applied;
-        banner.textContent = `Updated report automatically: ${a.summary} (files: ${a.filesWritten.length}, jobs: ${a.jobsUpdated.length}, bindings: ${a.bindingsAdded.length}, disagreements: ${a.disagreementsUpdated.length}). Offline checks & VERIFICATION-APPENDIX.md refreshed!`;
-        banner.classList.add("visible");
-        document.getElementById("ai-paste-input").value = "";
-        setToast("Report auto-updated.");
-      } catch (e) {
-        banner.textContent = e.message;
-        banner.classList.add("visible", "error");
-        setToast("");
-      }
-    }
-
-    async function runApprovedJob(jobId, cmdText) {
-      const ok = window.confirm(
-        `Approve running this declared local script?\n\n${cmdText}\n\nOutputs will be saved locally and your report will refresh automatically.`
-      );
-      if (!ok) return;
-      try {
-        setToast(`Running local job ${jobId}...`);
-        const res = await api("/api/run-job", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobId, approve: true }),
-        });
-        currentState = res.status;
-        render();
-        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
-        setToast(`Job ${jobId} finished (exit ${res.jobLog.exitCode}) — report refreshed.`);
-      } catch (e) {
-        setToast(`Error: ${e.message}`);
-      }
     }
 
     async function loadHubProjects() {
       try {
         const data = await api("/api/hub/projects");
-        document.getElementById("hub-workspace-path").textContent = `Saved locally in ${data.workspaceDir}`;
         const list = data.projects || [];
-        document.getElementById("hub-projects").innerHTML = list.length
-          ? list.map((p) => `
-              <div class="proj-card ${p.active ? "is-active" : ""}">
-                <div>
-                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                    <strong style="font-size:15px;">${esc(p.title)}</strong>
-                    <span class="pill ${p.kind === "example" ? "verified" : "drafting"}">${p.kind === "example" ? "walkthrough" : "local"}</span>
-                  </div>
-                  <div class="meta" style="margin-top:4px;">${esc(p.badge || p.mode)}</div>
-                  <div class="meta" style="margin-top:4px;">${esc(p.chapterCount)} chapter(s) · ${esc(p.disagreementCount)} disagreement(s)</div>
-                </div>
-                <div style="display:flex; gap:8px;">
-                  <button class="btn small" onclick='openProject(${JSON.stringify(p.dir)})'>${p.active ? "Open Current" : "Open Project"}</button>
-                </div>
-              </div>
-            `).join("")
-          : `<div class="meta">No saved dissertations yet — drop a PDF or paste a public URL above to start.</div>`;
+        document.getElementById("hub-projects").innerHTML = list.map((p) => `
+          <div class="proj-row" onclick='openProject(${JSON.stringify(p.dir)})'>
+            <div>
+              <strong>${esc(p.title)}</strong>
+              <span class="meta">${esc(p.badge || `${p.chapterCount} chapter(s)`)}</span>
+            </div>
+            <span class="btn secondary small">Open</span>
+          </div>
+        `).join("");
       } catch (e) {
-        setHubStatus(`Could not load project list: ${e.message}`, true);
+        setHubStatus(e.message, { isError: true });
       }
     }
 
     async function openProject(dir) {
       try {
-        setHubStatus("Opening local dissertation workspace...");
+        setHubStatus("Opening...");
         await api("/api/hub/open", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -936,21 +613,18 @@
         await loadDossier();
         showHub(false);
       } catch (e) {
-        setHubStatus(`Error opening project: ${e.message}`, true);
+        setHubStatus(e.message, { isError: true });
       }
     }
 
     async function uploadLocalFile(file) {
       if (!file) return;
       try {
-        setHubStatus(`Saving "${file.name}" locally and running offline PubBug checks (0% uploaded to the cloud)...`);
+        setHubStatus(`Checking "${file.name}" offline...`);
         const buf = await file.arrayBuffer();
         const res = await fetch("/api/hub/upload", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/octet-stream",
-            "X-Filename": encodeURIComponent(file.name),
-          },
+          headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(file.name) },
           body: buf,
         });
         const data = await res.json();
@@ -960,20 +634,17 @@
         render();
         await loadDossier();
         showHub(false);
-        setToast(`Checked "${file.name}" locally.`);
+        setToast(`Checked ${file.name}`);
       } catch (e) {
-        setHubStatus(`Could not import "${file.name}": ${e.message}`, true);
+        setHubStatus(e.message, { isError: true });
       }
     }
 
     async function importFromUrl() {
       const urlVal = document.getElementById("hub-url-input").value.trim();
-      if (!urlVal) {
-        setHubStatus("Paste a public dissertation page or PDF URL first.", true);
-        return;
-      }
+      if (!urlVal) return;
       try {
-        setHubStatus("Downloading public dissertation PDF locally and running offline PubBug checks...");
+        setHubStatus("Downloading PDF locally and running offline check...");
         const data = await api("/api/hub/import-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -984,30 +655,16 @@
         render();
         await loadDossier();
         showHub(false);
-        setToast("Downloaded locally & checked offline.");
+        setToast("Checked locally.");
       } catch (e) {
-        setHubStatus(e.message, true);
+        setHubStatus(e.message, { isError: true, openUrl: e.needsBrowserDownload ? e.openUrl : "" });
       }
-    }
-
-    async function api(path, options) {
-      const res = await fetch(path, options);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Request failed");
-      return data;
     }
 
     function activateTab(tabName) {
       document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
       document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${tabName}`));
-      document.querySelectorAll(".step").forEach((s) => s.classList.toggle("active", s.dataset.goto === tabName));
       if (tabName === "dossier") loadDossier();
-    }
-
-    function populateChapterSelects(chapters) {
-      const opts = chapters.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} — ${esc(c.title)}</option>`).join("");
-      document.getElementById("dis-chapter").innerHTML = opts;
-      document.getElementById("blk-chapter").innerHTML = opts;
     }
 
     function openModal(title, subtitle, html) {
@@ -1016,18 +673,10 @@
       document.getElementById("modal-body").innerHTML = html;
       document.getElementById("preview-modal").classList.add("open");
     }
-
-    function closeModal() {
-      document.getElementById("preview-modal").classList.remove("open");
-    }
+    function closeModal() { document.getElementById("preview-modal").classList.remove("open"); }
 
     function openImageZoom(relPath, caption) {
-      const url = `/api/asset?path=${encodeURIComponent(relPath)}`;
-      openModal(
-        caption || relPath,
-        `Local file: ${relPath}`,
-        `<img src="${esc(url)}" alt="${esc(caption || relPath)}" />`
-      );
+      openModal(caption || relPath, relPath, `<img src="/api/asset?path=${encodeURIComponent(relPath)}" alt="${esc(caption || relPath)}" />`);
     }
 
     function fmtCell(val) {
@@ -1041,87 +690,129 @@
 
     async function previewFile(relPath, label) {
       try {
-        setToast(`Loading ${relPath}...`);
         const data = await api(`/api/preview?path=${encodeURIComponent(relPath)}`);
-        setToast("");
         if (data.kind === "table") {
           const priorityCols = [
             "model", "n", "df_pub", "df_ours", "cfi_pub", "cfi_ours",
             "rmsea_pub", "rmsea_ours", "srmr_pub", "srmr_ours", "scaling", "aic_pub", "aic_ours"
           ];
-          const hasMany = data.headers.length > 10;
-          const keyIdx = hasMany
+          const keyIdx = data.headers.length > 10
             ? priorityCols.map((c) => data.headers.indexOf(c)).filter((i) => i >= 0)
             : [];
           const renderTbl = (indices) => {
             const cols = indices && indices.length ? indices : data.headers.map((_, i) => i);
-            const head = `<tr>${cols.map((i) => `<th>${esc(data.headers[i])}</th>`).join("")}</tr>`;
-            const body = data.rows.map((r) => `<tr>${cols.map((i) => `<td>${esc(fmtCell(r[i]))}</td>`).join("")}</tr>`).join("");
-            return `<div class="preview-table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+            return `<div class="preview-table-wrap"><table><thead><tr>${cols.map((i) => `<th>${esc(data.headers[i])}</th>`).join("")}</tr></thead><tbody>${data.rows.map((r) => `<tr>${cols.map((i) => `<td>${esc(fmtCell(r[i]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
           };
           const toggleHtml = keyIdx.length >= 4
-            ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-                <span class="meta">Showing <strong>${keyIdx.length} key comparison columns</strong> (out of ${data.headers.length} total; floats rounded to 4 decimals).</span>
-                <button class="btn secondary small" id="btn-toggle-all-cols">Show All ${data.headers.length} Columns</button>
-              </div>`
+            ? `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><span class="meta">Showing ${keyIdx.length} key columns (${data.headers.length} total)</span><button class="btn secondary small" id="btn-toggle-all-cols">Show All</button></div>`
             : "";
-          openModal(
-            label || relPath,
-            `${data.path} · ${data.totalRows} row(s) · read locally from your project folder`,
-            `${toggleHtml}<div id="csv-preview-container">${renderTbl(keyIdx.length >= 4 ? keyIdx : null)}</div>`
-          );
+          openModal(label || relPath, `${data.path} · ${data.totalRows} rows`, `${toggleHtml}<div id="csv-preview-container">${renderTbl(keyIdx.length >= 4 ? keyIdx : null)}</div>`);
           if (keyIdx.length >= 4) {
-            let showingAll = false;
+            let all = false;
             document.getElementById("btn-toggle-all-cols").addEventListener("click", (e) => {
-              showingAll = !showingAll;
-              document.getElementById("csv-preview-container").innerHTML = renderTbl(showingAll ? null : keyIdx);
-              e.target.textContent = showingAll ? `Show Key ${keyIdx.length} Columns` : `Show All ${data.headers.length} Columns`;
+              all = !all;
+              document.getElementById("csv-preview-container").innerHTML = renderTbl(all ? null : keyIdx);
+              e.target.textContent = all ? "Show Key Columns" : "Show All";
             });
           }
         } else if (data.kind === "pdf") {
-          openModal(
-            label || relPath,
-            `${data.path} · rendered locally from your dissertation folder`,
-            `<iframe class="pdf-frame" src="${esc(data.assetUrl)}" title="${esc(label || relPath)}"></iframe>`
-          );
+          openModal(label || relPath, data.path, `<iframe class="pdf-frame" src="${esc(data.assetUrl)}"></iframe>`);
         } else {
-          openModal(
-            label || relPath,
-            `${data.path}${data.truncated ? " (truncated at 64 KB)" : ""}`,
-            `<pre style="margin:0; box-shadow:none;">${esc(data.content)}</pre>`
-          );
+          openModal(label || relPath, data.path, `<pre style="margin:0; box-shadow:none;">${esc(data.content)}</pre>`);
         }
       } catch (e) {
-        setToast(`Error: ${e.message}`);
+        setToast(e.message);
+      }
+    }
+
+    async function openAiHelper(task = "triage-h1", disagreementId = "", label = "") {
+      if (!currentState || currentState.noProject) return;
+      const titles = {
+        "triage-h1": label ? `Ask Gemini about "${label}"` : "Ask Gemini to Check Disagreement",
+        "refit-r": "Ask Gemini to Write R Refit Script",
+        "digitize-table": "Ask Gemini to Extract Table to CSV",
+      };
+      document.getElementById("ai-modal-title").textContent = titles[task] || "Ask Gemini";
+      const msg = document.getElementById("ai-msg");
+      msg.classList.remove("visible", "error");
+      document.getElementById("ai-paste-input").value = "";
+      document.getElementById("ai-helper-modal").classList.add("open");
+
+      const qs = new URLSearchParams({ task, agentMode: "web_chat", disagreementId });
+      const data = await api(`/api/ai/prompt?${qs.toString()}`);
+      currentAiPrompt = data.prompt;
+      document.getElementById("ai-prompt-peek").textContent = currentAiPrompt;
+    }
+
+    function closeAiHelper() { document.getElementById("ai-helper-modal").classList.remove("open"); }
+
+    async function copyPromptAndOpen(url) {
+      try { await navigator.clipboard.writeText(currentAiPrompt); } catch {}
+      setToast(url ? "Copied — paste in your AI tab." : "Copied.");
+      if (url) window.open(url, "_blank", "noopener");
+    }
+
+    async function applyAiReply() {
+      const rawText = document.getElementById("ai-paste-input").value.trim();
+      const msg = document.getElementById("ai-msg");
+      msg.classList.remove("visible", "error");
+      if (!rawText) {
+        msg.textContent = "Paste the AI reply first.";
+        msg.classList.add("visible", "error");
+        return;
+      }
+      try {
+        setToast("Updating report...");
+        const res = await api("/api/ai/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rawText }),
+        });
+        currentState = res.status;
+        render();
+        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
+        closeAiHelper();
+        setToast("Report updated.");
+      } catch (e) {
+        msg.textContent = e.message;
+        msg.classList.add("visible", "error");
+        setToast("");
+      }
+    }
+
+    async function runApprovedJob(jobId, cmdText) {
+      if (!window.confirm(`Run local script?\n\n${cmdText}`)) return;
+      try {
+        setToast(`Running ${jobId}...`);
+        const res = await api("/api/run-job", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jobId, approve: true }),
+        });
+        currentState = res.status;
+        render();
+        document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
+        setToast(`Done (exit ${res.jobLog.exitCode}).`);
+      } catch (e) {
+        setToast(e.message);
       }
     }
 
     function prefillDisagreement(chapterId, detector, label, excerpt) {
       activateTab("issues");
-      const form = document.getElementById("disagreement-form");
-      form.classList.add("open");
-      const slug = `${chapterId}-${detector}`.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 28);
-      document.getElementById("dis-id").value = `dis-${slug}`;
+      document.getElementById("disagreement-form").classList.add("open");
+      document.getElementById("dis-id").value = `dis-${chapterId}-${detector}`.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 28);
       document.getElementById("dis-chapter").value = chapterId;
       document.getElementById("dis-exhibit").value = label;
       document.getElementById("dis-reported").value = String(excerpt || "").slice(0, 120);
-      document.getElementById("dis-computed").value = "";
-      document.getElementById("dis-h1").value = `Test whether ${detector} assumption (rounding, tails, subset N) explains the flag`;
-      document.getElementById("dis-h2").value = "Transcription typo or stale output pasted into draft";
-      form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      document.getElementById("dis-h1").value = `Check whether ${detector} assumptions explain the difference`;
+      document.getElementById("dis-h2").value = "Transcription typo or stale table in draft";
     }
 
     function render() {
-      if (!currentState) return;
+      if (!currentState || currentState.noProject) return;
       const { manifest, chapters, lastCheck, summary } = currentState;
       document.getElementById("thesis-title").textContent = manifest.title;
-      const eng = lastCheck?.engine;
-      document.getElementById("thesis-meta").textContent =
-        `Mode: ${manifest.mode} · ${manifest.author ? `Author: ${manifest.author} · ` : ""}Engine: ${eng ? `PubBug ${eng.pubbugVersion} (${eng.engineHash})` : "Ready (click Check All Chapters)"}`;
-
-      document.getElementById("engine-caps").innerHTML = (eng?.capabilities || [])
-        .map((c) => `<span class="pill cap">${esc(c)}</span>`)
-        .join("");
 
       const runsById = new Map((lastCheck?.chapters || []).map((c) => [c.chapterId, c]));
       const totalFindings = (lastCheck?.chapters || []).reduce((s, c) => s + (c.findings?.length || 0), 0);
@@ -1129,83 +820,52 @@
       const totalIssues = totalFindings + sampleAlerts.length;
       const totalStale = chapters.reduce((s, c) => s + (c.staleness?.staleCount || 0), 0);
 
-      // KPI Strip
-      document.getElementById("kpi-strip").innerHTML = `
-        <div class="kpi">
-          <div class="kpi-label">Chapters Verified</div>
-          <div class="kpi-val ${summary.verified === summary.totalChapters ? "ok" : ""}">${summary.verified} / ${summary.totalChapters}</div>
-          <div class="kpi-sub">${summary.planned} planned · ${summary.drafting + summary.ready} in progress</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Deterministic Flags</div>
-          <div class="kpi-val ${totalIssues > 0 ? "bad" : "ok"}">${lastCheck ? totalIssues : "—"}</div>
-          <div class="kpi-sub">${sampleAlerts.length} cross-chapter N alert(s)</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Stale Exhibits</div>
-          <div class="kpi-val ${totalStale > 0 ? "bad" : "ok"}">${totalStale}</div>
-          <div class="kpi-sub">Bound tables &amp; figures out of sync</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Open Disagreements</div>
-          <div class="kpi-val ${summary.openDisagreements > 0 ? "warn" : "ok"}">${summary.openDisagreements}</div>
-          <div class="kpi-sub">${summary.totalBlockers} blocker decision(s) logged</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Inventory Coverage</div>
-          <div class="kpi-val">${lastCheck ? lastCheck.rollup.exhibitsTotal : "—"}</div>
-          <div class="kpi-sub">${lastCheck ? `${lastCheck.rollup.statementsTotal} statements · ${lastCheck.rollup.seedsTotal} seeds` : "Run check to index exhibits"}</div>
-        </div>
+      document.getElementById("summary-strip").innerHTML = `
+        <span><strong class="${summary.verified === summary.totalChapters ? "ok" : ""}">${summary.verified}/${summary.totalChapters}</strong> Verified</span>
+        <span><strong class="${totalIssues > 0 ? "bad" : "ok"}">${lastCheck ? totalIssues : "—"}</strong> Flags</span>
+        <span><strong class="${totalStale > 0 ? "bad" : "ok"}">${totalStale}</strong> Stale</span>
+        <span><strong class="${summary.openDisagreements > 0 ? "warn" : "ok"}">${summary.openDisagreements}</strong> Open</span>
       `;
 
       document.getElementById("cnt-chapters").textContent = String(chapters.length);
-      const staleBadge = document.getElementById("cnt-stale");
-      staleBadge.textContent = String(totalStale);
-      staleBadge.classList.toggle("alert", totalStale > 0);
-      const issueBadge = document.getElementById("cnt-issues");
-      issueBadge.textContent = String(totalIssues + summary.openDisagreements);
-      issueBadge.classList.toggle("alert", totalIssues + summary.openDisagreements > 0);
+      const sb = document.getElementById("cnt-stale");
+      sb.textContent = String(totalStale);
+      sb.classList.toggle("alert", totalStale > 0);
+      const ib = document.getElementById("cnt-issues");
+      ib.textContent = String(totalIssues + summary.openDisagreements);
+      ib.classList.toggle("alert", totalIssues + summary.openDisagreements > 0);
 
-      populateChapterSelects(chapters);
+      const opts = chapters.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} — ${esc(c.title)}</option>`).join("");
+      document.getElementById("dis-chapter").innerHTML = opts;
+      document.getElementById("blk-chapter").innerHTML = opts;
 
-      // 1. Chapters grid
+      // 1. Chapters
       document.getElementById("chapters-grid").innerHTML = chapters.map((ch) => {
         const run = runsById.get(ch.id);
         const inv = run?.inventory?.summary;
-        const cardClass = ch.status === "stale" ? "stale-card" : ch.status === "verified" ? "verified-card" : ch.status === "planned" ? "planned-card" : "";
-        const flags = run ? run.totalFlags : "—";
-        const consistent = run ? run.consistentChecks : "—";
+        const cls = ch.status === "stale" ? "stale-card" : ch.status === "verified" ? "verified-card" : "";
         return `
-          <div class="card ${cardClass}">
+          <div class="card ${cls}">
             <div>
-              <h3>
-                <span>${esc(ch.title)}</span>
-                <span class="pill ${esc(ch.status)}">${esc(ch.status)}</span>
-              </h3>
-              <div class="meta">ID: <code>${esc(ch.id)}</code>${run?.cached ? " · cached" : ""}</div>
-              <div class="meta" style="margin-top:4px;">Sources: ${ch.sources.length ? ch.sources.map((s) => `<code>${esc(s)}</code>`).join(", ") : "<em>not drafted yet</em>"}</div>
-              <div class="chips">
-                <span class="chip">Flags: <strong>${esc(flags)}</strong></span>
-                <span class="chip">Consistent: <strong>${esc(consistent)}</strong></span>
-                <span class="chip">Stale: <strong>${ch.staleness.staleCount}</strong></span>
-                ${inv ? `<span class="chip">Exhibits: <strong>${inv.totalExhibits}</strong></span>` : ""}
-                ${inv && inv.statements > 0 ? `<span class="chip">Statements: <strong>${inv.statements}</strong></span>` : ""}
-                ${inv && inv.seedCount > 0 ? `<span class="chip">Seeds: <strong>${inv.seedCount}</strong></span>` : ""}
+              <h4><span>${esc(ch.title)}</span><span class="pill ${esc(ch.status)}">${esc(ch.status)}</span></h4>
+              <div class="meta">${ch.sources.length ? ch.sources.map((s) => `<code>${esc(s)}</code>`).join(", ") : "Not drafted yet"}</div>
+              <div class="meta" style="margin-top:8px;">
+                Flags: <strong>${run ? run.totalFlags : "—"}</strong> ·
+                Stale: <strong>${ch.staleness.staleCount}</strong>
+                ${inv ? ` · Exhibits: <strong>${inv.totalExhibits}</strong>` : ""}
               </div>
             </div>
             <div class="actions">
-              <button class="btn secondary small" onclick="checkChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Check Chapter</button>
-              <button class="btn small" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Mark Verified &amp; Pin</button>
-              ${ch.sources.length ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(ch.sources[0])}, ${JSON.stringify(ch.title)})'>Preview Source</button>` : ""}
+              <button class="btn secondary small" onclick="checkChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Check</button>
+              <button class="btn small" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Verify &amp; Pin</button>
+              ${ch.sources.length ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(ch.sources[0])}, ${JSON.stringify(ch.title)})'>Preview</button>` : ""}
             </div>
           </div>
         `;
       }).join("");
 
       // 2. Staleness & Jobs
-      const bindings = chapters.flatMap((ch) =>
-        ch.staleness.bindings.map((b) => ({ chapterId: ch.id, ...b }))
-      );
+      const bindings = chapters.flatMap((ch) => ch.staleness.bindings.map((b) => ({ chapterId: ch.id, ...b })));
       document.getElementById("staleness-body").innerHTML = bindings.length
         ? bindings.map((b) => `
             <tr>
@@ -1213,45 +873,85 @@
               <td><strong>${esc(b.exhibit)}</strong></td>
               <td><span class="pill ${esc(b.state)}">${esc(b.state)}</span></td>
               <td>${b.output_files.map((f) => `<code>${esc(f)}</code>`).join(", ")}</td>
-              <td>
-                Pinned: <code>${esc(b.pinned_output_sha256 ? b.pinned_output_sha256.slice(0, 12) : "unpinned")}</code><br />
-                Current: <code>${esc(b.current_output_sha256 ? b.current_output_sha256.slice(0, 12) : "missing")}</code>
-              </td>
-              <td>
-                ${b.output_files.map((f) => `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(f)}, ${JSON.stringify(b.exhibit)})'>Preview Table</button>`).join(" ")}
-              </td>
+              <td class="meta"><code>${esc(b.current_output_sha256 ? b.current_output_sha256.slice(0, 10) : "missing")}</code></td>
+              <td>${b.output_files.map((f) => `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(f)}, ${JSON.stringify(b.exhibit)})'>Preview</button>`).join(" ")}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="6" class="meta">No exhibit bindings declared in <code>thesis.yaml</code> yet.</td></tr>`;
+        : `<tr><td colspan="6" class="meta">No output tables linked yet.</td></tr>`;
 
       const jobs = manifest.jobs || [];
       document.getElementById("jobs-body").innerHTML = jobs.length
         ? jobs.map((j) => {
-            const cmdStr = (j.command || []).join(" ");
+            const cmd = (j.command || []).join(" ");
             return `
-            <tr>
-              <td><code>${esc(j.id)}</code></td>
-              <td><code>${esc(j.chapter)}</code></td>
-              <td>${j.design_count !== undefined ? `<strong>${esc(j.run_count ?? 0)} of ${esc(j.design_count)}</strong>` : "—"}</td>
-              <td><code>${esc(cmdStr)}</code></td>
-              <td>${j.last_run_at ? `${esc(j.last_run_at.slice(0, 19))} (exit ${esc(j.last_exit_code)})` : "<em>not run yet</em>"}</td>
-              <td>${cmdStr ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmdStr)})'>Approve &amp; Run</button>` : "—"}</td>
-            </tr>
-          `;
+              <tr>
+                <td><code>${esc(j.id)}</code></td>
+                <td><code>${esc(j.chapter)}</code></td>
+                <td>${j.design_count !== undefined ? `<strong>${esc(j.run_count ?? 0)}/${esc(j.design_count)}</strong>` : "—"}</td>
+                <td><code>${esc(cmd)}</code></td>
+                <td class="meta">${j.last_run_at ? `${esc(j.last_run_at.slice(0, 10))} (exit ${esc(j.last_exit_code)})` : "Not run"}</td>
+                <td>${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button>` : ""}</td>
+              </tr>
+            `;
           }).join("")
-        : `<tr><td colspan="6" class="meta">No compute jobs declared in <code>thesis.yaml</code>.</td></tr>`;
+        : `<tr><td colspan="6" class="meta">No compute scripts declared yet.</td></tr>`;
 
-      // 3. Findings, Disagreements & Blockers
-      const findings = (lastCheck?.chapters || []).flatMap((c) =>
-        (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f }))
-      );
-      const alerts = sampleAlerts.map((a) => ({
-        chapterId: a.chapterId,
-        severity: a.severity,
-        detector: a.kind,
-        label: a.label,
-        excerpt: a.message,
-      }));
+      // 3. Disagreements, Findings & Blockers
+      const dis = manifest.disagreements || [];
+      document.getElementById("disagreements-body").innerHTML = dis.length
+        ? dis.map((d) => {
+            const hasImg = Boolean(d.evidence_image);
+            const hypHtml = (d.hypotheses || []).map((h, i) => {
+              const isOurs = String(h.side || "").toLowerCase() === "ours";
+              return `
+                <div class="hyp-item ${isOurs ? "side-ours" : ""}">
+                  <div style="display:flex; justify-content:space-between; gap:8px;">
+                    <strong>${isOurs ? "Hypothesis 1 · Check our work first" : "Hypothesis 2 · Check dissertation"}</strong>
+                    <span class="pill ${h.tested ? "verified" : "drafting"}">${h.tested ? "tested" : "untested"}</span>
+                  </div>
+                  <div style="margin-top:3px;">${esc(h.statement)}</div>
+                  ${h.outcome ? `<div class="hyp-outcome">${esc(h.outcome)}</div>` : ""}
+                </div>
+              `;
+            }).join("");
+            return `
+              <div class="dis-card status-${esc(d.status)}">
+                <div class="dis-head">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <strong>${esc(d.exhibit || d.id)}</strong>
+                    <span class="pill ${esc(d.status)}">${esc(d.status)}</span>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <button class="btn secondary small" onclick='openAiHelper("triage-h1", ${JSON.stringify(d.id)}, ${JSON.stringify(d.exhibit || d.id)})'>Ask Gemini</button>
+                    <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
+                      ${["open", "explained", "fixed_in_prose", "fixed_in_code", "deferred"]
+                        .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`).join("")}
+                    </select>
+                  </div>
+                </div>
+                <div class="dis-body ${hasImg ? "" : "no-img"}">
+                  <div>
+                    <div class="compare-row">
+                      <div class="compare-box"><div class="compare-label">Printed</div>${esc(d.reported)}</div>
+                      <div class="compare-box"><div class="compare-label">Computed</div>${esc(d.computed)}</div>
+                    </div>
+                    ${hypHtml}
+                    ${d.resolution ? `<div class="verdict ${d.status === "open" ? "open" : ""}"><strong>Verdict:</strong> ${esc(d.resolution)}</div>` : ""}
+                  </div>
+                  ${hasImg ? `
+                    <div class="evidence-box">
+                      <img src="/api/asset?path=${encodeURIComponent(d.evidence_image)}" alt="${esc(d.evidence_caption || d.exhibit)}" onclick='openImageZoom(${JSON.stringify(d.evidence_image)}, ${JSON.stringify(d.evidence_caption || d.exhibit)})' />
+                      <div class="meta" style="text-align:left;">${esc(d.evidence_caption || d.evidence_image)}</div>
+                    </div>
+                  ` : ""}
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="meta" style="margin-bottom:20px;">No disagreements logged.</div>`;
+
+      const findings = (lastCheck?.chapters || []).flatMap((c) => (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f })));
+      const alerts = sampleAlerts.map((a) => ({ chapterId: a.chapterId, severity: a.severity, detector: a.kind, label: a.label, excerpt: a.message }));
       const allFindings = [...findings, ...alerts];
       document.getElementById("findings-body").innerHTML = allFindings.length
         ? allFindings.map((f) => `
@@ -1260,88 +960,11 @@
               <td><span class="pill ${esc(String(f.severity || "medium").toLowerCase())}">${esc(f.severity)}</span></td>
               <td><code>${esc(f.detector)}</code></td>
               <td><strong>${esc(f.label)}</strong></td>
-              <td><code>${esc(String(f.excerpt || "").slice(0, 160))}</code></td>
-              <td>
-                <button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Triage</button>
-              </td>
+              <td><code>${esc(String(f.excerpt || "").slice(0, 140))}</code></td>
+              <td><button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Triage</button></td>
             </tr>
           `).join("")
-        : `<tr><td colspan="6" class="meta">${lastCheck ? "No deterministic flags reported." : "Click Check All Chapters to inspect findings."}</td></tr>`;
-
-      const dis = manifest.disagreements || [];
-      document.getElementById("disagreements-body").innerHTML = dis.length
-        ? dis.map((d) => {
-            const hasImg = Boolean(d.evidence_image);
-            const imgUrl = hasImg ? `/api/asset?path=${encodeURIComponent(d.evidence_image)}` : "";
-            const hypHtml = (d.hypotheses || []).length
-              ? d.hypotheses.map((h, i) => {
-                  const isOurs = String(h.side || "").toLowerCase() === "ours";
-                  const label = isOurs
-                    ? `Hypothesis ${i + 1} — Check Our Own Work First (ours)`
-                    : `Hypothesis ${i + 1} — Check the Dissertation / Draft (${esc(h.side || "draft")})`;
-                  return `
-                    <div class="hyp-item ${isOurs ? "side-ours" : "side-draft"}">
-                      <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap;">
-                        <strong>${label}</strong>
-                        <span class="pill ${h.tested ? "verified" : "drafting"}">${h.tested ? "tested" : "untested"}</span>
-                      </div>
-                      <div style="margin-top:4px;">${esc(h.statement)}</div>
-                      ${h.outcome ? `<div class="hyp-outcome"><strong>Test outcome:</strong> ${esc(h.outcome)}</div>` : ""}
-                    </div>
-                  `;
-                }).join("")
-              : `<div class="meta">No hypotheses recorded yet.</div>`;
-            return `
-              <div class="dis-card status-${esc(d.status)}">
-                <div class="dis-head">
-                  <div>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <strong style="font-size:15px;">${esc(d.exhibit || d.id)}</strong>
-                      <span class="pill ${esc(d.status)}">${esc(d.status)}</span>
-                    </div>
-                    <div class="meta" style="margin-top:2px;">
-                      ID: <code>${esc(d.id)}</code> · Chapter: <code>${esc(d.chapter)}</code> · Flagged by: <code>${esc(d.source_detector)}</code>
-                    </div>
-                  </div>
-                  <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
-                    <button class="btn secondary small" onclick='openAiHelper("triage-h1", ${JSON.stringify(d.id)})'>Ask Gemini / AI</button>
-                    <div style="min-width:160px;">
-                      <label style="margin-bottom:2px;">Triage Status</label>
-                      <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
-                        ${["open", "fixed_in_prose", "fixed_in_code", "explained", "deferred"]
-                          .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`)
-                          .join("")}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="dis-body ${hasImg ? "" : "no-img"}">
-                  <div>
-                    <div class="compare-row">
-                      <div class="compare-box">
-                        <div class="compare-label">Printed in Dissertation / Draft</div>
-                        <div>${esc(d.reported)}</div>
-                      </div>
-                      <div class="compare-box">
-                        <div class="compare-label">Computed by Our Check / Script</div>
-                        <div>${esc(d.computed)}</div>
-                      </div>
-                    </div>
-                    <div class="hyp-list">${hypHtml}</div>
-                    ${d.resolution ? `<div class="resolution-strip ${d.status === "open" ? "open" : ""}"><strong>Recorded Verdict:</strong> ${esc(d.resolution)}</div>` : ""}
-                  </div>
-                  ${hasImg ? `
-                    <div class="evidence-box">
-                      <img src="${esc(imgUrl)}" alt="${esc(d.evidence_caption || d.exhibit)}" onclick='openImageZoom(${JSON.stringify(d.evidence_image)}, ${JSON.stringify(d.evidence_caption || d.exhibit)})' />
-                      <div class="evidence-cap"><strong>Source Page Crop:</strong> ${esc(d.evidence_caption || d.evidence_image)}</div>
-                    </div>
-                  ` : ""}
-                </div>
-              </div>
-            `;
-          }).join("")
-        : `<div class="card"><div class="meta">No disagreements logged yet. Click <strong>Triage</strong> on any deterministic flag above or <strong>+ Log New Disagreement</strong>.</div></div>`;
+        : `<tr><td colspan="6" class="meta">No automatic flags reported.</td></tr>`;
 
       const blockers = manifest.blockers || [];
       document.getElementById("blockers-body").innerHTML = blockers.length
@@ -1352,27 +975,23 @@
               <td><span class="pill drafting">${esc(b.kind)}</span></td>
               <td>${esc(b.source_path || b.reason || "—")}${b.fallback ? ` → <strong>${esc(b.fallback)}</strong>` : ""}</td>
               <td>
-                ${b.sufficient_statistics?.found ? `<strong>Yes:</strong> ${esc(b.sufficient_statistics.what || "")}` : "Not recorded"}
-                ${b.evidence_image ? `<div style="margin-top:6px;"><button class="btn secondary small" onclick='openImageZoom(${JSON.stringify(b.evidence_image)}, ${JSON.stringify(b.evidence_caption || b.id)})'>View Source Page Crop</button></div>` : ""}
+                ${b.sufficient_statistics?.found ? esc(b.sufficient_statistics.what || "Yes") : "—"}
+                ${b.evidence_image ? `<div style="margin-top:6px;"><button class="btn secondary small" onclick='openImageZoom(${JSON.stringify(b.evidence_image)}, ${JSON.stringify(b.evidence_caption || b.id)})'>View Page Crop</button></div>` : ""}
               </td>
-              <td>${esc(b.decision?.summary || "—")} ${b.decision?.date ? `<div class="meta">${esc(b.decision.date)}</div>` : ""}</td>
+              <td>${esc(b.decision?.summary || "—")}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="6" class="meta">No software or data blockers recorded.</td></tr>`;
+        : `<tr><td colspan="6" class="meta">No blockers recorded.</td></tr>`;
     }
 
     async function loadState() {
-      setToast("Refreshing...");
       currentState = await api("/api/state");
       if (currentState?.noProject) {
         document.getElementById("thesis-title").textContent = "Thesis Workbench";
-        document.getElementById("thesis-meta").textContent = "100% Local · Mac & Windows · $0 No AI Subscription Required";
         showHub(true);
-        setToast("");
         return;
       }
       render();
-      setToast("");
     }
 
     async function loadDossier() {
@@ -1383,79 +1002,64 @@
 
     async function checkChapter(chapterId) {
       try {
-        setToast(chapterId ? `Checking ${chapterId}...` : "Running PubBug checks on all chapters...");
-        await api("/api/check", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chapterId }),
-        });
+        setToast(chapterId ? `Checking ${chapterId}...` : "Checking...");
+        await api("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chapterId }) });
         await loadState();
         await loadDossier();
-        setToast("Check complete.");
-      } catch (e) {
-        setToast(`Error: ${e.message}`);
-      }
+        setToast("Done.");
+      } catch (e) { setToast(e.message); }
     }
 
     async function verifyChapter(chapterId) {
       try {
-        setToast(`Verifying ${chapterId}...`);
-        await api("/api/verify-chapter", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chapterId }),
-        });
+        await api("/api/verify-chapter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chapterId }) });
         await loadState();
         await loadDossier();
-        setToast(`Marked ${chapterId} verified & pinned.`);
-      } catch (e) {
-        setToast(`Error: ${e.message}`);
-      }
+        setToast(`Verified ${chapterId}.`);
+      } catch (e) { setToast(e.message); }
     }
 
     async function updateDisagreement(id, status) {
-      try {
-        await api("/api/disagreements", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id, status }),
-        });
-        await loadState();
-      } catch (e) {
-        setToast(`Error: ${e.message}`);
-      }
+      await api("/api/disagreements", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status }) });
+      await loadState();
     }
 
-    document.querySelectorAll(".tab").forEach((btn) =>
-      btn.addEventListener("click", () => activateTab(btn.dataset.tab))
-    );
-    document.querySelectorAll(".step").forEach((el) =>
-      el.addEventListener("click", () => activateTab(el.dataset.goto))
-    );
-    document.getElementById("btn-refresh").addEventListener("click", loadState);
+    document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => activateTab(b.dataset.tab)));
     document.getElementById("btn-check-all").addEventListener("click", () => checkChapter(null));
-    document.getElementById("btn-reload-dossier").addEventListener("click", loadDossier);
+    document.getElementById("btn-hub").addEventListener("click", () => showHub(!hubMode || currentState?.noProject));
     document.getElementById("btn-copy-dossier").addEventListener("click", async () => {
       await navigator.clipboard.writeText(document.getElementById("dossier-preview").textContent);
-      setToast("Copied Markdown dossier.");
+      setToast("Copied.");
     });
     document.getElementById("btn-download-dossier").addEventListener("click", () => {
-      const text = document.getElementById("dossier-preview").textContent;
-      const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+      const blob = new Blob([document.getElementById("dossier-preview").textContent], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
-      a.download = "VERIFICATION-APPENDIX.md";
-      a.click();
+      a.href = url; a.download = "VERIFICATION-APPENDIX.md"; a.click();
       URL.revokeObjectURL(url);
     });
 
-    document.getElementById("btn-toggle-dis-form").addEventListener("click", () => {
-      document.getElementById("disagreement-form").classList.toggle("open");
-    });
-    document.getElementById("btn-cancel-dis").addEventListener("click", () => {
-      document.getElementById("disagreement-form").classList.remove("open");
-    });
+    const dropZone = document.getElementById("drop-zone");
+    const fileInput = document.getElementById("file-input");
+    document.getElementById("btn-choose-file").addEventListener("click", (e) => { e.stopPropagation(); fileInput.click(); });
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => { e.preventDefault(); dropZone.classList.remove("dragover"); uploadLocalFile(e.dataTransfer?.files?.[0]); });
+    fileInput.addEventListener("change", () => { uploadLocalFile(fileInput.files?.[0]); fileInput.value = ""; });
+    document.getElementById("btn-import-url").addEventListener("click", importFromUrl);
+    document.getElementById("hub-url-input").addEventListener("keydown", (e) => { if (e.key === "Enter") importFromUrl(); });
+
+    document.getElementById("btn-close-ai-modal").addEventListener("click", closeAiHelper);
+    document.getElementById("ai-helper-modal").addEventListener("click", (e) => { if (e.target.id === "ai-helper-modal") closeAiHelper(); });
+    document.getElementById("btn-copy-open-gemini").addEventListener("click", () => copyPromptAndOpen("https://gemini.google.com/app"));
+    document.getElementById("btn-copy-open-claude").addEventListener("click", () => copyPromptAndOpen("https://claude.ai/new"));
+    document.getElementById("btn-copy-open-chatgpt").addEventListener("click", () => copyPromptAndOpen("https://chatgpt.com/"));
+    document.getElementById("btn-copy-prompt-only").addEventListener("click", () => copyPromptAndOpen(""));
+    document.getElementById("btn-apply-ai-bundle").addEventListener("click", applyAiReply);
+
+    document.getElementById("btn-toggle-dis-form").addEventListener("click", () => document.getElementById("disagreement-form").classList.toggle("open"));
+    document.getElementById("btn-cancel-dis").addEventListener("click", () => document.getElementById("disagreement-form").classList.remove("open"));
     document.getElementById("btn-save-dis").addEventListener("click", async () => {
       const h1 = document.getElementById("dis-h1").value.trim();
       const h2 = document.getElementById("dis-h2").value.trim();
@@ -1478,15 +1082,10 @@
       });
       document.getElementById("disagreement-form").classList.remove("open");
       await loadState();
-      setToast("Saved disagreement.");
     });
 
-    document.getElementById("btn-toggle-blk-form").addEventListener("click", () => {
-      document.getElementById("blocker-form").classList.toggle("open");
-    });
-    document.getElementById("btn-cancel-blk").addEventListener("click", () => {
-      document.getElementById("blocker-form").classList.remove("open");
-    });
+    document.getElementById("btn-toggle-blk-form").addEventListener("click", () => document.getElementById("blocker-form").classList.toggle("open"));
+    document.getElementById("btn-cancel-blk").addEventListener("click", () => document.getElementById("blocker-form").classList.remove("open"));
     document.getElementById("btn-save-blk").addEventListener("click", async () => {
       const suff = document.getElementById("blk-suff").value.trim();
       await api("/api/blockers", {
@@ -1505,80 +1104,17 @@
       });
       document.getElementById("blocker-form").classList.remove("open");
       await loadState();
-      setToast("Saved blocker decision.");
     });
-
-    document.getElementById("btn-hub").addEventListener("click", () => {
-      if (hubMode && currentState && !currentState.noProject) {
-        showHub(false);
-      } else {
-        showHub(true);
-      }
-    });
-    const dropZone = document.getElementById("drop-zone");
-    const fileInput = document.getElementById("file-input");
-    document.getElementById("btn-choose-file").addEventListener("click", (e) => {
-      e.stopPropagation();
-      fileInput.click();
-    });
-    dropZone.addEventListener("click", () => fileInput.click());
-    dropZone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      dropZone.classList.add("dragover");
-    });
-    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
-    dropZone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      dropZone.classList.remove("dragover");
-      const file = e.dataTransfer?.files?.[0];
-      if (file) uploadLocalFile(file);
-    });
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files?.[0];
-      if (file) uploadLocalFile(file);
-      fileInput.value = "";
-    });
-    document.getElementById("btn-import-url").addEventListener("click", importFromUrl);
-    document.getElementById("btn-fill-abbott-url").addEventListener("click", () => {
-      document.getElementById("hub-url-input").value = "https://digitalcommons.unl.edu/cehsdiss/68/";
-    });
-    document.getElementById("hub-url-input").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") importFromUrl();
-    });
-
-    document.getElementById("btn-ai-helper").addEventListener("click", () => openAiHelper("triage-h1"));
-    document.getElementById("btn-close-ai-modal").addEventListener("click", closeAiHelper);
-    document.getElementById("ai-helper-modal").addEventListener("click", (e) => {
-      if (e.target.id === "ai-helper-modal") closeAiHelper();
-    });
-    document.getElementById("ai-task-select").addEventListener("change", refreshAiPrompt);
-    document.getElementById("ai-mode-select").addEventListener("change", refreshAiPrompt);
-    document.getElementById("ai-dis-select").addEventListener("change", refreshAiPrompt);
-    document.getElementById("btn-copy-open-gemini").addEventListener("click", () => copyPromptAndMaybeOpen("https://gemini.google.com/app"));
-    document.getElementById("btn-copy-open-claude").addEventListener("click", () => copyPromptAndMaybeOpen("https://claude.ai/new"));
-    document.getElementById("btn-copy-open-chatgpt").addEventListener("click", () => copyPromptAndMaybeOpen("https://chatgpt.com/"));
-    document.getElementById("btn-copy-prompt-only").addEventListener("click", () => copyPromptAndMaybeOpen(""));
-    document.getElementById("btn-apply-ai-bundle").addEventListener("click", applyPastedAiBundle);
 
     document.getElementById("btn-close-modal").addEventListener("click", closeModal);
-    document.getElementById("preview-modal").addEventListener("click", (e) => {
-      if (e.target.id === "preview-modal") closeModal();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        closeModal();
-        closeAiHelper();
-      }
-    });
+    document.getElementById("preview-modal").addEventListener("click", (e) => { if (e.target.id === "preview-modal") closeModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeAiHelper(); } });
 
     (async () => {
       const hubInfo = await api("/api/hub/projects");
       await loadState();
-      if (hubInfo.startOnHub) {
-        showHub(true);
-      } else {
-        await loadDossier();
-      }
+      if (hubInfo.startOnHub) showHub(true);
+      else await loadDossier();
     })();
   </script>
 </body>

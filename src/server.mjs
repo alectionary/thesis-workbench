@@ -171,21 +171,33 @@ export function createWorkbenchHandler(
 
       if (req.method === "POST" && url.pathname === "/api/hub/import-url") {
         const body = await readJsonBody(req);
-        const created = await createProjectFromUrl({
-          workspaceDir: hubDir,
-          inputUrl: body.url,
-          pubbugBin: pubbugBin || "auto",
-        });
-        rootDir = created.projectDir;
-        const status = await getProjectStatus(rootDir);
-        sendJson(res, 200, {
-          ok: true,
-          activeDir: rootDir,
-          sourceUrl: created.sourceUrl,
-          pdfUrl: created.pdfUrl,
-          status,
-          report: created.report,
-        });
+        try {
+          const created = await createProjectFromUrl({
+            workspaceDir: hubDir,
+            inputUrl: body.url,
+            pubbugBin: pubbugBin || "auto",
+          });
+          rootDir = created.projectDir;
+          const status = await getProjectStatus(rootDir);
+          sendJson(res, 200, {
+            ok: true,
+            activeDir: rootDir,
+            sourceUrl: created.sourceUrl,
+            pdfUrl: created.pdfUrl,
+            status,
+            report: created.report,
+          });
+        } catch (err) {
+          if (err && err.needsBrowserDownload) {
+            sendJson(res, 422, {
+              error: err.message,
+              needsBrowserDownload: true,
+              openUrl: err.openUrl || body.url,
+            });
+            return;
+          }
+          throw err;
+        }
         return;
       }
 
