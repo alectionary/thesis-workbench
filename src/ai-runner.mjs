@@ -14,6 +14,14 @@ const SETTINGS_FILE = join(SETTINGS_DIR, "settings.json");
 
 export const HARNESS_SPECS = [
   {
+    id: "antigravity",
+    name: "Google Antigravity (Gemini)",
+    binaries: ["agy"],
+    buildInvocation(binPath, prompt) {
+      return { cmd: binPath, args: ["-p", prompt, "--disable-slash-commands"], stdin: null };
+    },
+  },
+  {
     id: "gemini",
     name: "Gemini CLI",
     binaries: ["gemini"],
