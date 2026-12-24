@@ -1,8 +1,8 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { delimiter, extname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { applyBundle, extractBundleFromText } from "./ai-helper.mjs";
 import { getProjectStatus } from "./orchestrator.mjs";
@@ -11,6 +11,49 @@ const execFileAsync = promisify(execFile);
 
 const SETTINGS_DIR = join(homedir(), ".thesis-workbench");
 const SETTINGS_FILE = join(SETTINGS_DIR, "settings.json");
+
+export const HARNESS_SPECS = [
+  {
+    id: "gemini",
+    name: "Gemini CLI",
+    binaries: ["gemini"],
+    buildInvocation(binPath, prompt) {
+      return { cmd: binPath, args: ["-p", prompt], stdin: null };
+    },
+  },
+  {
+    id: "claude",
+    name: "Claude Code",
+    binaries: ["claude"],
+    buildInvocation(binPath, prompt) {
+      return { cmd: binPath, args: ["-p"], stdin: prompt };
+    },
+  },
+  {
+    id: "codex",
+    name: "Codex",
+    binaries: ["codex"],
+    buildInvocation(binPath, prompt) {
+      return { cmd: binPath, args: ["exec", "-"], stdin: prompt };
+    },
+  },
+  {
+    id: "grokbuild",
+    name: "GrokBuild",
+    binaries: ["grokbuild", "grok"],
+    buildInvocation(binPath, prompt) {
+      return { cmd: binPath, args: ["-p", prompt], stdin: null };
+    },
+  },
+  {
+    id: "opencode",
+    name: "OpenCode",
+    binaries: ["opencode"],
+    buildInvocation(binPath, prompt) {
+      return { cmd: binPath, args: ["run", prompt], stdin: null };
+    },
+  },
+];
 
 export async function loadSettings(settingsPath = SETTINGS_FILE) {
   try {
@@ -30,58 +73,110 @@ export async function saveSettings(patch, settingsPath = SETTINGS_FILE) {
   try {
     await chmod(settingsPath, 0o600);
   } catch {
-    // Windows ignores POSIX chmod cleanly
+    // Windows ignores POSIX chmod
   }
   return next;
 }
 
-async function findExecutable(name) {
-  const cmd = process.platform === "win32" ? "where" : "which";
-  try {
-    const { stdout } = await execFileAsync(cmd, [name], { timeout: 2500 });
-    const first = stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean);
-    return first || null;
-  } catch {
-    return null;
+let cachedSearchPath = null;
+
+async function getFullSearchPath() {
+  if (cachedSearchPath) return cachedSearchPath;
+  const home = homedir();
+  const extraDirs =
+    process.platform === "win32"
+      ? [
+          join(home, ".local", "bin"),
+          join(process.env.APPDATA || join(home, "AppData", "Roaming"), "npm"),
+          join(home, ".bun", "bin"),
+        ]
+      : [
+          join(home, ".local", "bin"),
+          join(home, ".claudia", "codex-app", "bin"),
+          join(home, ".npm-global", "bin"),
+          join(home, ".bun", "bin"),
+          join(home, "Library", "pnpm"),
+          join(home, "bin"),
+          "/opt/homebrew/bin",
+          "/usr/local/bin",
+        ];
+
+  let shellPath = "";
+  if (process.platform !== "win32") {
+    const userShell = process.env.SHELL || "/bin/zsh";
+    try {
+      const { stdout } = await execFileAsync(userShell, ["-lc", 'printf "%s" "$PATH"'], {
+        timeout: 2500,
+      });
+      shellPath = stdout.trim();
+    } catch {
+      // ignore if login shell unavailable in sandbox
+    }
   }
+
+  const parts = [
+    ...shellPath.split(delimiter),
+    ...(process.env.PATH || "").split(delimiter),
+    ...extraDirs,
+  ].filter(Boolean);
+
+  cachedSearchPath = [...new Set(parts)].join(delimiter);
+  return cachedSearchPath;
 }
 
-export async function detectAiBackend({ settingsPath = SETTINGS_FILE } = {}) {
+async function resolveBinaryInPath(binName, searchPath) {
+  const exts = process.platform === "win32" ? [".cmd", ".exe", ".bat", ""] : [""];
+  for (const dir of searchPath.split(delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const full = join(dir, `${binName}${ext}`);
+      if (existsSync(full)) return full;
+    }
+  }
+  return null;
+}
+
+export async function detectAiBackends({ settingsPath = SETTINGS_FILE } = {}) {
   const settings = await loadSettings(settingsPath);
+  const searchPath = await getFullSearchPath();
+  const harnesses = [];
+
+  for (const spec of HARNESS_SPECS) {
+    let foundPath = null;
+    for (const bin of spec.binaries) {
+      foundPath = await resolveBinaryInPath(bin, searchPath);
+      if (foundPath) break;
+    }
+    if (foundPath) {
+      harnesses.push({
+        id: spec.id,
+        name: spec.name,
+        kind: "harness",
+        path: foundPath,
+      });
+    }
+  }
+
   const envKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
   const savedKey = settings.geminiApiKey || "";
-  const apiKey = envKey || savedKey;
-  const model = settings.geminiModel || "gemini-2.5-flash";
-  const geminiCli = await findExecutable("gemini");
+  const hasApiKey = Boolean(envKey || savedKey);
 
-  if (apiKey) {
-    return {
-      configured: true,
-      backend: "gemini_api",
-      model,
-      source: envKey ? "env" : "saved",
-      geminiCliPath: geminiCli,
-    };
-  }
-  if (geminiCli) {
-    return {
-      configured: true,
-      backend: "gemini_cli",
-      model,
-      source: "cli",
-      geminiCliPath: geminiCli,
-    };
-  }
+  const preferred = settings.preferredHarness || "";
+  const defaultId =
+    (preferred && harnesses.some((h) => h.id === preferred) && preferred) ||
+    (preferred === "gemini_api" && hasApiKey && "gemini_api") ||
+    (harnesses[0]?.id || (hasApiKey ? "gemini_api" : "none"));
+
   return {
-    configured: false,
-    backend: "none",
-    model,
-    source: "none",
-    geminiCliPath: null,
+    configured: harnesses.length > 0 || hasApiKey,
+    defaultBackend: defaultId,
+    harnesses,
+    hasGeminiApiKey: hasApiKey,
+    geminiModel: settings.geminiModel || "gemini-2.5-flash",
   };
 }
 
-function buildAutonomousSystemPrompt(status) {
+function buildAutonomousPrompt(status) {
   const manifest = status?.manifest || {};
   const chapterList = (manifest.chapters || [])
     .map((c) => `- ${c.id}: ${c.title} (status=${c.status}, sources=${(c.sources || []).join(", ")})`)
@@ -93,7 +188,7 @@ function buildAutonomousSystemPrompt(status) {
 
   return [
     "You are an expert quantitative methodologist and reproducibility auditor running inside Thesis Workbench.",
-    "Analyze the attached dissertation chapter(s) / PDF completely autonomously and return ONE JSON object matching THESIS_WORKBENCH_BUNDLE_V1.",
+    "Inspect the dissertation source file(s) in this project folder and return ONE JSON object matching THESIS_WORKBENCH_BUNDLE_V1.",
     "",
     `Dissertation: ${manifest.title || "Untitled"}`,
     `Mode: ${manifest.mode || "author_draft"}`,
@@ -101,10 +196,11 @@ function buildAutonomousSystemPrompt(status) {
     existingFindings ? `Existing deterministic PubBug findings:\n${existingFindings}` : "No prior deterministic flags yet.",
     "",
     "STRICT SCIENTIFIC RULES:",
-    "1. For every discrepancy or notable statistical claim you check, apply the Two-Hypothesis Rule: test Hypothesis 1 (side: \"ours\" — could an estimator difference, rounding rule, missing raw-data scaling factor, or formula choice explain it?) BEFORE Hypothesis 2 (side: \"draft\" — transcription or calculation error in the dissertation).",
-    "2. Never fabricate computed numbers from running models you did not execute. If a printed summary table (e.g. correlation matrix + SDs + N) allows refitting models in R (lavaan) or Python, write a clean self-contained script under `simulation/` + declare the job under `jobs` + bind its output CSV under `bindings`.",
+    '1. For every discrepancy or notable statistical claim you inspect, apply the Two-Hypothesis Rule: test Hypothesis 1 (side: "ours" — could an estimator difference, rounding rule, missing raw-data scaling factor, or formula choice explain it?) BEFORE Hypothesis 2 (side: "draft" — transcription or calculation error in the dissertation).',
+    "2. Never fabricate computed numbers from models you did not execute. If a printed summary table (e.g. correlation matrix + SDs + N) allows refitting models in R (lavaan) or Python, write a clean self-contained script under `simulation/` + declare the job under `jobs` + bind its output CSV under `bindings`.",
     "3. Identify any software/data blockers (e.g. Mplus/SPSS raw data unavailable) and explicitly note whether printed sufficient statistics exist.",
-    "4. Output ONLY valid JSON matching this exact schema (no markdown prose outside JSON):",
+    "4. End your response with ONE fenced ```json block matching this exact schema:",
+    "```json",
     JSON.stringify({
       schema: "THESIS_WORKBENCH_BUNDLE_V1",
       summary: "Concise 1-sentence summary of what you audited and created",
@@ -134,15 +230,62 @@ function buildAutonomousSystemPrompt(status) {
           source_path: "Original software / unavailable raw data",
           fallback: "R lavaan / sufficient-statistics refit",
           sufficient_statistics: { found: true, what: "Printed summary table if found", sufficient: true, why: "What it can/cannot recover" },
-          decision: { by: "gemini", date: new Date().toISOString().slice(0, 10), summary: "Recommended path" },
+          decision: { by: "ai-harness", date: new Date().toISOString().slice(0, 10), summary: "Recommended path" },
         },
       ],
     }),
+    "```",
   ].join("\n");
 }
 
+function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000 }) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(cmd, args, {
+      cwd,
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const outChunks = [];
+    const errChunks = [];
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill("SIGTERM");
+      rejectPromise(new Error(`Local harness timed out after ${Math.round(timeoutMs / 1000)}s.`));
+    }, timeoutMs);
+
+    child.stdout.on("data", (d) => outChunks.push(d));
+    child.stderr.on("data", (d) => errChunks.push(d));
+    child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      rejectPromise(err);
+    });
+    child.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const stdout = Buffer.concat(outChunks).toString("utf8");
+      const stderr = Buffer.concat(errChunks).toString("utf8");
+      if (code !== 0 && !stdout.trim()) {
+        rejectPromise(new Error(`${cmd} exited ${code}: ${stderr.trim().slice(0, 300)}`));
+        return;
+      }
+      resolvePromise({ exitCode: code, stdout, stderr });
+    });
+
+    if (stdinText !== null && stdinText !== undefined) {
+      child.stdin.write(stdinText);
+    }
+    child.stdin.end();
+  });
+}
+
 async function collectProjectParts(projectDir, status) {
-  const parts = [{ text: buildAutonomousSystemPrompt(status) }];
+  const parts = [{ text: buildAutonomousPrompt(status) }];
   const seen = new Set();
   const root = resolve(projectDir);
 
@@ -155,49 +298,58 @@ async function collectProjectParts(projectDir, status) {
       const ext = extname(abs).toLowerCase();
       if (ext === ".pdf") {
         const buf = await readFile(abs);
-        // Official Gemini inline PDF supports up to ~20 MB directly
         if (buf.length <= 18 * 1024 * 1024) {
-          parts.push({
-            inline_data: {
-              mime_type: "application/pdf",
-              data: buf.toString("base64"),
-            },
-          });
-        } else {
-          parts.push({ text: `[PDF ${rel} exceeds 18 MB inline limit; use chapter summary & PubBug findings above.]` });
+          parts.push({ inline_data: { mime_type: "application/pdf", data: buf.toString("base64") } });
         }
       } else {
         const txt = await readFile(abs, "utf8").catch(() => "");
-        if (txt) {
-          parts.push({ text: `\n--- FILE: ${rel} ---\n${txt.slice(0, 48_000)}` });
-        }
+        if (txt) parts.push({ text: `\n--- FILE: ${rel} ---\n${txt.slice(0, 48_000)}` });
       }
     }
   }
   return parts;
 }
 
-export async function runAutonomousGeminiAnalysis(
+export async function runAutonomousAnalysis(
   projectDir,
   {
+    backend = "",
     pubbugBin,
     apiKeyOverride,
     modelOverride,
     settingsPath = SETTINGS_FILE,
     fetchImpl = globalThis.fetch,
+    spawnRunner = runSpawnWithStdin,
     apiBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
   } = {},
 ) {
   const root = resolve(projectDir);
   const status = await getProjectStatus(root);
+  const detected = await detectAiBackends({ settingsPath });
   const settings = await loadSettings(settingsPath);
-  const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || settings.geminiApiKey || "";
-  const model = modelOverride || settings.geminiModel || "gemini-2.5-flash";
+  const chosen = backend || (apiKeyOverride ? "gemini_api" : detected.defaultBackend);
+
+  if (!chosen || chosen === "none") {
+    const err = new Error(
+      "No local AI harness (Gemini CLI, Claude Code, Codex, GrokBuild) or API key was found.",
+    );
+    err.needsSetup = true;
+    throw err;
+  }
 
   let rawResponseText = "";
-  let usedBackend = "gemini_api";
+  let usedName = chosen;
 
-  if (apiKey) {
+  if (chosen === "gemini_api") {
+    const apiKey =
+      apiKeyOverride || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || settings.geminiApiKey || "";
+    if (!apiKey) {
+      const err = new Error("Paste a Gemini API key or choose one of your installed local harnesses.");
+      err.needsSetup = true;
+      throw err;
+    }
+    const model = modelOverride || settings.geminiModel || "gemini-2.5-flash";
+    usedName = `Gemini API (${model})`;
     const parts = await collectProjectParts(root, status);
     const endpoint = `${apiBaseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetchImpl(endpoint, {
@@ -205,47 +357,51 @@ export async function runAutonomousGeminiAnalysis(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.2,
-        },
+        generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
       }),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = payload?.error?.message || `Gemini API returned HTTP ${res.status}`;
-      throw new Error(msg);
+      throw new Error(payload?.error?.message || `Gemini API returned HTTP ${res.status}`);
     }
     rawResponseText =
       payload?.candidates?.[0]?.content?.parts
         ?.map((p) => p.text || "")
         .join("\n")
         .trim() || "";
-    if (!rawResponseText) {
-      throw new Error("Gemini returned an empty response.");
-    }
   } else {
-    const geminiCli = await findExecutable("gemini");
-    if (!geminiCli) {
-      const err = new Error("Gemini is not connected yet. Add a free Gemini API key once (or install official Gemini CLI).");
-      err.needsSetup = true;
-      throw err;
+    const spec = HARNESS_SPECS.find((s) => s.id === chosen);
+    const found = detected.harnesses.find((h) => h.id === chosen);
+    if (!spec || !found) {
+      throw new Error(`Local harness "${chosen}" is not installed on this computer.`);
     }
-    usedBackend = "gemini_cli";
-    const prompt = buildAutonomousSystemPrompt(status);
-    const { stdout } = await execFileAsync(geminiCli, ["-p", prompt], {
+    usedName = spec.name;
+    const searchPath = await getFullSearchPath();
+    const prompt = buildAutonomousPrompt(status);
+    const inv = spec.buildInvocation(found.path, prompt);
+    const runRes = await spawnRunner(inv.cmd, inv.args, {
       cwd: root,
-      timeout: 180_000,
-      maxBuffer: 16 * 1024 * 1024,
+      env: { ...process.env, PATH: searchPath },
+      stdinText: inv.stdin,
+      timeoutMs: 240_000,
     });
-    rawResponseText = stdout;
+    rawResponseText = runRes.stdout;
   }
 
+  if (!rawResponseText.trim()) {
+    throw new Error(`${usedName} returned an empty response.`);
+  }
+
+  await saveSettings({ preferredHarness: chosen }, settingsPath).catch(() => {});
   const bundle = extractBundleFromText(rawResponseText);
   const applied = await applyBundle(root, bundle, { pubbugBin });
   return {
     ...applied,
-    backend: usedBackend,
-    model,
+    backend: chosen,
+    backendName: usedName,
   };
 }
+
+// Backwards-compatible alias
+export const runAutonomousGeminiAnalysis = runAutonomousAnalysis;
+export const detectAiBackend = detectAiBackends;

@@ -316,7 +316,7 @@
       <button class="btn ghost small" id="btn-clear-cache" title="Clear cached check results and start fresh">Clear Cache</button>
       <button class="btn secondary small" id="btn-hub">Switch</button>
       <button class="btn secondary small" id="btn-check-all">Check All</button>
-      <button class="btn small" id="btn-run-gemini">Run with Gemini</button>
+      <button class="btn small" id="btn-run-gemini">Run with AI</button>
     </div>
   </header>
 
@@ -483,24 +483,31 @@
     </section>
   </main>
 
-  <!-- ONE-TIME GEMINI SETUP SHEET (ONLY SHOWN IF NO GEMINI CLI OR API KEY IS CONFIGURED) -->
+  <!-- CLEAN LOCAL AI HARNESS PICKER (USES YOUR INSTALLED CLAUDE / CODEX / GEMINI / GROKBUILD — NO API KEY NEEDED!) -->
   <div class="modal-backdrop" id="ai-helper-modal" role="dialog" aria-modal="true">
     <div class="modal-card compact">
       <div class="modal-header">
         <div>
-          <strong>Connect Gemini (One-Time Setup)</strong>
-          <div class="meta">Runs the full analysis automatically — no copy/paste, no terminal.</div>
+          <strong>Run AI Analysis</strong>
+          <div class="meta">Uses the AI harness already installed on your computer — no API keys or copy/paste.</div>
         </div>
         <button class="btn ghost small" id="btn-close-ai-modal">✕</button>
       </div>
       <div class="modal-body">
-        <div class="ai-step-row">
-          <div class="ai-step-label">Gemini API Key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="font-weight:500; font-size:12px; color:var(--accent); margin-left:6px;">Get a free key ↗</a></div>
-          <input type="password" id="gemini-key-input" placeholder="AIza..." style="width:100%; padding:9px 11px; border:1px solid var(--border); border-radius:8px; font-size:14px; margin-bottom:10px;" />
-          <button class="btn" id="btn-save-run-gemini" style="width:100%;">Save Key &amp; Run Full Analysis</button>
-          <div class="meta" style="margin-top:10px;">Saved locally on your laptop only (<code>~/.thesis-workbench/settings.json</code>). Next time, clicking <strong>Run with Gemini</strong> runs immediately in one click.</div>
-          <div class="ai-msg" id="ai-msg"></div>
-        </div>
+        <div id="ai-harness-list" class="proj-list" style="margin-bottom:14px;"></div>
+
+        <details class="prompt-peek" id="ai-key-fallback">
+          <summary style="cursor:pointer;">Or use a Gemini API key instead</summary>
+          <div style="margin-top:10px;">
+            <div class="meta" style="margin-bottom:8px;">Free keys work for <strong>public</strong> dissertations (Google may review free-tier uploads). For unpublished drafts, use a local harness, offline <strong>Check All</strong>, or a paid key. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);">Get key ↗</a></div>
+            <div style="display:flex; gap:8px;">
+              <input type="password" id="gemini-key-input" placeholder="AIza..." style="flex:1; padding:7px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;" />
+              <button class="btn small" id="btn-save-run-gemini">Run</button>
+            </div>
+          </div>
+        </details>
+
+        <div class="ai-msg" id="ai-msg"></div>
       </div>
     </div>
   </div>
@@ -764,32 +771,59 @@
       }
     }
 
-    async function runWithGemini(keyOverride = "") {
+    async function openAiModal() {
+      if (!currentState || currentState.noProject) return;
+      const msg = document.getElementById("ai-msg");
+      msg.classList.remove("visible", "error");
+      const st = await api("/api/ai/status");
+      const listEl = document.getElementById("ai-harness-list");
+      const harnesses = st.harnesses || [];
+
+      if (harnesses.length === 1 && !st.hasGeminiApiKey) {
+        // Only one local harness installed — run immediately in one click!
+        runWithAi(harnesses[0].id, harnesses[0].name);
+        return;
+      }
+
+      if (harnesses.length > 0) {
+        listEl.innerHTML = harnesses.map((h) => `
+          <div class="proj-row" onclick='runWithAi(${JSON.stringify(h.id)}, ${JSON.stringify(h.name)})'>
+            <div>
+              <strong>${esc(h.name)}</strong>
+              <span class="meta">Installed locally · uses your existing subscription</span>
+            </div>
+            <span class="btn small">Run</span>
+          </div>
+        `).join("");
+        document.getElementById("ai-key-fallback").open = false;
+      } else {
+        listEl.innerHTML = `<div class="meta" style="padding:8px 0;">No local AI harness found yet (Gemini CLI, Claude Code, Codex, or GrokBuild). Install one on your computer or use an API key below.</div>`;
+        document.getElementById("ai-key-fallback").open = true;
+      }
+      document.getElementById("ai-helper-modal").classList.add("open");
+    }
+
+    async function runWithAi(backend = "", label = "AI", keyOverride = "") {
       if (!currentState || currentState.noProject) return;
       const btn = document.getElementById("btn-run-gemini");
       const msg = document.getElementById("ai-msg");
       msg.classList.remove("visible", "error");
       try {
-        if (!keyOverride) {
-          const st = await api("/api/ai/status");
-          if (!st.configured) {
-            document.getElementById("gemini-key-input").value = "";
-            document.getElementById("ai-helper-modal").classList.add("open");
-            return;
-          }
-        }
         btn.disabled = true;
-        setToast("Gemini is analyzing dissertation & updating report...");
+        setToast(`Running ${label} — updating report automatically...`);
         closeAiHelper();
         const res = await api("/api/ai/run", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(keyOverride ? { geminiApiKey: keyOverride } : {}),
+          body: JSON.stringify({
+            ...(backend ? { backend } : {}),
+            ...(keyOverride ? { geminiApiKey: keyOverride } : {}),
+          }),
         });
         currentState = res.status;
         render();
         document.getElementById("dossier-preview").textContent = res.dossierMarkdown;
-        setToast(`Done: ${res.applied.summary}`);
+        setToast(`${res.backendName}: ${res.applied.summary}`);
       } catch (e) {
         setToast("");
         document.getElementById("ai-helper-modal").classList.add("open");
@@ -1073,7 +1107,7 @@
     document.getElementById("btn-import-url").addEventListener("click", importFromUrl);
     document.getElementById("hub-url-input").addEventListener("keydown", (e) => { if (e.key === "Enter") importFromUrl(); });
 
-    document.getElementById("btn-run-gemini").addEventListener("click", () => runWithGemini());
+    document.getElementById("btn-run-gemini").addEventListener("click", openAiModal);
     document.getElementById("btn-close-ai-modal").addEventListener("click", closeAiHelper);
     document.getElementById("ai-helper-modal").addEventListener("click", (e) => { if (e.target.id === "ai-helper-modal") closeAiHelper(); });
     document.getElementById("btn-save-run-gemini").addEventListener("click", () => {
@@ -1084,7 +1118,7 @@
         msg.classList.add("visible", "error");
         return;
       }
-      runWithGemini(k);
+      runWithAi("gemini_api", "Gemini API", k);
     });
 
     document.getElementById("btn-toggle-dis-form").addEventListener("click", () => document.getElementById("disagreement-form").classList.toggle("open"));

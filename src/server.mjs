@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
-import { detectAiBackend, runAutonomousGeminiAnalysis, saveSettings } from "./ai-runner.mjs";
+import { detectAiBackends, runAutonomousAnalysis, saveSettings } from "./ai-runner.mjs";
 import { exportDossier, generateDossierMarkdown } from "./dossier.mjs";
 import {
   clearAllLocalProjects,
@@ -400,23 +400,19 @@ export function createWorkbenchHandler(
       }
 
       if (req.method === "GET" && url.pathname === "/api/ai/status") {
-        const aiStatus = await detectAiBackend();
+        const aiStatus = await detectAiBackends();
         sendJson(res, 200, aiStatus);
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/api/ai/settings") {
         const body = await readJsonBody(req);
-        const key = String(body.geminiApiKey || "").trim();
-        if (!key) {
-          sendJson(res, 400, { error: "Please paste a valid Gemini API key." });
-          return;
-        }
-        await saveSettings({
-          geminiApiKey: key,
-          ...(body.geminiModel ? { geminiModel: String(body.geminiModel) } : {}),
-        });
-        const aiStatus = await detectAiBackend();
+        const patch = {};
+        if (body.geminiApiKey) patch.geminiApiKey = String(body.geminiApiKey).trim();
+        if (body.geminiModel) patch.geminiModel = String(body.geminiModel).trim();
+        if (body.preferredHarness) patch.preferredHarness = String(body.preferredHarness).trim();
+        await saveSettings(patch);
+        const aiStatus = await detectAiBackends();
         sendJson(res, 200, { ok: true, ...aiStatus });
         return;
       }
@@ -427,7 +423,8 @@ export function createWorkbenchHandler(
           await saveSettings({ geminiApiKey: String(body.geminiApiKey).trim() });
         }
         try {
-          const result = await runAutonomousGeminiAnalysis(rootDir, {
+          const result = await runAutonomousAnalysis(rootDir, {
+            backend: body.backend ? String(body.backend) : "",
             pubbugBin,
             apiKeyOverride: body.geminiApiKey ? String(body.geminiApiKey).trim() : undefined,
           });
