@@ -17,7 +17,7 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "test:unit": "node --test tests/yaml.test.mjs tests/manifest-and-staleness.test.mjs",
+    "test:unit": "node --test tests/yaml.test.mjs tests/manifest-and-staleness.test.mjs tests/lineage.test.mjs tests/gates.test.mjs tests/preflight.test.mjs tests/provenance.test.mjs tests/exporters.test.mjs",
     "check": "node --check bin/thesis-check.mjs src/*.mjs scripts/*.mjs tests/*.test.mjs",
     "hygiene": "node scripts/check-hygiene.mjs"
   }

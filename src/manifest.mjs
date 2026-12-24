@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
+import { evaluateTwoHypothesisRubric } from "./gates.mjs";
 import { parseYaml, stringifyYaml } from "./yaml.mjs";
 
 export const MANIFEST_FILENAME = "thesis.yaml";
@@ -79,12 +80,30 @@ export function normalizeManifest(raw = {}) {
           runtime: String(job.runtime || "local_shell"),
           command: Array.isArray(job.command) ? job.command.map(String) : [],
           inputs: Array.isArray(job.inputs) ? job.inputs.map(String) : [],
+          ...(Array.isArray(job.depends) && job.depends.length > 0
+            ? { depends: job.depends.map(String) }
+            : {}),
           outputs: Array.isArray(job.outputs) ? job.outputs.map(String) : [],
           ...(job.design_count !== undefined ? { design_count: Number(job.design_count) } : {}),
           ...(job.run_count !== undefined ? { run_count: Number(job.run_count) } : {}),
           seeds_detected: Boolean(job.seeds_detected),
           ...(job.last_run_at ? { last_run_at: String(job.last_run_at) } : {}),
           ...(job.last_exit_code !== undefined ? { last_exit_code: Number(job.last_exit_code) } : {}),
+          ...(job.last_inputs_sha256 ? { last_inputs_sha256: String(job.last_inputs_sha256) } : {}),
+          ...(job.last_command_sha256 ? { last_command_sha256: String(job.last_command_sha256) } : {}),
+          ...(job.last_rehearsal && typeof job.last_rehearsal === "object"
+            ? {
+                last_rehearsal: {
+                  deterministic: Boolean(job.last_rehearsal.deterministic),
+                  ...(job.last_rehearsal.rehearsed_at
+                    ? { rehearsed_at: String(job.last_rehearsal.rehearsed_at) }
+                    : {}),
+                  diff_files: Array.isArray(job.last_rehearsal.diff_files)
+                    ? job.last_rehearsal.diff_files.map(String)
+                    : [],
+                },
+              }
+            : {}),
         }))
       : [],
     invariants: {
@@ -116,6 +135,9 @@ export function normalizeManifest(raw = {}) {
           ...(d.evidence_caption ? { evidence_caption: String(d.evidence_caption) } : {}),
         }))
       : [],
+    ...(Array.isArray(raw.ai_history) && raw.ai_history.length > 0
+      ? { ai_history: raw.ai_history }
+      : {}),
   };
 
   return manifest;
@@ -156,14 +178,19 @@ export function validateManifest(manifest) {
     if (dis.chapter && !chapterIds.has(dis.chapter)) {
       errors.push(`Disagreement ${dis.id} references unknown chapter ${dis.chapter}`);
     }
-    if (
-      manifest.mode === "external_replication" &&
-      dis.status !== "open" &&
-      (!Array.isArray(dis.hypotheses) || dis.hypotheses.length < 2)
-    ) {
-      errors.push(
-        `External replication disagreement ${dis.id} requires at least two competing hypotheses`,
-      );
+    if (manifest.mode === "external_replication" && dis.status !== "open") {
+      if (!Array.isArray(dis.hypotheses) || dis.hypotheses.length < 2) {
+        errors.push(
+          `External replication disagreement ${dis.id} requires at least two competing hypotheses`,
+        );
+      } else {
+        const rubric = evaluateTwoHypothesisRubric(dis, { strict: true });
+        if (!rubric.passed) {
+          errors.push(
+            `External replication disagreement ${dis.id} failed Two-Hypothesis rubric: ${rubric.reasons.join("; ")}`,
+          );
+        }
+      }
     }
   }
 

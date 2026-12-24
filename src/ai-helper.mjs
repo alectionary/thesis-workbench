@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { exportDossier } from "./dossier.mjs";
+import { auditIncomingBundle, scanOutboundEgress } from "./gates.mjs";
 import { loadManifest, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import { getProjectStatus, runChecks } from "./orchestrator.mjs";
 
@@ -176,12 +177,20 @@ export function buildAiHelperPrompt({
           "After you respond, I will paste your message back into Thesis Workbench and click 'Apply & Auto-Update Report' to save any scripts/CSVs, update the triage cards, re-run offline checks, and regenerate VERIFICATION-APPENDIX.md automatically.",
         ].join("\n");
 
+  const rawPrompt = `${taskInstructions}\n\n${baseRules}\n\n${bundleFormat}\n${localAgentFooter}`;
+  const egressScan = scanOutboundEgress(rawPrompt);
+
   return {
     task,
     agentMode,
     privacyNote:
-      "IRB & Privacy Check: This prompt contains ONLY summary numbers shown above — never raw participant datasets. Use your university Google Workspace Gemini (or de-identified public text) whenever working on sensitive drafts.",
-    prompt: `${taskInstructions}\n\n${baseRules}\n\n${bundleFormat}\n${localAgentFooter}`,
+      "IRB & Privacy Check: This prompt contains ONLY summary numbers shown above — never raw participant datasets. Outbound PII/path egress scan ran locally.",
+    egressScan: {
+      clean: egressScan.clean,
+      highSeverityCount: egressScan.highSeverityCount,
+      findings: egressScan.findings,
+    },
+    prompt: egressScan.clean ? rawPrompt : egressScan.redactedText,
   };
 }
 
@@ -262,21 +271,25 @@ export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
   }
   const rootDir = resolve(projectDir);
   const { manifest } = await loadManifest(rootDir);
+  const gateResult = auditIncomingBundle(rootDir, bundle, manifest);
+  const gatedBundle = gateResult.bundle;
   const defaultChapter = manifest.chapters[0]?.id || "";
   const validChapterIds = new Set(manifest.chapters.map((c) => c.id));
   const pickChapter = (id) => (id && validChapterIds.has(id) ? id : defaultChapter);
 
   const applied = {
-    summary: String(bundle.summary || "Applied AI helper bundle"),
+    summary: String(gatedBundle.summary || "Applied AI helper bundle"),
     filesWritten: [],
     jobsUpdated: [],
     bindingsAdded: [],
     disagreementsUpdated: [],
     blockersUpdated: [],
+    downgradedDisagreements: gateResult.downgradedDisagreements,
+    gateWarnings: gateResult.warnings,
   };
 
   // 1. Write declared project files safely inside rootDir
-  for (const f of Array.isArray(bundle.files) ? bundle.files : []) {
+  for (const f of Array.isArray(gatedBundle.files) ? gatedBundle.files : []) {
     if (!f || !f.path || typeof f.content !== "string") continue;
     const safe = resolveSafeTarget(rootDir, f.path);
     await mkdir(dirname(safe.full), { recursive: true });
@@ -285,7 +298,7 @@ export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
   }
 
   // 2. Register or update declared compute jobs (never silently executed!)
-  for (const j of Array.isArray(bundle.jobs) ? bundle.jobs : []) {
+  for (const j of Array.isArray(gatedBundle.jobs) ? gatedBundle.jobs : []) {
     if (!j || !j.id) continue;
     const entry = {
       id: String(j.id),
@@ -305,7 +318,7 @@ export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
   }
 
   // 3. Add or update exhibit-to-output freshness bindings
-  for (const b of Array.isArray(bundle.bindings) ? bundle.bindings : []) {
+  for (const b of Array.isArray(gatedBundle.bindings) ? gatedBundle.bindings : []) {
     if (!b || !b.exhibit || !Array.isArray(b.output_files) || b.output_files.length === 0) continue;
     const chId = pickChapter(b.chapter);
     const ch = manifest.chapters.find((c) => c.id === chId);
@@ -322,8 +335,8 @@ export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
     applied.bindingsAdded.push(`${ch.id}:${binding.exhibit}`);
   }
 
-  // 4. Upsert Two-Hypothesis disagreements
-  for (const d of Array.isArray(bundle.disagreements) ? bundle.disagreements : []) {
+  // 4. Upsert Two-Hypothesis disagreements (already rubric- and execution-gated)
+  for (const d of Array.isArray(gatedBundle.disagreements) ? gatedBundle.disagreements : []) {
     if (!d) continue;
     const id = String(d.id || `dis-${manifest.disagreements.length + 1}`);
     const status = VALID_DISAGREEMENT_STATUSES.has(d.status) ? d.status : "open";
@@ -351,7 +364,7 @@ export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
   }
 
   // 5. Upsert blockers
-  for (const b of Array.isArray(bundle.blockers) ? bundle.blockers : []) {
+  for (const b of Array.isArray(gatedBundle.blockers) ? gatedBundle.blockers : []) {
     if (!b) continue;
     const id = String(b.id || `blk-${manifest.blockers.length + 1}`);
     const entry = {
@@ -364,6 +377,14 @@ export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
     else manifest.blockers.push(entry);
     applied.blockersUpdated.push(id);
   }
+
+  if (!Array.isArray(manifest.ai_history)) manifest.ai_history = [];
+  manifest.ai_history.push({
+    applied_at: gateResult.aiDisclosure.appliedAt,
+    summary: applied.summary,
+    files_written: applied.filesWritten.length,
+    downgraded_count: applied.downgradedDisagreements.length,
+  });
 
   await saveManifest(rootDir, manifest);
 

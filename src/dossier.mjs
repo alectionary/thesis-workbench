@@ -1,5 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { buildAiDisclosure } from "./exporters.mjs";
+import { scanOutboundEgress } from "./gates.mjs";
 import { getProjectStatus } from "./orchestrator.mjs";
 
 export async function generateDossierMarkdown(projectDir) {
@@ -43,6 +45,14 @@ export async function generateDossierMarkdown(projectDir) {
 
   lines.push("## 2. Exhibit Freshness & Provenance Bindings");
   lines.push("");
+  const cov = status.bindingCoverage;
+  if (cov && cov.detectedCount > 0) {
+    const pct = cov.coverageRatio !== null ? `${Math.round(cov.coverageRatio * 100)}%` : "—";
+    lines.push(
+      `Exhibit Binding Coverage: **${cov.boundCount}/${cov.detectedCount}** detected exhibits bound (${pct}; ${cov.unboundCount} unbound).`,
+    );
+    lines.push("");
+  }
   const allBindings = chapters.flatMap((ch) =>
     ch.staleness.bindings.map((b) => ({ chapterId: ch.id, ...b })),
   );
@@ -89,17 +99,29 @@ export async function generateDossierMarkdown(projectDir) {
   if (manifest.jobs.length === 0) {
     lines.push("_No compute jobs declared in `thesis.yaml`._");
   } else {
-    lines.push("| Job | Chapter | Design Coverage | Last Exit | Last Run |");
-    lines.push("| --- | --- | --- | --- | --- |");
+    lines.push("| Job | Chapter | Design Coverage | Last Exit | Determinism (2x) | Last Run |");
+    lines.push("| --- | --- | --- | --- | --- | --- |");
     for (const j of manifest.jobs) {
       const cov =
         j.design_count !== undefined
           ? `${j.run_count ?? 0} of ${j.design_count}`
           : "—";
+      const det = j.last_rehearsal
+        ? j.last_rehearsal.deterministic
+          ? "deterministic"
+          : `non-deterministic (${(j.last_rehearsal.diff_files || []).length} diff)`
+        : "not rehearsed";
       lines.push(
-        `| \`${j.id}\` | \`${j.chapter}\` | ${cov} | ${j.last_exit_code ?? "not run"} | ${j.last_run_at || "—"} |`,
+        `| \`${j.id}\` | \`${j.chapter}\` | ${cov} | ${j.last_exit_code ?? "not run"} | ${det} | ${j.last_run_at || "—"} |`,
       );
     }
+  }
+  const pf = lastCheck?.preflight;
+  if (pf && pf.summary && pf.summary.total > 0) {
+    lines.push("");
+    lines.push(
+      `Static script preflight: **${pf.summary.defects}** portability defect(s), **${pf.summary.normalizations}** normalization suggestion(s) across ${pf.scannedFiles.length} script(s).`,
+    );
   }
   lines.push("");
 
@@ -121,6 +143,7 @@ export async function generateDossierMarkdown(projectDir) {
   }
   lines.push("");
 
+  const aiDisclosure = buildAiDisclosure(status);
   lines.push("## 6. Explicit Unchecked Scope & Limitations");
   lines.push("");
   const plannedChapters = chapters.filter((c) => c.status === "planned").map((c) => c.id);
@@ -131,12 +154,15 @@ export async function generateDossierMarkdown(projectDir) {
   lines.push(
     `- **Not yet verified chapters:** ${unverifiedChapters.length > 0 ? unverifiedChapters.map((id) => `\`${id}\``).join(", ") : "None"}`,
   );
+  lines.push(`- **AI assistance disclosure:** ${aiDisclosure.statement}`);
   lines.push(
     "- **Methodological boundary:** Passing deterministic arithmetic, statistical, freshness, and code checks does not establish raw data provenance, causal identification, or substantive theoretical validity.",
   );
   lines.push("");
 
-  return lines.join("\n");
+  const rawMarkdown = lines.join("\n");
+  const egress = scanOutboundEgress(rawMarkdown);
+  return egress.clean ? rawMarkdown : egress.redactedText;
 }
 
 export async function exportDossier(projectDir, outPath) {

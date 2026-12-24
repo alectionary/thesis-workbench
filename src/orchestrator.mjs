@@ -9,7 +9,10 @@ import {
   hashFilesCombined,
   sha256File,
 } from "./hash-graph.mjs";
+import { attachUpstreamStaleness, hashJobInputsAndCommand } from "./lineage.mjs";
 import { loadManifest, saveManifest, validateManifest } from "./manifest.mjs";
+import { rehearseJobDeterminism, scanProjectPreflight } from "./preflight.mjs";
+import { computeChapterBindingCoverage, computeProjectBindingCoverage } from "./provenance.mjs";
 import { PubBugAdapter } from "./pubbug-adapter.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -38,18 +41,48 @@ async function ensureStateDirs(projectDir) {
   return base;
 }
 
+export async function runProjectPreflight(projectDir) {
+  const rootDir = resolve(projectDir);
+  const { manifest } = await loadManifest(rootDir);
+  const candidates = new Set();
+  for (const ch of manifest.chapters || []) {
+    for (const sup of ch.supplements || []) candidates.add(sup);
+  }
+  for (const job of manifest.jobs || []) {
+    for (const inp of job.inputs || []) candidates.add(inp);
+    for (const dep of job.depends || []) candidates.add(dep);
+  }
+  return scanProjectPreflight(rootDir, [...candidates].sort());
+}
+
 export async function getProjectStatus(projectDir) {
   const rootDir = resolve(projectDir);
   const { manifestPath, manifest } = await loadManifest(rootDir);
   const validation = validateManifest(manifest);
 
+  // Load last rollup report if available
+  const lastReportPath = join(rootDir, ".thesis-check", "last-check.json");
+  let lastCheck = null;
+  if (existsSync(lastReportPath)) {
+    try {
+      lastCheck = JSON.parse(await readFile(lastReportPath, "utf8"));
+    } catch {
+      lastCheck = null;
+    }
+  }
+
+  const runsByChapter = new Map((lastCheck?.chapters || []).map((c) => [c.chapterId, c]));
+
   const chapterStatuses = [];
   for (const ch of manifest.chapters) {
-    const staleness = await evaluateChapterStaleness(rootDir, ch);
+    const baseStaleness = await evaluateChapterStaleness(rootDir, ch);
+    const staleness = await attachUpstreamStaleness(rootDir, baseStaleness, manifest.jobs);
     const openDisagreements = manifest.disagreements.filter(
       (d) => d.chapter === ch.id && d.status === "open",
     ).length;
     const chapterBlockers = manifest.blockers.filter((b) => b.chapter === ch.id).length;
+    const prevRun = runsByChapter.get(ch.id);
+    const bindingCoverage = computeChapterBindingCoverage(ch, prevRun?.inventory || null);
 
     const effectiveStatus =
       ch.status === "planned"
@@ -67,22 +100,17 @@ export async function getProjectStatus(projectDir) {
       supplements: ch.supplements,
       checks: ch.checks,
       staleness,
+      bindingCoverage,
       openDisagreements,
       blockers: chapterBlockers,
       verifiedAt: ch.verified_at || null,
     });
   }
 
-  // Load last rollup report if available
-  const lastReportPath = join(rootDir, ".thesis-check", "last-check.json");
-  let lastCheck = null;
-  if (existsSync(lastReportPath)) {
-    try {
-      lastCheck = JSON.parse(await readFile(lastReportPath, "utf8"));
-    } catch {
-      lastCheck = null;
-    }
-  }
+  const bindingCoverage = computeProjectBindingCoverage(
+    manifest.chapters,
+    lastCheck?.chapters || [],
+  );
 
   return {
     projectDir: rootDir,
@@ -90,11 +118,16 @@ export async function getProjectStatus(projectDir) {
     manifest,
     validation,
     chapters: chapterStatuses,
+    bindingCoverage,
     lastCheck,
     summary: {
       totalChapters: chapterStatuses.length,
       verified: chapterStatuses.filter((c) => c.status === "verified").length,
       stale: chapterStatuses.filter((c) => c.status === "stale").length,
+      upstreamStaleBindings: chapterStatuses.reduce(
+        (sum, c) => sum + (c.staleness.upstreamStaleCount || 0),
+        0,
+      ),
       drafting: chapterStatuses.filter((c) => c.status === "drafting").length,
       ready: chapterStatuses.filter((c) => c.status === "ready").length,
       planned: chapterStatuses.filter((c) => c.status === "planned").length,
@@ -155,9 +188,13 @@ function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
 
   const totalFlags = chapterRuns.reduce((sum, r) => sum + (r.totalFlags || 0), 0);
   const totalStaleBindings = chapterRuns.reduce(
-    (sum, r) => sum + (r.staleness?.staleCount || 0),
+    (sum, r) =>
+      sum +
+      (r.staleness?.staleCount || 0) +
+      (r.staleness?.bindings || []).filter((b) => b.state === "upstream_stale").length,
     0,
   );
+  const bindingCoverage = computeProjectBindingCoverage(manifest.chapters, chapterRuns);
 
   return {
     exhibitsTotal: exhibits.length,
@@ -166,6 +203,7 @@ function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
     totalFlags,
     totalStaleBindings,
     sampleAlerts,
+    bindingCoverage,
     mergedInventory: {
       tool: "thesis-workbench/rollup",
       items: exhibits,
@@ -209,7 +247,8 @@ export async function runChecks(
   const chapterSampleMap = new Map();
 
   for (const ch of targetChapters) {
-    const staleness = await evaluateChapterStaleness(rootDir, ch);
+    const baseStaleness = await evaluateChapterStaleness(rootDir, ch);
+    const staleness = await attachUpstreamStaleness(rootDir, baseStaleness, manifest.jobs);
 
     if (ch.status === "planned" || (ch.sources.length === 0 && ch.supplements.length === 0)) {
       chapterRuns.push({
@@ -255,6 +294,7 @@ export async function runChecks(
         ...cachedRun,
         cached: true,
         staleness,
+        bindingCoverage: computeChapterBindingCoverage(ch, cachedRun.inventory || null),
       });
       continue;
     }
@@ -403,7 +443,7 @@ export async function runChecks(
       }
     }
 
-    // Auto-flag stale exhibit bindings in the findings stream for immediate author visibility
+    // Auto-flag stale or upstream-stale exhibit bindings in the findings stream for immediate author visibility
     for (const b of staleness.bindings) {
       if (b.state === "stale") {
         findings.push({
@@ -413,8 +453,18 @@ export async function runChecks(
           excerpt: `Output changed since last pin: ${b.output_files.join(", ")}`,
           source: b.output_files[0] || ch.id,
         });
+      } else if (b.state === "upstream_stale") {
+        findings.push({
+          detector: "workbench:upstream_staleness",
+          severity: "HIGH",
+          label: `Upstream-stale exhibit (${b.exhibit})`,
+          excerpt: `Job ${b.upstream_job_id || "unknown"} inputs or command changed since last run`,
+          source: b.output_files[0] || ch.id,
+        });
       }
     }
+
+    const bindingCoverage = computeChapterBindingCoverage(ch, chapterInventory);
 
     const runResult = {
       chapterId: ch.id,
@@ -424,6 +474,7 @@ export async function runChecks(
       cached: false,
       cacheKey,
       staleness,
+      bindingCoverage,
       totalFlags,
       consistentChecks,
       findings,
@@ -437,6 +488,7 @@ export async function runChecks(
   }
 
   const rollup = buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap);
+  const preflight = await runProjectPreflight(rootDir);
   await writeFile(
     join(stateDir, "inventories", "merged-inventory.json"),
     `${JSON.stringify(rollup.mergedInventory, null, 2)}\n`,
@@ -450,6 +502,7 @@ export async function runChecks(
     checkedAt: new Date().toISOString(),
     engine: engineInfo,
     chapters: chapterRuns,
+    preflight,
     rollup: {
       exhibitsTotal: rollup.exhibitsTotal,
       statementsTotal: rollup.statementsTotal,
@@ -457,6 +510,7 @@ export async function runChecks(
       totalFlags: rollup.totalFlags,
       totalStaleBindings: rollup.totalStaleBindings,
       sampleAlerts: rollup.sampleAlerts,
+      bindingCoverage: rollup.bindingCoverage,
     },
   };
 
@@ -541,7 +595,7 @@ export async function runDeclaredJob(projectDir, jobId, { approve = false } = {}
     throw new Error(`Job "${jobId}" has no command defined in thesis.yaml`);
   }
 
-  const beforeInputs = await hashFilesCombined(rootDir, job.inputs);
+  const beforeInputState = await hashJobInputsAndCommand(rootDir, job);
   const beforeOutputs = await hashFilesCombined(rootDir, job.outputs);
   const startedAt = new Date().toISOString();
 
@@ -568,6 +622,8 @@ export async function runDeclaredJob(projectDir, jobId, { approve = false } = {}
 
   job.last_run_at = new Date().toISOString();
   job.last_exit_code = exitCode;
+  job.last_inputs_sha256 = beforeInputState.inputsSha256;
+  job.last_command_sha256 = beforeInputState.commandSha256;
 
   // Mark any chapter bound to this job's outputs as stale if outputs changed
   const staleChapters = [];
@@ -594,7 +650,8 @@ export async function runDeclaredJob(projectDir, jobId, { approve = false } = {}
     startedAt,
     finishedAt: job.last_run_at,
     exitCode,
-    inputsSha256: beforeInputs.combinedSha256,
+    inputsSha256: beforeInputState.inputsSha256,
+    commandSha256: beforeInputState.commandSha256,
     outputsSha256Before: beforeOutputs.combinedSha256,
     outputsSha256After: afterOutputs.combinedSha256,
     outputsChanged,
@@ -610,4 +667,36 @@ export async function runDeclaredJob(projectDir, jobId, { approve = false } = {}
   );
 
   return runLog;
+}
+
+export async function rehearseDeclaredJob(projectDir, jobId, { approve = false } = {}) {
+  const rootDir = resolve(projectDir);
+  const stateDir = await ensureStateDirs(rootDir);
+  const { manifest } = await loadManifest(rootDir);
+  const job = manifest.jobs.find((j) => j.id === jobId);
+  if (!job) {
+    throw new Error(`Unknown job "${jobId}" in thesis.yaml`);
+  }
+
+  const inputState = await hashJobInputsAndCommand(rootDir, job);
+  const rehearsal = await rehearseJobDeterminism(rootDir, job, { approve });
+
+  job.last_run_at = rehearsal.rehearsedAt;
+  job.last_exit_code = rehearsal.run2.exitCode;
+  job.last_inputs_sha256 = inputState.inputsSha256;
+  job.last_command_sha256 = inputState.commandSha256;
+  job.last_rehearsal = {
+    deterministic: rehearsal.deterministic,
+    rehearsed_at: rehearsal.rehearsedAt,
+    diff_files: rehearsal.diffFiles,
+  };
+
+  await saveManifest(rootDir, manifest);
+  await writeFile(
+    join(stateDir, "jobs", `${job.id}-rehearsal.json`),
+    `${JSON.stringify(rehearsal, null, 2)}\n`,
+    "utf8",
+  );
+
+  return rehearsal;
 }

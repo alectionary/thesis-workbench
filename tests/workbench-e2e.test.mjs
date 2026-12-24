@@ -578,3 +578,143 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     fs.rmSync(wsDir, { recursive: true, force: true });
   }
 });
+
+test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchestrator, gates, server, and exports", async () => {
+  const dir = makeTempDir("thesis-wb-peers-e2e-");
+  try {
+    fs.mkdirSync(path.join(dir, "chapters"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "code"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "outputs"), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(dir, "chapters", "ch1-results.md"),
+      [
+        "# Chapter 1: Results",
+        "",
+        "We evaluated N = 200 participants (100 of 200, 50.0% in treatment).",
+        "",
+        "Table 1.1: Model Fit Summary",
+        "model | cfi",
+        "m1 | 0.961",
+        "",
+        "Table 1.2: Robustness Checks",
+        "spec | cfi",
+        "alt | 0.958",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "code", "fit.mjs"),
+      'import fs from "node:fs"; fs.writeFileSync("outputs/table1.csv", "model,cfi\\nm1,0.961\\n");\n',
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "code", "unseeded.R"),
+      "x <- rnorm(100)\nwrite.csv(data.frame(x), 'outputs/sim.csv')\n",
+      "utf8",
+    );
+
+    const adapter = new PubBugAdapter({ pubbugBin: ENGINE_SEAM_PUBBUG });
+    await initProject(dir, { mode: "author_draft", pubbugBin: ENGINE_SEAM_PUBBUG, adapter });
+    const { manifest } = await loadManifest(dir);
+    manifest.author = "A. Researcher";
+    manifest.chapters[0].supplements.push("code/unseeded.R");
+    manifest.chapters[0].bindings.push({
+      exhibit: "Table 1.1",
+      produced_by_job: "fit-m1",
+      output_files: ["outputs/table1.csv"],
+      pinned_output_sha256: "",
+    });
+    manifest.jobs.push({
+      id: "fit-m1",
+      chapter: manifest.chapters[0].id,
+      runtime: "local_shell",
+      command: [process.execPath, "code/fit.mjs"],
+      inputs: ["code/fit.mjs"],
+      outputs: ["outputs/table1.csv"],
+      seeds_detected: true,
+    });
+    await saveManifest(dir, manifest);
+
+    // 1. Run job, verify chapter, then edit input script WITHOUT re-running => upstream_stale
+    await runDeclaredJob(dir, "fit-m1", { approve: true });
+    await verifyChapter(dir, manifest.chapters[0].id);
+    const cleanStatus = await getProjectStatus(dir);
+    assert.equal(cleanStatus.chapters[0].staleness.bindings[0].state, "in_sync");
+
+    fs.appendFileSync(path.join(dir, "code", "fit.mjs"), "// modified upstream code\n", "utf8");
+    const staleStatus = await getProjectStatus(dir);
+    assert.equal(staleStatus.chapters[0].staleness.bindings[0].state, "upstream_stale");
+    assert.equal(staleStatus.chapters[0].status, "stale");
+    assert.equal(staleStatus.summary.upstreamStaleBindings, 1);
+
+    // 3 + 4a. Server endpoints: preflight catches unseeded.R, 2x rehearsal proves determinism, check reports bindingCoverage
+    const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
+    const pfRes = await invokeHandler(handler, "GET", "/api/preflight");
+    assert.equal(pfRes.statusCode, 200);
+    const pfJson = JSON.parse(pfRes.body);
+    assert.ok(pfJson.findings.some((f) => f.rule === "unseeded_rng" && f.file === "code/unseeded.R"));
+
+    const rehRes = await invokeHandler(handler, "POST", "/api/rehearse-job", {
+      jobId: "fit-m1",
+      approve: true,
+    });
+    assert.equal(rehRes.statusCode, 200, rehRes.body);
+    const rehJson = JSON.parse(rehRes.body);
+    assert.equal(rehJson.ok, true);
+    assert.equal(rehJson.rehearsal.deterministic, true);
+    assert.equal(rehJson.status.chapters[0].staleness.bindings[0].state, "in_sync");
+
+    const checkReport = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG, useCache: false });
+    assert.equal(checkReport.rollup.bindingCoverage.detectedCount, 2);
+    assert.equal(checkReport.rollup.bindingCoverage.boundCount, 1);
+    assert.equal(checkReport.rollup.bindingCoverage.unboundCount, 1);
+    assert.equal(checkReport.rollup.bindingCoverage.coverageRatio, 0.5);
+
+    // 2. Inbound AI bundle gate downgrades bare/untested disagreement to "open" & records ai_history
+    const gatedApply = await invokeHandler(handler, "POST", "/api/ai/apply", {
+      bundle: {
+        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        summary: "Test gate enforcement",
+        disagreements: [
+          {
+            id: "dis-bare",
+            chapter: manifest.chapters[0].id,
+            exhibit: "Table 1.1",
+            reported: "0.961",
+            computed: "0.950",
+            status: "explained",
+            hypotheses: [
+              { side: "ours", statement: "Check code", tested: true, outcome: "no" },
+              { side: "draft", statement: "Typo", tested: false },
+            ],
+            resolution: "Dismissed",
+          },
+        ],
+      },
+    });
+    assert.equal(gatedApply.statusCode, 200, gatedApply.body);
+    const gatedJson = JSON.parse(gatedApply.body);
+    assert.equal(gatedJson.applied.downgradedDisagreements.length, 1);
+    assert.equal(gatedJson.status.manifest.disagreements[0].status, "open");
+    assert.ok(Array.isArray(gatedJson.status.manifest.ai_history));
+
+    // 5a/5b. Standards exports via /api/export
+    const ccYml = await invokeHandler(handler, "GET", "/api/export?format=codecheck-yml");
+    assert.equal(ccYml.statusCode, 200);
+    assert.match(JSON.parse(ccYml.body).content, /codecheck\.org\.uk\/spec\/config\/2\.0/);
+
+    const ccHtml = await invokeHandler(handler, "GET", "/api/export?format=codecheck-html&raw=1");
+    assert.equal(ccHtml.statusCode, 200);
+    assert.match(ccHtml.headers["Content-Type"], /text\/html/);
+    assert.match(ccHtml.body, /Defense Verification Certificate/i);
+
+    const ssde = await invokeHandler(handler, "GET", "/api/export?format=ssde-readme");
+    assert.equal(ssde.statusCode, 200);
+    assert.match(JSON.parse(ssde.body).content, /Data Availability and Provenance Statements/);
+    assert.match(JSON.parse(ssde.body).content, /AUTHOR TO/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

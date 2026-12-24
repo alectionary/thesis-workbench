@@ -4,11 +4,14 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { applyBundle, extractBundleFromText } from "../src/ai-helper.mjs";
 import { exportDossier } from "../src/dossier.mjs";
+import { exportStandardArtifact } from "../src/exporters.mjs";
 import { importVibeMathStudy, initProject } from "../src/manifest.mjs";
 import {
   getProjectStatus,
+  rehearseDeclaredJob,
   runChecks,
   runDeclaredJob,
+  runProjectPreflight,
   verifyChapter,
 } from "../src/orchestrator.mjs";
 import { PubBugAdapter } from "../src/pubbug-adapter.mjs";
@@ -23,14 +26,16 @@ const USAGE = [
   "  thesis-check check [chapter-id] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
   "  thesis-check verify-chapter <chapter-id> [--dir <dir>] [--json]",
   "  thesis-check run <job-id> [--dir <dir>] --approve [--json]",
+  "  thesis-check rehearse <job-id> [--dir <dir>] --approve [--json]",
+  "  thesis-check preflight [--dir <dir>] [--json]",
   "  thesis-check apply <bundle.json> [--dir <dir>] [--pubbug <path>] [--json]",
-  "  thesis-check export [--dir <dir>] [--out <file>]",
+  "  thesis-check export [--dir <dir>] [--format markdown|codecheck-yml|codecheck-html|ssde-readme] [--out <file>]",
   "  thesis-check import-vibemath <study-dir> [--out <dir>]",
   "  thesis-check app [--port <4321>] [--workspace <dir>] [--open]",
   "  thesis-check ui [--dir <dir>] [--port <4321>] [--hub] [--open]",
 ].join("\n");
 
-const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--port", "--workspace"]);
+const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--format", "--port", "--workspace"]);
 
 function getFlag(argv, name) {
   const idx = argv.indexOf(name);
@@ -178,6 +183,41 @@ export async function runCli(argv) {
     return log.exitCode === 0 ? 0 : 1;
   }
 
+  if (cmd === "rehearse") {
+    const jobId = pos[0];
+    if (!jobId) {
+      console.error("Usage: thesis-check rehearse <job-id> [--dir <dir>] --approve");
+      return 1;
+    }
+    const targetDir = resolve(dirFlag || process.cwd());
+    const approve = rest.includes("--approve");
+    const res = await rehearseDeclaredJob(targetDir, jobId, { approve });
+    if (jsonMode) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `Rehearsed ${res.jobId} (2x clean env): deterministic=${res.deterministic}, run1=${res.run1.exitCode}, run2=${res.run2.exitCode}, diffFiles=[${res.diffFiles.join(", ")}]`,
+      );
+    }
+    return res.deterministic ? 0 : 2;
+  }
+
+  if (cmd === "preflight") {
+    const targetDir = resolve(dirFlag || pos[0] || process.cwd());
+    const res = await runProjectPreflight(targetDir);
+    if (jsonMode) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `Preflight scanned ${res.scannedFiles.length} script(s): ${res.summary.defects} defect(s), ${res.summary.normalizations} normalization(s)`,
+      );
+      for (const f of res.findings) {
+        console.log(`  [${f.severity}/${f.category}] ${f.file}:${f.line} (${f.rule}) — ${f.message}`);
+      }
+    }
+    return res.summary.defects > 0 ? 2 : 0;
+  }
+
   if (cmd === "apply") {
     const bundlePath = pos[0];
     if (!bundlePath) {
@@ -202,12 +242,22 @@ export async function runCli(argv) {
 
   if (cmd === "export") {
     const targetDir = resolve(dirFlag || process.cwd());
-    const outPath = getFlag(rest, "--out") || "VERIFICATION-APPENDIX.md";
-    const res = await exportDossier(targetDir, outPath);
+    const format = getFlag(rest, "--format") || "markdown";
+    const outPath = getFlag(rest, "--out");
+    if (format === "markdown" || format === "md") {
+      const res = await exportDossier(targetDir, outPath || "VERIFICATION-APPENDIX.md");
+      if (jsonMode) {
+        console.log(JSON.stringify({ format: "markdown", outPath: res.outPath, bytes: Buffer.byteLength(res.markdown) }, null, 2));
+      } else {
+        console.log(`Wrote verification dossier to ${res.outPath}`);
+      }
+      return 0;
+    }
+    const res = await exportStandardArtifact(targetDir, { format, outPath });
     if (jsonMode) {
-      console.log(JSON.stringify({ outPath: res.outPath, bytes: Buffer.byteLength(res.markdown) }, null, 2));
+      console.log(JSON.stringify({ format: res.format, outPath: res.outPath, bytes: res.bytes }, null, 2));
     } else {
-      console.log(`Wrote verification dossier to ${res.outPath}`);
+      console.log(`Wrote ${res.format} artifact to ${res.outPath}`);
     }
     return 0;
   }

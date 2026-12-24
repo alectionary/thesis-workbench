@@ -1,0 +1,171 @@
+import { hashFilesCombined, sha256Text } from "./hash-graph.mjs";
+
+const UPSTREAM_SEVERITY = {
+  upstream_stale: 3,
+  missing_inputs: 2,
+  never_run: 1,
+  in_sync: 0,
+};
+
+function normalizeRelPath(relPath) {
+  return String(relPath || "")
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "");
+}
+
+function collectJobInputFiles(job) {
+  const combined = [
+    ...(Array.isArray(job?.inputs) ? job.inputs : []),
+    ...(Array.isArray(job?.depends) ? job.depends : []),
+  ]
+    .filter(Boolean)
+    .map(String);
+  return [...new Set(combined)].sort();
+}
+
+export async function hashJobInputsAndCommand(projectDir, job) {
+  const inputFiles = collectJobInputFiles(job);
+  const { combinedSha256, hashes, missing } = await hashFilesCombined(projectDir, inputFiles);
+  const normalizedCommand = Array.isArray(job?.command) ? job.command.map(String) : [];
+  const commandSha256 = sha256Text(JSON.stringify(normalizedCommand));
+
+  return {
+    inputsSha256: combinedSha256,
+    commandSha256,
+    inputHashes: hashes,
+    missingInputs: missing,
+    inputFiles,
+  };
+}
+
+export async function evaluateJobLineage(projectDir, job) {
+  const { inputsSha256, commandSha256, missingInputs } = await hashJobInputsAndCommand(
+    projectDir,
+    job,
+  );
+
+  const pinnedInputsSha256 = job?.last_inputs_sha256 ? String(job.last_inputs_sha256) : null;
+  const pinnedCommandSha256 = job?.last_command_sha256 ? String(job.last_command_sha256) : null;
+  const inputsChanged = Boolean(pinnedInputsSha256 && pinnedInputsSha256 !== inputsSha256);
+  const commandChanged = Boolean(pinnedCommandSha256 && pinnedCommandSha256 !== commandSha256);
+
+  let state = "in_sync";
+  if (missingInputs.length > 0) {
+    state = "missing_inputs";
+  } else if (!job?.last_run_at && !pinnedInputsSha256 && !pinnedCommandSha256) {
+    state = "never_run";
+  } else if (inputsChanged || commandChanged) {
+    state = "upstream_stale";
+  }
+
+  return {
+    jobId: job?.id || "",
+    chapter: job?.chapter || "",
+    state,
+    inputsChanged,
+    commandChanged,
+    currentInputsSha256: inputsSha256,
+    pinnedInputsSha256,
+    currentCommandSha256: commandSha256,
+    pinnedCommandSha256,
+    missingInputs,
+  };
+}
+
+function findMatchingJobsForBinding(binding, jobs) {
+  if (binding?.produced_by_job) {
+    const byId = jobs.find((j) => j.id === binding.produced_by_job);
+    if (byId) return [byId];
+  }
+
+  const bindingOutputs = new Set((binding?.output_files || []).map(normalizeRelPath).filter(Boolean));
+  if (bindingOutputs.size === 0) return [];
+
+  return jobs.filter((job) =>
+    (job.outputs || []).some((out) => bindingOutputs.has(normalizeRelPath(out))),
+  );
+}
+
+export async function attachUpstreamStaleness(projectDir, chapterStaleness, jobs = []) {
+  const jobList = Array.isArray(jobs) ? jobs : [];
+  const originalBindings = Array.isArray(chapterStaleness?.bindings)
+    ? chapterStaleness.bindings
+    : [];
+
+  const relevantJobIds = new Set();
+  const bindingCandidates = originalBindings.map((binding) => {
+    const matched = findMatchingJobsForBinding(binding, jobList);
+    for (const job of matched) {
+      relevantJobIds.add(job.id);
+    }
+    return matched;
+  });
+
+  if (chapterStaleness?.chapterId) {
+    for (const job of jobList) {
+      if (job.chapter === chapterStaleness.chapterId) {
+        relevantJobIds.add(job.id);
+      }
+    }
+  }
+
+  const lineageByJobId = new Map();
+  const jobLineage = [];
+  for (const job of jobList) {
+    if (!relevantJobIds.has(job.id) || lineageByJobId.has(job.id)) continue;
+    const evaluated = await evaluateJobLineage(projectDir, job);
+    lineageByJobId.set(job.id, evaluated);
+    jobLineage.push(evaluated);
+  }
+
+  let upstreamStaleCount = 0;
+  let isStale = Boolean(chapterStaleness?.isStale);
+
+  const enrichedBindings = originalBindings.map((binding, idx) => {
+    const matchedJobs = bindingCandidates[idx];
+    let chosenLineage = null;
+
+    for (const job of matchedJobs) {
+      const candidate = lineageByJobId.get(job.id);
+      if (!candidate) continue;
+      if (
+        !chosenLineage ||
+        (UPSTREAM_SEVERITY[candidate.state] ?? -1) > (UPSTREAM_SEVERITY[chosenLineage.state] ?? -1)
+      ) {
+        chosenLineage = candidate;
+      }
+    }
+
+    const upstreamState = chosenLineage ? chosenLineage.state : null;
+    const upstreamJobId = chosenLineage ? chosenLineage.jobId : null;
+    let nextState = binding.state;
+
+    if (upstreamState === "upstream_stale") {
+      upstreamStaleCount++;
+      if (binding.state === "in_sync") {
+        nextState = "upstream_stale";
+        isStale = true;
+      }
+    } else if (
+      upstreamState === "missing_inputs" &&
+      (binding.state === "in_sync" || binding.state === "unpinned")
+    ) {
+      upstreamStaleCount++;
+    }
+
+    return {
+      ...binding,
+      state: nextState,
+      upstream_state: upstreamState,
+      upstream_job_id: upstreamJobId,
+    };
+  });
+
+  return {
+    ...chapterStaleness,
+    bindings: enrichedBindings,
+    upstreamStaleCount,
+    isStale,
+    jobLineage,
+  };
+}
