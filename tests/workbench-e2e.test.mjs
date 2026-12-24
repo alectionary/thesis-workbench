@@ -584,6 +584,15 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.match(stJson.run.summary, /External client dropped analysis bundle/);
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "external_client.R")));
     assert.equal(fs.existsSync(path.join(cpJson.inboxDir, "analysis-bundle.json")), false);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-check", "ai-run.json")), true);
+
+    // Dismissing a completed/errored AI run clears both server memory and persisted ai-run.json
+    const dismissRes = await invokeHandler(handler, "POST", "/api/ai/dismiss");
+    assert.equal(dismissRes.statusCode, 200);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-check", "ai-run.json")), false);
+    const afterDismissRes = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    assert.equal(afterDismissRes.statusCode, 200);
+    assert.equal(JSON.parse(afterDismissRes.body).run, null);
 
     // Clear project cache & delete local project cleanly (while blocking deletions outside workspaceDir)
     const clearRes = await invokeHandler(handler, "POST", "/api/clear-cache");

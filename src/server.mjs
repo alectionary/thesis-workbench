@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
@@ -218,6 +218,15 @@ export function createWorkbenchHandler(
     }
   }
 
+  async function clearPersistedAiRun(dir) {
+    if (!dir) return;
+    try {
+      await rm(join(dir, ".thesis-check", "ai-run.json"), { force: true });
+    } catch {
+      // non-fatal
+    }
+  }
+
   async function loadPersistedAiRun(dir) {
     if (!dir) return null;
     try {
@@ -279,6 +288,9 @@ export function createWorkbenchHandler(
           return;
         }
         await clearProjectCache(rootDir);
+        if (activeAiRun && activeAiRun.projectDir === rootDir && activeAiRun.state !== "running") {
+          activeAiRun = null;
+        }
         const status = await getProjectStatus(rootDir);
         sendJson(res, 200, { ok: true, status });
         return;
@@ -574,12 +586,30 @@ export function createWorkbenchHandler(
         if (rootDir && (!activeAiRun || activeAiRun.state !== "running")) {
           await processInboxIfPresent(rootDir);
         }
-        const runToShow = activeAiRun || (await loadPersistedAiRun(rootDir));
+        const inMemoryForProject =
+          activeAiRun && (activeAiRun.state === "running" || !rootDir || activeAiRun.projectDir === rootDir)
+            ? activeAiRun
+            : null;
+        const runToShow = inMemoryForProject || (await loadPersistedAiRun(rootDir));
         const manifestStat = rootDir ? await stat(join(rootDir, MANIFEST_FILENAME)).catch(() => null) : null;
         sendJson(res, 200, {
           running: Boolean(activeAiRun && activeAiRun.state === "running"),
           run: runToShow,
           manifestMtimeMs: manifestStat ? manifestStat.mtimeMs : 0,
+        });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/dismiss") {
+        if (activeAiRun && activeAiRun.state !== "running" && (!rootDir || activeAiRun.projectDir === rootDir)) {
+          activeAiRun = null;
+        }
+        if (rootDir && (!activeAiRun || activeAiRun.state !== "running" || activeAiRun.projectDir !== rootDir)) {
+          await clearPersistedAiRun(rootDir);
+        }
+        sendJson(res, 200, {
+          ok: true,
+          run: activeAiRun && activeAiRun.state === "running" ? activeAiRun : null,
         });
         return;
       }

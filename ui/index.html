@@ -699,6 +699,8 @@
         setToast("Clearing cache...");
         const res = await api("/api/clear-cache", { method: "POST" });
         currentState = res.status;
+        dismissedRunId = "";
+        updateProgressUi(null);
         render();
         await loadDossier();
         setToast("Cache cleared — click Check All to run fresh.");
@@ -739,9 +741,13 @@
           body: JSON.stringify({ dir }),
         });
         setHubStatus("");
+        lastKnownManifestMtime = 0;
+        dismissedRunId = "";
+        updateProgressUi(null);
         await loadState();
         await loadDossier();
         showHub(false);
+        await pollAiStatus();
       } catch (e) {
         setHubStatus(e.message, { isError: true });
       }
@@ -884,6 +890,9 @@
     let aiPollTimer = null;
     let lastKnownManifestMtime = 0;
     let lastCompletedRunId = "";
+    let activeRunId = "";
+    let activeRunState = "";
+    let dismissedRunId = "";
 
     function fmtElapsed(ms) {
       const s = Math.max(0, Math.floor(ms / 1000));
@@ -900,15 +909,19 @@
       const runBtn = document.getElementById("btn-run-gemini");
 
       if (!run) {
+        activeRunId = "";
+        activeRunState = "";
         bar.classList.remove("visible", "done", "error");
         runBtn.disabled = false;
         runBtn.textContent = "Run with AI";
         return;
       }
 
+      activeRunId = run.id || "";
+      activeRunState = run.state || "";
       bar.classList.add("visible");
       bar.classList.toggle("done", run.state === "done");
-      bar.classList.toggle("error", run.state === "error" || run.state === "cancelled");
+      bar.classList.toggle("error", run.state === "error" || run.state === "cancelled" || run.state === "interrupted");
       spin.style.display = run.state === "running" ? "" : "none";
       const endTs = run.finishedAt || Date.now();
       clock.textContent = fmtElapsed(endTs - run.startedAt);
@@ -972,7 +985,13 @@
         } else if (data.manifestMtimeMs) {
           lastKnownManifestMtime = data.manifestMtimeMs;
         }
-        if (!data.run) return;
+        if (!data.run) {
+          if (activeRunState && activeRunState !== "running") updateProgressUi(null);
+          return;
+        }
+        if (data.run.state !== "running" && data.run.id && data.run.id === dismissedRunId) {
+          return;
+        }
         updateProgressUi(data.run);
         if (data.running) {
           if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 1000);
@@ -1001,6 +1020,7 @@
             ...(keyOverride ? { geminiApiKey: keyOverride } : {}),
           }),
         });
+        dismissedRunId = "";
         updateProgressUi(res.run);
         if (aiPollTimer) clearInterval(aiPollTimer);
         aiPollTimer = setInterval(pollAiStatus, 1000);
@@ -1012,13 +1032,17 @@
     }
 
     async function cancelOrDismissAi() {
-      const bar = document.getElementById("ai-progress-bar");
-      if (bar.classList.contains("done") || bar.classList.contains("error")) {
-        bar.classList.remove("visible", "done", "error");
+      if (activeRunState !== "running") {
+        if (activeRunId) dismissedRunId = activeRunId;
+        updateProgressUi(null);
+        try {
+          await api("/api/ai/dismiss", { method: "POST" });
+        } catch {
+          // already hidden locally
+        }
         return;
       }
       await api("/api/ai/cancel", { method: "POST" });
-      if (aiPollTimer) { clearInterval(aiPollTimer); aiPollTimer = null; }
       await pollAiStatus();
     }
 
