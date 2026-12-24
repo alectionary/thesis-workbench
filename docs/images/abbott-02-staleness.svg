@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="610" viewBox="0 0 1200 610">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="691" viewBox="0 0 1200 691">
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
   </style>
-  <rect width="1200" height="610" fill="#f5f7fb"/>
+  <rect width="1200" height="691" fill="#f5f7fb"/>
   <!-- Header -->
   <rect x="0" y="0" width="1200" height="68" fill="#ffffff"/>
   <line x1="0" y1="68" x2="1200" y2="68" stroke="#dfe5ef"/>
@@ -66,61 +66,61 @@
   <!-- Body -->
   
     <text x="36" y="274" font-size="15" font-weight="700" fill="#0f172a">Exhibit-to-Output Freshness Bindings</text>
-    <rect x="36" y="286" width="1128" height="110" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
+    <rect x="36" y="286" width="1128" height="234" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
     <rect x="36" y="286" width="1128" height="32" rx="12" fill="#f1f5f9"/>
     <text x="52" y="307" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
-    <text x="230" y="307" font-size="11" font-weight="700" fill="#526074">EXHIBIT</text>
-    <text x="360" y="307" font-size="11" font-weight="700" fill="#526074">STATE</text>
-    <text x="465" y="307" font-size="11" font-weight="700" fill="#526074">OUTPUT FILES</text>
-    <text x="760" y="307" font-size="11" font-weight="700" fill="#526074">PINNED VS CURRENT SHA-256</text>
+    <text x="236" y="307" font-size="11" font-weight="700" fill="#526074">EXHIBIT</text>
+    <text x="498" y="307" font-size="11" font-weight="700" fill="#526074">STATE</text>
+    <text x="590" y="307" font-size="11" font-weight="700" fill="#526074">OUTPUT FILES</text>
+    <text x="860" y="307" font-size="11" font-weight="700" fill="#526074">PINNED VS CURRENT SHA-256</text>
     
-        <text x="52" y="330" font-size="12.5" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="230" y="330" font-size="13" font-weight="700" fill="#0f172a">Appendix J Nine-Model Comparison</text>
-        <rect x="355" y="315" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="394" y="330" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="465" y="330" font-size="12" class="mono" fill="#0f172a">outputs/comparison.csv</text>
-        <text x="760" y="326" font-size="11.5" class="mono" fill="#526074">Pinned: 173c644cf29c7…</text>
-        <text x="760" y="343" font-size="11.5" class="mono" fill="#b91c1c">Current: 173c644cf29c7…</text>
+        <text x="52" y="342" font-size="12" class="mono" fill="#0f172a">ch3-cfa-models</text>
+        <text x="236" y="342" font-size="12.5" font-weight="700" fill="#0f172a">Appendix J Nine-Model Compari…</text>
+        <rect x="492" y="327" width="78" height="22" rx="11" fill="#dcfce7"/>
+        <text x="531" y="342" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
+        <text x="590" y="342" font-size="11.5" class="mono" fill="#0f172a">outputs/comparison.csv</text>
+        <text x="860" y="338" font-size="11" class="mono" fill="#526074">Pinned: 173c644cf29c7…</text>
+        <text x="860" y="354" font-size="11" class="mono" fill="#15803d">Current: 173c644cf29c7…</text>
       
-        <text x="52" y="384" font-size="12.5" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="230" y="384" font-size="13" font-weight="700" fill="#0f172a">Table 3.2 Matrix Diagnostics (KMO &amp; Eigenvalues)</text>
-        <rect x="355" y="369" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="394" y="384" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="465" y="384" font-size="12" class="mono" fill="#0f172a">outputs/matrix_checks.csv</text>
-        <text x="760" y="380" font-size="11.5" class="mono" fill="#526074">Pinned: 8ddbd6302e603…</text>
-        <text x="760" y="397" font-size="11.5" class="mono" fill="#b91c1c">Current: 8ddbd6302e603…</text>
+        <text x="52" y="390" font-size="12" class="mono" fill="#0f172a">ch3-cfa-models</text>
+        <text x="236" y="390" font-size="12.5" font-weight="700" fill="#0f172a">Table 3.2 Matrix Diagnostics …</text>
+        <rect x="492" y="375" width="78" height="22" rx="11" fill="#dcfce7"/>
+        <text x="531" y="390" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
+        <text x="590" y="390" font-size="11.5" class="mono" fill="#0f172a">outputs/matrix_checks.csv</text>
+        <text x="860" y="386" font-size="11" class="mono" fill="#526074">Pinned: 8ddbd6302e603…</text>
+        <text x="860" y="402" font-size="11" class="mono" fill="#15803d">Current: 8ddbd6302e603…</text>
       
-        <text x="52" y="438" font-size="12.5" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="230" y="438" font-size="13" font-weight="700" fill="#0f172a">Satorra-Bentler Scaled Difference Checks</text>
-        <rect x="355" y="423" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="394" y="438" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="465" y="438" font-size="12" class="mono" fill="#0f172a">outputs/satorra_printed.csv</text>
-        <text x="760" y="434" font-size="11.5" class="mono" fill="#526074">Pinned: a2021e06de1f9…</text>
-        <text x="760" y="451" font-size="11.5" class="mono" fill="#b91c1c">Current: a2021e06de1f9…</text>
+        <text x="52" y="438" font-size="12" class="mono" fill="#0f172a">ch3-cfa-models</text>
+        <text x="236" y="438" font-size="12.5" font-weight="700" fill="#0f172a">Satorra-Bentler Scaled Differ…</text>
+        <rect x="492" y="423" width="78" height="22" rx="11" fill="#dcfce7"/>
+        <text x="531" y="438" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
+        <text x="590" y="438" font-size="11.5" class="mono" fill="#0f172a">outputs/satorra_printed.csv</text>
+        <text x="860" y="434" font-size="11" class="mono" fill="#526074">Pinned: a2021e06de1f9…</text>
+        <text x="860" y="450" font-size="11" class="mono" fill="#15803d">Current: a2021e06de1f9…</text>
       
-        <text x="52" y="492" font-size="12.5" class="mono" fill="#0f172a">ch4-rivals-validity</text>
-        <text x="230" y="492" font-size="13" font-weight="700" fill="#0f172a">Rival Model AIC Parsimony Ranking</text>
-        <rect x="355" y="477" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="394" y="492" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="465" y="492" font-size="12" class="mono" fill="#0f172a">outputs/comparison.csv</text>
-        <text x="760" y="488" font-size="11.5" class="mono" fill="#526074">Pinned: 173c644cf29c7…</text>
-        <text x="760" y="505" font-size="11.5" class="mono" fill="#b91c1c">Current: 173c644cf29c7…</text>
+        <text x="52" y="486" font-size="12" class="mono" fill="#0f172a">ch4-rivals-validity</text>
+        <text x="236" y="486" font-size="12.5" font-weight="700" fill="#0f172a">Rival Model AIC Parsimony Ran…</text>
+        <rect x="492" y="471" width="78" height="22" rx="11" fill="#dcfce7"/>
+        <text x="531" y="486" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
+        <text x="590" y="486" font-size="11.5" class="mono" fill="#0f172a">outputs/comparison.csv</text>
+        <text x="860" y="482" font-size="11" class="mono" fill="#526074">Pinned: 173c644cf29c7…</text>
+        <text x="860" y="498" font-size="11" class="mono" fill="#15803d">Current: 173c644cf29c7…</text>
       
 
-    <text x="36" y="454" font-size="15" font-weight="700" fill="#0f172a">Declared Compute &amp; Simulation Jobs</text>
-    <rect x="36" y="466" width="1128" height="100" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
-    <rect x="36" y="466" width="1128" height="32" rx="12" fill="#f1f5f9"/>
-    <text x="52" y="487" font-size="11" font-weight="700" fill="#526074">JOB ID</text>
-    <text x="230" y="487" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
-    <text x="410" y="487" font-size="11" font-weight="700" fill="#526074">COVERAGE</text>
-    <text x="560" y="487" font-size="11" font-weight="700" fill="#526074">COMMAND</text>
-    <text x="920" y="487" font-size="11" font-weight="700" fill="#526074">STATUS</text>
+    <text x="36" y="564" font-size="15" font-weight="700" fill="#0f172a">Declared Compute &amp; Simulation Jobs</text>
+    <rect x="36" y="576" width="1128" height="92" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
+    <rect x="36" y="576" width="1128" height="32" rx="12" fill="#f1f5f9"/>
+    <text x="52" y="597" font-size="11" font-weight="700" fill="#526074">JOB ID</text>
+    <text x="236" y="597" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
+    <text x="450" y="597" font-size="11" font-weight="700" fill="#526074">COVERAGE</text>
+    <text x="590" y="597" font-size="11" font-weight="700" fill="#526074">COMMAND</text>
+    <text x="920" y="597" font-size="11" font-weight="700" fill="#526074">STATUS</text>
     
-        <text x="52" y="515" font-size="12.5" class="mono" fill="#0f172a">fit-models-r</text>
-        <text x="230" y="515" font-size="12.5" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="410" y="515" font-size="13" font-weight="700" fill="#15803d">9 of 9</text>
-        <text x="560" y="515" font-size="12" class="mono" fill="#0f172a">Rscript simulation/fit_models.R out</text>
-        <text x="920" y="515" font-size="12" fill="#526074">Run with --approve</text>
+        <text x="52" y="628" font-size="12.5" class="mono" fill="#0f172a">fit-models-r</text>
+        <text x="236" y="628" font-size="12.5" class="mono" fill="#0f172a">ch3-cfa-models</text>
+        <text x="450" y="628" font-size="13" font-weight="700" fill="#15803d">9 of 9</text>
+        <text x="590" y="628" font-size="12" class="mono" fill="#0f172a">Rscript simulation/fit_models.R out</text>
+        <text x="920" y="628" font-size="12" fill="#526074">Run with --approve</text>
       
   
 </svg>

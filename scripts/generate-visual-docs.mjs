@@ -184,60 +184,66 @@ async function main() {
 
   // 2. Staleness & Compute SVG
   const bindings = chapters.flatMap((ch) => ch.staleness.bindings.map((b) => ({ chapterId: ch.id, ...b })));
+  const rowH = 48;
+  const bindingsBoxH = Math.max(96, 42 + bindings.length * rowH);
   const bRows = bindings
     .map((b, i) => {
-      const y = 330 + i * 54;
+      const y = 342 + i * rowH;
       const pc = pillColor(b.state);
+      const curColor = b.state === "in_sync" ? "#15803d" : "#b91c1c";
       return `
-        <text x="52" y="${y}" font-size="12.5" class="mono" fill="#0f172a">${esc(b.chapterId)}</text>
-        <text x="230" y="${y}" font-size="13" font-weight="700" fill="#0f172a">${esc(b.exhibit)}</text>
-        <rect x="355" y="${y - 15}" width="78" height="22" rx="11" fill="${pc.bg}"/>
-        <text x="394" y="${y}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${pc.fg}">${esc(b.state.toUpperCase())}</text>
-        <text x="465" y="${y}" font-size="12" class="mono" fill="#0f172a">${esc(b.output_files.join(", "))}</text>
-        <text x="760" y="${y - 4}" font-size="11.5" class="mono" fill="#526074">Pinned: ${esc(trunc(b.pinned_output_sha256 || "unpinned", 14))}</text>
-        <text x="760" y="${y + 13}" font-size="11.5" class="mono" fill="#b91c1c">Current: ${esc(trunc(b.current_output_sha256 || "missing", 14))}</text>
+        <text x="52" y="${y}" font-size="12" class="mono" fill="#0f172a">${esc(trunc(b.chapterId, 22))}</text>
+        <text x="236" y="${y}" font-size="12.5" font-weight="700" fill="#0f172a">${esc(trunc(b.exhibit, 30))}</text>
+        <rect x="492" y="${y - 15}" width="78" height="22" rx="11" fill="${pc.bg}"/>
+        <text x="531" y="${y}" text-anchor="middle" font-size="10" font-weight="700" fill="${pc.fg}">${esc(b.state.toUpperCase())}</text>
+        <text x="590" y="${y}" font-size="11.5" class="mono" fill="#0f172a">${esc(trunc(b.output_files.join(", "), 30))}</text>
+        <text x="860" y="${y - 4}" font-size="11" class="mono" fill="#526074">Pinned: ${esc(trunc(b.pinned_output_sha256 || "unpinned", 14))}</text>
+        <text x="860" y="${y + 12}" font-size="11" class="mono" fill="${curColor}">Current: ${esc(trunc(b.current_output_sha256 || "missing", 14))}</text>
       `;
     })
     .join("");
 
+  const jobsHeaderY = 286 + bindingsBoxH + 44;
+  const jobsBoxY = jobsHeaderY + 12;
   const jRows = (manifest.jobs || [])
     .map((j, i) => {
-      const y = 515 + i * 44;
+      const y = jobsBoxY + 52 + i * 40;
       return `
         <text x="52" y="${y}" font-size="12.5" class="mono" fill="#0f172a">${esc(j.id)}</text>
-        <text x="230" y="${y}" font-size="12.5" class="mono" fill="#0f172a">${esc(j.chapter)}</text>
-        <text x="410" y="${y}" font-size="13" font-weight="700" fill="#15803d">${esc(`${j.run_count ?? 0} of ${j.design_count ?? 0}`)}</text>
-        <text x="560" y="${y}" font-size="12" class="mono" fill="#0f172a">${esc((j.command || []).join(" "))}</text>
+        <text x="236" y="${y}" font-size="12.5" class="mono" fill="#0f172a">${esc(j.chapter)}</text>
+        <text x="450" y="${y}" font-size="13" font-weight="700" fill="#15803d">${esc(`${j.run_count ?? 0} of ${j.design_count ?? 0}`)}</text>
+        <text x="590" y="${y}" font-size="12" class="mono" fill="#0f172a">${esc((j.command || []).join(" "))}</text>
         <text x="920" y="${y}" font-size="12" fill="#526074">${esc(j.last_run_at || "Run with --approve")}</text>
       `;
     })
     .join("");
 
+  const stalenessHeight = Math.max(620, jobsBoxY + 115);
   const stalenessBody = `
     <text x="36" y="274" font-size="15" font-weight="700" fill="#0f172a">Exhibit-to-Output Freshness Bindings</text>
-    <rect x="36" y="286" width="1128" height="110" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
+    <rect x="36" y="286" width="1128" height="${bindingsBoxH}" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
     <rect x="36" y="286" width="1128" height="32" rx="12" fill="#f1f5f9"/>
     <text x="52" y="307" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
-    <text x="230" y="307" font-size="11" font-weight="700" fill="#526074">EXHIBIT</text>
-    <text x="360" y="307" font-size="11" font-weight="700" fill="#526074">STATE</text>
-    <text x="465" y="307" font-size="11" font-weight="700" fill="#526074">OUTPUT FILES</text>
-    <text x="760" y="307" font-size="11" font-weight="700" fill="#526074">PINNED VS CURRENT SHA-256</text>
+    <text x="236" y="307" font-size="11" font-weight="700" fill="#526074">EXHIBIT</text>
+    <text x="498" y="307" font-size="11" font-weight="700" fill="#526074">STATE</text>
+    <text x="590" y="307" font-size="11" font-weight="700" fill="#526074">OUTPUT FILES</text>
+    <text x="860" y="307" font-size="11" font-weight="700" fill="#526074">PINNED VS CURRENT SHA-256</text>
     ${bRows}
 
-    <text x="36" y="454" font-size="15" font-weight="700" fill="#0f172a">Declared Compute &amp; Simulation Jobs</text>
-    <rect x="36" y="466" width="1128" height="100" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
-    <rect x="36" y="466" width="1128" height="32" rx="12" fill="#f1f5f9"/>
-    <text x="52" y="487" font-size="11" font-weight="700" fill="#526074">JOB ID</text>
-    <text x="230" y="487" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
-    <text x="410" y="487" font-size="11" font-weight="700" fill="#526074">COVERAGE</text>
-    <text x="560" y="487" font-size="11" font-weight="700" fill="#526074">COMMAND</text>
-    <text x="920" y="487" font-size="11" font-weight="700" fill="#526074">STATUS</text>
+    <text x="36" y="${jobsHeaderY}" font-size="15" font-weight="700" fill="#0f172a">Declared Compute &amp; Simulation Jobs</text>
+    <rect x="36" y="${jobsBoxY}" width="1128" height="92" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
+    <rect x="36" y="${jobsBoxY}" width="1128" height="32" rx="12" fill="#f1f5f9"/>
+    <text x="52" y="${jobsBoxY + 21}" font-size="11" font-weight="700" fill="#526074">JOB ID</text>
+    <text x="236" y="${jobsBoxY + 21}" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
+    <text x="450" y="${jobsBoxY + 21}" font-size="11" font-weight="700" fill="#526074">COVERAGE</text>
+    <text x="590" y="${jobsBoxY + 21}" font-size="11" font-weight="700" fill="#526074">COMMAND</text>
+    <text x="920" y="${jobsBoxY + 21}" font-size="11" font-weight="700" fill="#526074">STATUS</text>
     ${jRows}
   `;
 
   await writeFile(
     join(OUT_DIR, `${PREFIX}02-staleness.svg`),
-    frameSvg({ title: manifest.title, subtitle, activeTab: "staleness", engineText, kpis, body: stalenessBody, height: 610 }),
+    frameSvg({ title: manifest.title, subtitle, activeTab: "staleness", engineText, kpis, body: stalenessBody, height: stalenessHeight }),
     "utf8",
   );
 
@@ -301,16 +307,16 @@ async function main() {
     <rect x="36" y="556" width="1128" height="106" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
     <rect x="36" y="556" width="1128" height="32" rx="12" fill="#f1f5f9"/>
     <text x="52" y="577" font-size="11" font-weight="700" fill="#526074">BLOCKER ID</text>
-    <text x="210" y="577" font-size="11" font-weight="700" fill="#526074">SOURCE → FALLBACK</text>
-    <text x="450" y="577" font-size="11" font-weight="700" fill="#526074">SUFFICIENT STATISTICS</text>
-    <text x="770" y="577" font-size="11" font-weight="700" fill="#526074">HUMAN DECISION</text>
+    <text x="246" y="577" font-size="11" font-weight="700" fill="#526074">SOURCE → FALLBACK</text>
+    <text x="500" y="577" font-size="11" font-weight="700" fill="#526074">SUFFICIENT STATISTICS</text>
+    <text x="790" y="577" font-size="11" font-weight="700" fill="#526074">HUMAN DECISION</text>
     ${
       blk
         ? `
-      <text x="52" y="616" font-size="12" class="mono" fill="#0f172a">${esc(blk.id)}</text>
-      <text x="210" y="616" font-size="12" font-weight="600" fill="#0f172a">${esc(trunc(`${blk.source_path} → ${blk.fallback}`, 36))}</text>
-      <text x="450" y="616" font-size="12" fill="#15803d">${esc(trunc(blk.sufficient_statistics?.what || "Yes", 42))}</text>
-      <text x="770" y="616" font-size="12" fill="#0f172a">${esc(trunc(blk.decision?.summary || "", 52))}</text>
+      <text x="52" y="616" font-size="11.5" class="mono" fill="#0f172a">${esc(trunc(blk.id, 24))}</text>
+      <text x="246" y="616" font-size="12" font-weight="600" fill="#0f172a">${esc(trunc(`${blk.source_path} → ${blk.fallback}`, 34))}</text>
+      <text x="500" y="616" font-size="12" fill="#15803d">${esc(trunc(blk.sufficient_statistics?.what || "Yes", 38))}</text>
+      <text x="790" y="616" font-size="12" fill="#0f172a">${esc(trunc(blk.decision?.summary || "", 48))}</text>
     `
         : ""
     }
