@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+import { resolve } from "node:path";
+import { exportDossier } from "../src/dossier.mjs";
+import { importVibeMathStudy, initProject } from "../src/manifest.mjs";
+import {
+  getProjectStatus,
+  runChecks,
+  runDeclaredJob,
+  verifyChapter,
+} from "../src/orchestrator.mjs";
+import { PubBugAdapter } from "../src/pubbug-adapter.mjs";
+import { startUiServer } from "../src/server.mjs";
+
+const USAGE = [
+  "thesis-check — Local-first dissertation verification workbench (powered by PubBug)",
+  "",
+  "Usage:",
+  "  thesis-check init [dir] [--mode author_draft|external_replication] [--pubbug <path>] [--force]",
+  "  thesis-check status [dir] [--json]",
+  "  thesis-check check [chapter-id] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
+  "  thesis-check verify-chapter <chapter-id> [--dir <dir>] [--json]",
+  "  thesis-check run <job-id> [--dir <dir>] --approve [--json]",
+  "  thesis-check export [--dir <dir>] [--out <file>]",
+  "  thesis-check import-vibemath <study-dir> [--out <dir>]",
+  "  thesis-check ui [--dir <dir>] [--port <4321>]",
+].join("\n");
+
+const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--port"]);
+
+function getFlag(argv, name) {
+  const idx = argv.indexOf(name);
+  if (idx < 0 || idx + 1 >= argv.length) return undefined;
+  return argv[idx + 1];
+}
+
+function getPositional(argv) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const tok = argv[i];
+    if (VALUE_FLAGS.has(tok)) {
+      i++;
+      continue;
+    }
+    if (tok.startsWith("--")) continue;
+    out.push(tok);
+  }
+  return out;
+}
+
+function printStatusTable(status) {
+  const { manifest, chapters, summary } = status;
+  console.log(`${manifest.title}  [${manifest.mode}]`);
+  console.log(
+    `Verified: ${summary.verified}/${summary.totalChapters} | Stale: ${summary.stale} | Drafting/Ready: ${summary.drafting + summary.ready} | Planned: ${summary.planned} | Open disagreements: ${summary.openDisagreements}\n`,
+  );
+  for (const ch of chapters) {
+    const badge = ch.status.toUpperCase().padEnd(8);
+    const staleNote =
+      ch.staleness.staleCount > 0 ? ` [${ch.staleness.staleCount} stale exhibit(s)]` : "";
+    const disNote =
+      ch.openDisagreements > 0 ? ` [${ch.openDisagreements} open disagreement(s)]` : "";
+    console.log(`  ${badge}  ${ch.id.padEnd(18)}  ${ch.title}${staleNote}${disNote}`);
+  }
+}
+
+export async function runCli(argv) {
+  const [cmd, ...rest] = argv;
+  if (!cmd || cmd === "--help" || cmd === "-h") {
+    console.log(USAGE);
+    return 0;
+  }
+
+  const pos = getPositional(rest);
+  const jsonMode = rest.includes("--json");
+  const dirFlag = getFlag(rest, "--dir");
+  const pubbugBin = getFlag(rest, "--pubbug");
+
+  if (cmd === "init") {
+    const targetDir = resolve(dirFlag || pos[0] || process.cwd());
+    const mode = getFlag(rest, "--mode") || "author_draft";
+    const force = rest.includes("--force");
+    const adapter = new PubBugAdapter({ pubbugBin: pubbugBin || "auto" });
+    const res = await initProject(targetDir, { mode, pubbugBin: pubbugBin || "auto", force, adapter });
+    if (jsonMode) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Initialized ${res.manifestPath} (${res.manifest.chapters.length} chapter(s), mode=${res.manifest.mode})`);
+    }
+    return 0;
+  }
+
+  if (cmd === "status") {
+    const targetDir = resolve(dirFlag || pos[0] || process.cwd());
+    const status = await getProjectStatus(targetDir);
+    if (jsonMode) {
+      console.log(JSON.stringify(status, null, 2));
+    } else {
+      printStatusTable(status);
+    }
+    return status.validation.valid ? 0 : 2;
+  }
+
+  if (cmd === "check") {
+    const targetDir = resolve(dirFlag || process.cwd());
+    const chapterId = pos[0] || null;
+    const useCache = !rest.includes("--no-cache");
+    const report = await runChecks(targetDir, { chapterId, useCache, pubbugBin });
+    if (jsonMode) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(
+        `Checked ${report.chapters.filter((c) => !c.skipped).length} chapter(s) with PubBug ${report.engine.pubbugVersion} (${report.engine.engineHash})`,
+      );
+      for (const ch of report.chapters) {
+        const tag = ch.skipped
+          ? "SKIPPED "
+          : ch.totalFlags > 0 || ch.staleness.staleCount > 0
+            ? "FLAGS   "
+            : "CLEAN   ";
+        const cacheTag = ch.cached ? " (cached)" : "";
+        console.log(
+          `  ${tag}  ${ch.chapterId.padEnd(18)}  flags=${ch.totalFlags}  stale=${ch.staleness.staleCount}${cacheTag}`,
+        );
+      }
+      if (report.rollup.sampleAlerts.length > 0) {
+        console.log("\nCross-chapter sample alerts:");
+        for (const alert of report.rollup.sampleAlerts) {
+          console.log(`  - ${alert.message}`);
+        }
+      }
+    }
+    const hasIssues =
+      report.rollup.totalFlags > 0 ||
+      report.rollup.totalStaleBindings > 0 ||
+      report.rollup.sampleAlerts.length > 0;
+    return hasIssues ? 2 : 0;
+  }
+
+  if (cmd === "verify-chapter") {
+    const chapterId = pos[0];
+    if (!chapterId) {
+      console.error("Usage: thesis-check verify-chapter <chapter-id> [--dir <dir>]");
+      return 1;
+    }
+    const targetDir = resolve(dirFlag || process.cwd());
+    const res = await verifyChapter(targetDir, chapterId);
+    if (jsonMode) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(
+        `Verified ${res.chapterId} (pinned ${res.pinnedBindings} exhibit binding(s), source=${res.verifiedSourceSha256.slice(0, 12)})`,
+      );
+    }
+    return 0;
+  }
+
+  if (cmd === "run") {
+    const jobId = pos[0];
+    if (!jobId) {
+      console.error("Usage: thesis-check run <job-id> [--dir <dir>] --approve");
+      return 1;
+    }
+    const targetDir = resolve(dirFlag || process.cwd());
+    const approve = rest.includes("--approve");
+    const log = await runDeclaredJob(targetDir, jobId, { approve });
+    if (jsonMode) {
+      console.log(JSON.stringify(log, null, 2));
+    } else {
+      console.log(
+        `Job ${log.jobId} exited ${log.exitCode} (outputsChanged=${log.outputsChanged}, staleChapters=[${log.staleChapters.join(", ")}])`,
+      );
+    }
+    return log.exitCode === 0 ? 0 : 1;
+  }
+
+  if (cmd === "export") {
+    const targetDir = resolve(dirFlag || process.cwd());
+    const outPath = getFlag(rest, "--out") || "VERIFICATION-APPENDIX.md";
+    const res = await exportDossier(targetDir, outPath);
+    if (jsonMode) {
+      console.log(JSON.stringify({ outPath: res.outPath, bytes: Buffer.byteLength(res.markdown) }, null, 2));
+    } else {
+      console.log(`Wrote verification dossier to ${res.outPath}`);
+    }
+    return 0;
+  }
+
+  if (cmd === "import-vibemath") {
+    const studyDir = pos[0];
+    if (!studyDir) {
+      console.error("Usage: thesis-check import-vibemath <study-dir> [--out <dir>]");
+      return 1;
+    }
+    const outDir = getFlag(rest, "--out");
+    const res = await importVibeMathStudy(studyDir, { outDir });
+    if (jsonMode) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`Imported vibe-math study into ${res.manifestPath} (${res.manifest.chapters.length} part(s))`);
+    }
+    return 0;
+  }
+
+  if (cmd === "ui") {
+    const targetDir = resolve(dirFlag || pos[0] || process.cwd());
+    const port = Number(getFlag(rest, "--port") || 4321);
+    const { url } = await startUiServer(targetDir, { port, pubbugBin });
+    console.log(`Thesis Workbench UI running locally at ${url}`);
+    console.log("100% local loopback only (127.0.0.1). Press Ctrl+C to stop.");
+    return null;
+  }
+
+  console.error(`Unknown command "${cmd}".\n\n${USAGE}`);
+  return 1;
+}
+
+if (import.meta.url === new URL(process.argv[1], "file://").href || process.argv[1]?.endsWith("thesis-check.mjs")) {
+  runCli(process.argv.slice(2))
+    .then((code) => {
+      if (typeof code === "number") process.exitCode = code;
+    })
+    .catch((err) => {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exitCode = 1;
+    });
+}

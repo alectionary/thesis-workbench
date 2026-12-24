@@ -1,0 +1,301 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { exportDossier } from "../src/dossier.mjs";
+import { importVibeMathStudy, initProject, loadManifest, saveManifest } from "../src/manifest.mjs";
+import {
+  getProjectStatus,
+  runChecks,
+  runDeclaredJob,
+  verifyChapter,
+} from "../src/orchestrator.mjs";
+import { PubBugAdapter } from "../src/pubbug-adapter.mjs";
+import { createWorkbenchHandler } from "../src/server.mjs";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function resolveTestPubBugBin() {
+  const candidates = [
+    process.env.PUBBUG_BIN,
+    path.resolve(REPO_ROOT, "..", "alectionary-pubbug-engine-seam", "bin", "pubbug.mjs"),
+    path.resolve(REPO_ROOT, "..", "pubbug", "bin", "pubbug.mjs"),
+    path.resolve(REPO_ROOT, "..", "alectionary-pubbug", "bin", "pubbug.mjs"),
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return null;
+}
+
+const ENGINE_SEAM_PUBBUG = resolveTestPubBugBin();
+
+function makeTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+async function invokeHandler(handler, method, urlPath, bodyObj) {
+  const bodyStr = bodyObj !== undefined ? JSON.stringify(bodyObj) : "";
+  const req = {
+    method,
+    url: urlPath,
+    async *[Symbol.asyncIterator]() {
+      if (bodyStr) yield Buffer.from(bodyStr, "utf8");
+    },
+  };
+  let statusCode = 200;
+  let headers = {};
+  let payload = "";
+  const res = {
+    writeHead(code, hdrs) {
+      statusCode = code;
+      headers = hdrs || {};
+    },
+    end(chunk) {
+      if (chunk) payload += String(chunk);
+    },
+  };
+  await handler(req, res);
+  return { statusCode, headers, body: payload };
+}
+
+test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam", async () => {
+  assert.ok(fs.existsSync(ENGINE_SEAM_PUBBUG), `Expected local PubBug CLI at ${ENGINE_SEAM_PUBBUG}`);
+  const dir = makeTempDir("thesis-wb-e2e-");
+
+  try {
+    fs.mkdirSync(path.join(dir, "chapters"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "outputs"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "code"), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(dir, "chapters", "ch1-methods.txt"),
+      "Chapter 1: Methods\n\nWe enrolled N = 412 participants; 206 of 412 (50.0%) were in treatment.\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "chapters", "ch2-results.txt"),
+      "Chapter 2: Results\n\nIn the subsample (N = 398), the primary test gave t(38) = 4.20, p = 0.45.\n",
+      "utf8",
+    );
+    fs.writeFileSync(path.join(dir, "outputs", "grid.csv"), "cond,rmsea\n1,0.041\n", "utf8");
+    fs.writeFileSync(
+      path.join(dir, "code", "update_output.mjs"),
+      'import fs from "node:fs"; fs.writeFileSync("outputs/grid.csv", "cond,rmsea\\n1,0.048\\n");\n',
+      "utf8",
+    );
+
+    const adapter = new PubBugAdapter({ pubbugBin: ENGINE_SEAM_PUBBUG });
+    const initRes = await initProject(dir, {
+      mode: "author_draft",
+      pubbugBin: ENGINE_SEAM_PUBBUG,
+      adapter,
+    });
+    assert.equal(initRes.manifest.chapters.length, 2);
+
+    // Add a planned chapter, exhibit binding, compute job, and expected sample invariant
+    const { manifest } = await loadManifest(dir);
+    manifest.chapters[1].bindings.push({
+      exhibit: "Table 2.1",
+      produced_by_job: "sim-grid",
+      output_files: ["outputs/grid.csv"],
+      pinned_output_sha256: "",
+    });
+    manifest.chapters.push({
+      id: "ch3-discussion",
+      title: "Chapter 3: Discussion",
+      status: "planned",
+      sources: [],
+      supplements: [],
+      checks: ["inventory", "audit"],
+      bindings: [],
+      lean_dirs: [],
+    });
+    manifest.jobs.push({
+      id: "sim-grid",
+      chapter: manifest.chapters[1].id,
+      runtime: "local_shell",
+      command: [process.execPath, "code/update_output.mjs"],
+      inputs: ["code/update_output.mjs"],
+      outputs: ["outputs/grid.csv"],
+      design_count: 10,
+      run_count: 10,
+      seeds_detected: false,
+    });
+    manifest.invariants.expected_samples.push({
+      label: "Primary cohort",
+      n: 412,
+      chapters: [manifest.chapters[0].id, manifest.chapters[1].id],
+    });
+    await saveManifest(dir, manifest);
+
+    // 1. Run full check: ch1 clean, ch2 catches Statcheck mismatch, ch3 skipped (planned), cross-chapter N-drift caught
+    const firstRun = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
+    assert.match(firstRun.engine.engineHash, /^[a-f0-9]{16}$/);
+    const ch1Run = firstRun.chapters.find((c) => c.chapterId === manifest.chapters[0].id);
+    const ch2Run = firstRun.chapters.find((c) => c.chapterId === manifest.chapters[1].id);
+    const ch3Run = firstRun.chapters.find((c) => c.chapterId === "ch3-discussion");
+
+    assert.equal(ch1Run.totalFlags, 0);
+    assert.ok(ch2Run.totalFlags >= 1, "Chapter 2 should flag t(38)=4.20, p=0.45");
+    assert.equal(ch3Run.skipped, true);
+    assert.equal(firstRun.rollup.sampleAlerts.length, 1);
+    assert.equal(firstRun.rollup.sampleAlerts[0].chapterId, manifest.chapters[1].id);
+
+    // 2. Second run hits content-addressed cache
+    const secondRun = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
+    assert.equal(secondRun.chapters[0].cached, true);
+    assert.equal(secondRun.chapters[1].cached, true);
+
+    // 3. Verify Chapter 2 (pins grid.csv hash), then run job with --approve => flips Chapter 2 to stale
+    const ver = await verifyChapter(dir, manifest.chapters[1].id);
+    assert.equal(ver.status, "verified");
+    assert.equal(ver.pinnedBindings, 1);
+
+    await assert.rejects(
+      () => runDeclaredJob(dir, "sim-grid", { approve: false }),
+      /without explicit approval/i,
+    );
+
+    const jobLog = await runDeclaredJob(dir, "sim-grid", { approve: true });
+    assert.equal(jobLog.exitCode, 0);
+    assert.equal(jobLog.outputsChanged, true);
+    assert.deepEqual(jobLog.staleChapters, [manifest.chapters[1].id]);
+
+    const statusAfterJob = await getProjectStatus(dir);
+    const ch2Status = statusAfterJob.chapters.find((c) => c.id === manifest.chapters[1].id);
+    assert.equal(ch2Status.status, "stale");
+    assert.equal(ch2Status.staleness.staleCount, 1);
+
+    // 4. Export Committee Dossier
+    const dossier = await exportDossier(dir, "VERIFICATION-APPENDIX.md");
+    assert.ok(fs.existsSync(dossier.outPath));
+    assert.match(dossier.markdown, /Dissertation Verification & Reproducibility Appendix/);
+    assert.match(dossier.markdown, /Explicit Unchecked Scope & Limitations/);
+    assert.match(dossier.markdown, /ch3-discussion/);
+
+    // 5. Verify local UI HTTP handler endpoints
+    const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
+    const htmlRes = await invokeHandler(handler, "GET", "/");
+    assert.equal(htmlRes.statusCode, 200);
+    assert.match(htmlRes.body, /Thesis Workbench/);
+
+    const stateRes = await invokeHandler(handler, "GET", "/api/state");
+    assert.equal(stateRes.statusCode, 200);
+    const stateJson = JSON.parse(stateRes.body);
+    assert.equal(stateJson.summary.stale, 1);
+
+    const disRes = await invokeHandler(handler, "POST", "/api/disagreements", {
+      id: "dis-ch2-t",
+      chapter: manifest.chapters[1].id,
+      exhibit: "Inline prose",
+      reported: "p = 0.45",
+      computed: "p < 0.001",
+      status: "fixed_in_prose",
+      resolution: "Typo corrected to p < 0.001",
+    });
+    assert.equal(disRes.statusCode, 200);
+    assert.equal(JSON.parse(disRes.body).disagreements.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("monolithic dissertation init + per-chapter --chapter filtering via PubBug engine seam", async () => {
+  const dir = makeTempDir("thesis-wb-mono-");
+  try {
+    fs.writeFileSync(
+      path.join(dir, "main.txt"),
+      [
+        "Chapter 1: Intro",
+        "",
+        "Pilot check: 10 of 20 (50.0%) passed.",
+        "\f",
+        "Chapter 2: Analysis",
+        "",
+        "Primary check: 3 of 8 (75.0%) passed.",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const adapter = new PubBugAdapter({ pubbugBin: ENGINE_SEAM_PUBBUG });
+    const initRes = await initProject(dir, { pubbugBin: ENGINE_SEAM_PUBBUG, adapter });
+    assert.equal(initRes.manifest.chapters.length, 2);
+    assert.ok(initRes.manifest.chapters[0].segment_id);
+    assert.ok(initRes.manifest.chapters[1].segment_id);
+
+    // Check only Chapter 1: should audit only segment 1 and stay clean (0 flags)
+    const ch1Only = await runChecks(dir, {
+      chapterId: initRes.manifest.chapters[0].id,
+      pubbugBin: ENGINE_SEAM_PUBBUG,
+    });
+    assert.equal(ch1Only.chapters.length, 1);
+    assert.equal(ch1Only.chapters[0].totalFlags, 0);
+
+    // Check only Chapter 2: should catch the 3 of 8 (75.0%) arithmetic discrepancy
+    const ch2Only = await runChecks(dir, {
+      chapterId: initRes.manifest.chapters[1].id,
+      pubbugBin: ENGINE_SEAM_PUBBUG,
+    });
+    assert.equal(ch2Only.chapters.length, 1);
+    assert.ok(ch2Only.chapters[0].totalFlags >= 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("importVibeMathStudy converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml to thesis.yaml", async () => {
+  const dir = makeTempDir("thesis-wb-vm-");
+  try {
+    fs.writeFileSync(
+      path.join(dir, "REPLICATION-PLAN.yaml"),
+      [
+        "schema_version: 1",
+        'dissertation: "Example (2024). Simulation Thesis."',
+        'source_locator: "sources/thesis.pdf"',
+        "parts:",
+        "  - id: ch4-grid",
+        "    kind: condition",
+        '    label: "Chapter 4 simulation grid"',
+        "    design_count: 208",
+        "    run_count: 208",
+        "    status: replicated",
+        '    evidence: "results/grid.csv"',
+        "  - id: ch5-empirical",
+        "    kind: analysis",
+        '    label: "Chapter 5 empirical analysis"',
+        "    status: input_unavailable",
+        "    limit_kind: input_unavailable",
+        '    reason: "Restricted survey dataset not archived"',
+      ].join("\n"),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "DISAGREEMENTS.yaml"),
+      [
+        "disagreements:",
+        "  - id: dis-1",
+        "    part: ch4-grid",
+        '    location: "Table 4.2"',
+        '    source_value: "0.052"',
+        '    our_value: "0.059"',
+        '    conclusion: "explained"',
+      ].join("\n"),
+      "utf8",
+    );
+
+    const imported = await importVibeMathStudy(dir);
+    assert.equal(imported.manifest.mode, "external_replication");
+    assert.equal(imported.manifest.chapters.length, 2);
+    assert.equal(imported.manifest.chapters[0].status, "verified");
+    assert.equal(imported.manifest.blockers.length, 1);
+    assert.equal(imported.manifest.jobs.length, 1);
+    assert.equal(imported.manifest.jobs[0].design_count, 208);
+    assert.equal(imported.manifest.disagreements.length, 1);
+    assert.equal(imported.manifest.disagreements[0].status, "explained");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

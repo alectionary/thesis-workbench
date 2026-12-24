@@ -1,0 +1,613 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import {
+  computeChapterCacheKey,
+  evaluateChapterStaleness,
+  hashFilesCombined,
+  sha256File,
+} from "./hash-graph.mjs";
+import { loadManifest, saveManifest, validateManifest } from "./manifest.mjs";
+import { PubBugAdapter } from "./pubbug-adapter.mjs";
+
+const execFileAsync = promisify(execFile);
+
+const SAMPLE_N_RE = /\b[Nn]\s*=\s*(\d{2,7})\b/g;
+
+function extractSampleSizesFromText(text) {
+  const counts = new Map();
+  for (const match of String(text || "").matchAll(SAMPLE_N_RE)) {
+    const n = Number(match[1]);
+    if (Number.isInteger(n) && n >= 10) {
+      counts.set(n, (counts.get(n) || 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .map(([n, occurrences]) => ({ n, occurrences }))
+    .sort((a, b) => b.occurrences - a.occurrences || b.n - a.n);
+}
+
+async function ensureStateDirs(projectDir) {
+  const base = join(resolve(projectDir), ".thesis-check");
+  await mkdir(join(base, "cache"), { recursive: true });
+  await mkdir(join(base, "inventories"), { recursive: true });
+  await mkdir(join(base, "jobs"), { recursive: true });
+  await mkdir(join(base, "snapshots"), { recursive: true });
+  return base;
+}
+
+export async function getProjectStatus(projectDir) {
+  const rootDir = resolve(projectDir);
+  const { manifestPath, manifest } = await loadManifest(rootDir);
+  const validation = validateManifest(manifest);
+
+  const chapterStatuses = [];
+  for (const ch of manifest.chapters) {
+    const staleness = await evaluateChapterStaleness(rootDir, ch);
+    const openDisagreements = manifest.disagreements.filter(
+      (d) => d.chapter === ch.id && d.status === "open",
+    ).length;
+    const chapterBlockers = manifest.blockers.filter((b) => b.chapter === ch.id).length;
+
+    const effectiveStatus =
+      ch.status === "planned"
+        ? "planned"
+        : staleness.isStale
+          ? "stale"
+          : ch.status;
+
+    chapterStatuses.push({
+      id: ch.id,
+      title: ch.title,
+      status: effectiveStatus,
+      declaredStatus: ch.status,
+      sources: ch.sources,
+      supplements: ch.supplements,
+      checks: ch.checks,
+      staleness,
+      openDisagreements,
+      blockers: chapterBlockers,
+      verifiedAt: ch.verified_at || null,
+    });
+  }
+
+  // Load last rollup report if available
+  const lastReportPath = join(rootDir, ".thesis-check", "last-check.json");
+  let lastCheck = null;
+  if (existsSync(lastReportPath)) {
+    try {
+      lastCheck = JSON.parse(await readFile(lastReportPath, "utf8"));
+    } catch {
+      lastCheck = null;
+    }
+  }
+
+  return {
+    projectDir: rootDir,
+    manifestPath,
+    manifest,
+    validation,
+    chapters: chapterStatuses,
+    lastCheck,
+    summary: {
+      totalChapters: chapterStatuses.length,
+      verified: chapterStatuses.filter((c) => c.status === "verified").length,
+      stale: chapterStatuses.filter((c) => c.status === "stale").length,
+      drafting: chapterStatuses.filter((c) => c.status === "drafting").length,
+      ready: chapterStatuses.filter((c) => c.status === "ready").length,
+      planned: chapterStatuses.filter((c) => c.status === "planned").length,
+      openDisagreements: manifest.disagreements.filter((d) => d.status === "open").length,
+      totalBlockers: manifest.blockers.length,
+    },
+  };
+}
+
+function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
+  const exhibits = [];
+  const statements = [];
+  const seeds = [];
+  const sampleAlerts = [];
+
+  for (const run of chapterRuns) {
+    const inv = run.inventory;
+    if (inv) {
+      for (const item of inv.items || []) {
+        exhibits.push({ ...item, thesisChapterId: run.chapterId });
+      }
+      for (const st of inv.statements || []) {
+        statements.push({ ...st, thesisChapterId: run.chapterId });
+      }
+      for (const seed of inv.seeds || []) {
+        seeds.push({ ...seed, thesisChapterId: run.chapterId });
+      }
+    }
+  }
+
+  // Check declared sample-size invariants across chapters
+  for (const invSample of manifest.invariants?.expected_samples || []) {
+    const targetChapters =
+      invSample.chapters && invSample.chapters.length > 0
+        ? invSample.chapters
+        : chapterRuns.filter((r) => !r.skipped).map((r) => r.chapterId);
+
+    for (const chId of targetChapters) {
+      const observed = chapterSampleMap.get(chId);
+      if (!observed || observed.length === 0) continue;
+      const hasExpected = observed.some((o) => o.n === invSample.n);
+      if (!hasExpected) {
+        sampleAlerts.push({
+          severity: "MEDIUM",
+          kind: "cross_chapter_sample_drift",
+          label: invSample.label,
+          chapterId: chId,
+          expectedN: invSample.n,
+          observedNs: observed.slice(0, 6).map((o) => o.n),
+          message: `Chapter ${chId} does not report expected ${invSample.label} N=${invSample.n} (observed: ${observed
+            .slice(0, 5)
+            .map((o) => `N=${o.n}`)
+            .join(", ")})`,
+        });
+      }
+    }
+  }
+
+  const totalFlags = chapterRuns.reduce((sum, r) => sum + (r.totalFlags || 0), 0);
+  const totalStaleBindings = chapterRuns.reduce(
+    (sum, r) => sum + (r.staleness?.staleCount || 0),
+    0,
+  );
+
+  return {
+    exhibitsTotal: exhibits.length,
+    statementsTotal: statements.length,
+    seedsTotal: seeds.length,
+    totalFlags,
+    totalStaleBindings,
+    sampleAlerts,
+    mergedInventory: {
+      tool: "thesis-workbench/rollup",
+      items: exhibits,
+      statements,
+      seeds,
+    },
+  };
+}
+
+export async function runChecks(
+  projectDir,
+  { chapterId = null, useCache = true, pubbugBin } = {},
+) {
+  const rootDir = resolve(projectDir);
+  const stateDir = await ensureStateDirs(rootDir);
+  const { manifest } = await loadManifest(rootDir);
+  const validation = validateManifest(manifest);
+  if (!validation.valid) {
+    throw new Error(`Invalid thesis.yaml:\n- ${validation.errors.join("\n- ")}`);
+  }
+
+  const adapter = new PubBugAdapter({
+    pubbugBin: pubbugBin || manifest.engine?.pubbug_bin || "auto",
+  });
+  const engineInfo = await adapter.getEngineInfo();
+
+  const targetChapters = chapterId
+    ? manifest.chapters.filter((ch) => ch.id === chapterId)
+    : manifest.chapters;
+
+  if (chapterId && targetChapters.length === 0) {
+    throw new Error(`Unknown chapter "${chapterId}" in thesis.yaml`);
+  }
+
+  const rootDocSha256 =
+    manifest.root_document && existsSync(resolve(rootDir, manifest.root_document))
+      ? await sha256File(resolve(rootDir, manifest.root_document))
+      : "";
+
+  const chapterRuns = [];
+  const chapterSampleMap = new Map();
+
+  for (const ch of targetChapters) {
+    const staleness = await evaluateChapterStaleness(rootDir, ch);
+
+    if (ch.status === "planned" || (ch.sources.length === 0 && ch.supplements.length === 0)) {
+      chapterRuns.push({
+        chapterId: ch.id,
+        title: ch.title,
+        status: ch.status,
+        skipped: true,
+        skipReason: ch.status === "planned" ? "Chapter is marked planned" : "No source or supplement files listed",
+        cached: false,
+        staleness,
+        totalFlags: 0,
+        findings: [],
+        inventory: null,
+      });
+      continue;
+    }
+
+    // Collect observed sample sizes for lightweight cross-chapter N-drift check
+    let combinedText = "";
+    for (const rel of ch.sources) {
+      const abs = resolve(rootDir, rel);
+      if (existsSync(abs) && /\.(?:tex|md|txt|qmd|rmd)$/i.test(rel)) {
+        combinedText += `\n${await readFile(abs, "utf8")}`;
+      }
+    }
+    if (combinedText) {
+      chapterSampleMap.set(ch.id, extractSampleSizesFromText(combinedText));
+    }
+
+    const cacheKey = computeChapterCacheKey({
+      chapterId: ch.id,
+      sourcesSha256: staleness.sourcesCombinedSha256,
+      supplementsSha256: staleness.supplementsCombinedSha256,
+      checks: ch.checks,
+      engineHash: engineInfo.engineHash,
+      rootDocSha256: ch.segment_id ? rootDocSha256 : "",
+    });
+    const cacheFile = join(stateDir, "cache", `${cacheKey}.json`);
+
+    if (useCache && existsSync(cacheFile)) {
+      const cachedRun = JSON.parse(await readFile(cacheFile, "utf8"));
+      chapterRuns.push({
+        ...cachedRun,
+        cached: true,
+        staleness,
+      });
+      continue;
+    }
+
+    const findings = [];
+    let chapterInventory = null;
+    let totalFlags = 0;
+    let consistentChecks = 0;
+    const rawReports = {};
+
+    // 1. Run PubBug dissertation audit + inventory on chapter sources
+    for (const rel of ch.sources) {
+      const abs = resolve(rootDir, rel);
+      if (!existsSync(abs)) {
+        findings.push({
+          detector: "workbench:missing_file",
+          severity: "HIGH",
+          label: "Missing chapter source file",
+          excerpt: rel,
+          source: rel,
+        });
+        totalFlags++;
+        continue;
+      }
+
+      const chapterFilter =
+        ch.segment_id && engineInfo.capabilities.includes("dissertation-chapter-filter")
+          ? [ch.segment_id]
+          : undefined;
+
+      if (ch.checks.includes("audit") || ch.checks.includes("inventory")) {
+        const { report } = await adapter.dissertationAudit(abs, {
+          ...(chapterFilter ? { chapterIds: chapterFilter } : {}),
+        });
+        rawReports[rel] = {
+          totals: report.totals,
+          auditedAt: report.auditedAt,
+          filteredChapterIds: report.filteredChapterIds,
+        };
+        if (!chapterInventory && report.inventory) {
+          chapterInventory = report.inventory;
+        }
+        consistentChecks += report.totals?.consistentChecks || 0;
+        for (const seg of report.chapters || []) {
+          if (seg.skipped) continue;
+          totalFlags += seg.totalFlags || 0;
+          for (const loc of seg.findingLocators || []) {
+            findings.push({
+              ...loc,
+              source: rel,
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Run PubBug offline dossier verify on chapter supplements (spreadsheets, scripts, docx, bib)
+    if (ch.checks.includes("verify") && ch.supplements.length > 0) {
+      for (const rel of ch.supplements) {
+        const abs = resolve(rootDir, rel);
+        if (!existsSync(abs)) {
+          findings.push({
+            detector: "workbench:missing_supplement",
+            severity: "MEDIUM",
+            label: "Missing supplement file",
+            excerpt: rel,
+            source: rel,
+          });
+          totalFlags++;
+          continue;
+        }
+        try {
+          const verified = await adapter.verifyPath(abs);
+          const rep = verified.report;
+          const supFlags = Array.isArray(rep?.findings)
+            ? rep.findings
+            : Array.isArray(rep?.issues)
+              ? rep.issues
+              : [];
+          for (const item of supFlags) {
+            totalFlags++;
+            findings.push({
+              detector: item.detector || item.kind || "pubbug:verify",
+              severity: item.severity || "MEDIUM",
+              label: item.label || item.title || item.message || "Supplement flag",
+              excerpt: item.excerpt || item.detail || rel,
+              source: rel,
+            });
+          }
+        } catch (err) {
+          findings.push({
+            detector: "workbench:verify_error",
+            severity: "LOW",
+            label: "Supplement verification error",
+            excerpt: err instanceof Error ? err.message : String(err),
+            source: rel,
+          });
+        }
+      }
+    }
+
+    // 3. Optional Lean 4 audit (if available in PubBug engine)
+    if (
+      ch.lean_dirs.length > 0 &&
+      engineInfo.capabilities.includes("lean-audit")
+    ) {
+      for (const leanDir of ch.lean_dirs) {
+        const absLean = resolve(rootDir, leanDir);
+        if (!existsSync(absLean)) continue;
+        const leanRes = await adapter.leanAudit(absLean);
+        const leanFindings = leanRes.report?.findings || [];
+        for (const lf of leanFindings) {
+          totalFlags++;
+          findings.push({
+            detector: "pubbug:lean-audit",
+            severity: lf.severity || "HIGH",
+            label: lf.rule || lf.kind || "Lean proof issue",
+            excerpt: lf.excerpt || lf.message || leanDir,
+            source: leanDir,
+          });
+        }
+      }
+    }
+
+    // 4. Optional PDF link audit (if available in PubBug engine)
+    if (
+      ch.checks.includes("pdf-links") &&
+      engineInfo.capabilities.includes("pdf-links")
+    ) {
+      for (const rel of ch.sources.filter((s) => s.toLowerCase().endsWith(".pdf"))) {
+        const absPdf = resolve(rootDir, rel);
+        if (!existsSync(absPdf)) continue;
+        const pdfRes = await adapter.pdfLinksAudit(absPdf);
+        if (pdfRes.report && pdfRes.report.clean === false) {
+          for (const issue of pdfRes.report.issues || []) {
+            totalFlags++;
+            findings.push({
+              detector: "pubbug:pdf-links",
+              severity: issue.severity || "MEDIUM",
+              label: issue.kind || "PDF hyperlink issue",
+              excerpt: issue.url || issue.message || rel,
+              source: rel,
+            });
+          }
+        }
+      }
+    }
+
+    // Auto-flag stale exhibit bindings in the findings stream for immediate author visibility
+    for (const b of staleness.bindings) {
+      if (b.state === "stale") {
+        findings.push({
+          detector: "workbench:staleness",
+          severity: "HIGH",
+          label: `Stale exhibit (${b.exhibit})`,
+          excerpt: `Output changed since last pin: ${b.output_files.join(", ")}`,
+          source: b.output_files[0] || ch.id,
+        });
+      }
+    }
+
+    const runResult = {
+      chapterId: ch.id,
+      title: ch.title,
+      status: staleness.isStale ? "stale" : ch.status,
+      skipped: false,
+      cached: false,
+      cacheKey,
+      staleness,
+      totalFlags,
+      consistentChecks,
+      findings,
+      inventory: chapterInventory,
+      rawReports,
+      checkedAt: new Date().toISOString(),
+    };
+
+    await writeFile(cacheFile, `${JSON.stringify(runResult, null, 2)}\n`, "utf8");
+    chapterRuns.push(runResult);
+  }
+
+  const rollup = buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap);
+  await writeFile(
+    join(stateDir, "inventories", "merged-inventory.json"),
+    `${JSON.stringify(rollup.mergedInventory, null, 2)}\n`,
+    "utf8",
+  );
+
+  const report = {
+    projectDir: rootDir,
+    title: manifest.title,
+    mode: manifest.mode,
+    checkedAt: new Date().toISOString(),
+    engine: engineInfo,
+    chapters: chapterRuns,
+    rollup: {
+      exhibitsTotal: rollup.exhibitsTotal,
+      statementsTotal: rollup.statementsTotal,
+      seedsTotal: rollup.seedsTotal,
+      totalFlags: rollup.totalFlags,
+      totalStaleBindings: rollup.totalStaleBindings,
+      sampleAlerts: rollup.sampleAlerts,
+    },
+  };
+
+  await writeFile(
+    join(stateDir, "last-check.json"),
+    `${JSON.stringify(report, null, 2)}\n`,
+    "utf8",
+  );
+
+  return report;
+}
+
+export async function verifyChapter(projectDir, chapterId) {
+  const rootDir = resolve(projectDir);
+  const stateDir = await ensureStateDirs(rootDir);
+  const { manifest } = await loadManifest(rootDir);
+  const chapter = manifest.chapters.find((c) => c.id === chapterId);
+  if (!chapter) {
+    throw new Error(`Unknown chapter "${chapterId}" in thesis.yaml`);
+  }
+
+  const staleness = await evaluateChapterStaleness(rootDir, chapter);
+  if (staleness.missingSources.length > 0) {
+    throw new Error(`Cannot verify ${chapterId}: missing source files (${staleness.missingSources.join(", ")})`);
+  }
+  if (staleness.missingOutputCount > 0) {
+    throw new Error(`Cannot verify ${chapterId}: one or more bound output_files are missing`);
+  }
+
+  // Pin every binding's current output hash
+  for (let i = 0; i < (chapter.bindings || []).length; i++) {
+    const res = staleness.bindings[i];
+    if (res?.current_output_sha256) {
+      chapter.bindings[i].pinned_output_sha256 = res.current_output_sha256;
+    }
+  }
+
+  // Save a text snapshot for future revision diffs
+  const snapshotChunks = [];
+  for (const rel of chapter.sources) {
+    const abs = resolve(rootDir, rel);
+    if (existsSync(abs) && /\.(?:tex|md|txt|qmd|rmd)$/i.test(rel)) {
+      snapshotChunks.push(`%% SOURCE: ${rel}\n${await readFile(abs, "utf8")}`);
+    }
+  }
+  if (snapshotChunks.length > 0) {
+    await writeFile(
+      join(stateDir, "snapshots", `${chapter.id}.txt`),
+      snapshotChunks.join("\n\n"),
+      "utf8",
+    );
+  }
+
+  chapter.status = "verified";
+  chapter.verified_at = new Date().toISOString();
+  chapter.verified_source_sha256 = staleness.sourcesCombinedSha256;
+  await saveManifest(rootDir, manifest);
+
+  return {
+    chapterId: chapter.id,
+    status: chapter.status,
+    verifiedAt: chapter.verified_at,
+    verifiedSourceSha256: chapter.verified_source_sha256,
+    pinnedBindings: (chapter.bindings || []).length,
+  };
+}
+
+export async function runDeclaredJob(projectDir, jobId, { approve = false } = {}) {
+  if (!approve) {
+    throw new Error(
+      `Refusing to execute job "${jobId}" without explicit approval. Re-run with --approve after inspecting the command in thesis.yaml.`,
+    );
+  }
+  const rootDir = resolve(projectDir);
+  const stateDir = await ensureStateDirs(rootDir);
+  const { manifest } = await loadManifest(rootDir);
+  const job = manifest.jobs.find((j) => j.id === jobId);
+  if (!job) {
+    throw new Error(`Unknown job "${jobId}" in thesis.yaml`);
+  }
+  if (!Array.isArray(job.command) || job.command.length === 0) {
+    throw new Error(`Job "${jobId}" has no command defined in thesis.yaml`);
+  }
+
+  const beforeInputs = await hashFilesCombined(rootDir, job.inputs);
+  const beforeOutputs = await hashFilesCombined(rootDir, job.outputs);
+  const startedAt = new Date().toISOString();
+
+  let exitCode = 0;
+  let stdout = "";
+  let stderr = "";
+  try {
+    const [exe, ...cmdArgs] = job.command;
+    const res = await execFileAsync(exe, cmdArgs, {
+      cwd: rootDir,
+      timeout: 30 * 60 * 1000,
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    stdout = res.stdout;
+    stderr = res.stderr;
+  } catch (err) {
+    exitCode = typeof err?.code === "number" ? err.code : 1;
+    stdout = typeof err?.stdout === "string" ? err.stdout : "";
+    stderr = typeof err?.stderr === "string" ? err.stderr : String(err?.message || err);
+  }
+
+  const afterOutputs = await hashFilesCombined(rootDir, job.outputs);
+  const outputsChanged = beforeOutputs.combinedSha256 !== afterOutputs.combinedSha256;
+
+  job.last_run_at = new Date().toISOString();
+  job.last_exit_code = exitCode;
+
+  // Mark any chapter bound to this job's outputs as stale if outputs changed
+  const staleChapters = [];
+  if (outputsChanged) {
+    for (const ch of manifest.chapters) {
+      const bound = (ch.bindings || []).some(
+        (b) =>
+          b.produced_by_job === job.id ||
+          (b.output_files || []).some((f) => job.outputs.includes(f)),
+      );
+      if (bound && ch.status === "verified") {
+        ch.status = "stale";
+        staleChapters.push(ch.id);
+      }
+    }
+  }
+
+  await saveManifest(rootDir, manifest);
+
+  const runLog = {
+    jobId: job.id,
+    chapter: job.chapter,
+    command: job.command,
+    startedAt,
+    finishedAt: job.last_run_at,
+    exitCode,
+    inputsSha256: beforeInputs.combinedSha256,
+    outputsSha256Before: beforeOutputs.combinedSha256,
+    outputsSha256After: afterOutputs.combinedSha256,
+    outputsChanged,
+    staleChapters,
+    stdoutTail: stdout.slice(-4000),
+    stderrTail: stderr.slice(-4000),
+  };
+
+  await writeFile(
+    join(stateDir, "jobs", `${job.id}-last.json`),
+    `${JSON.stringify(runLog, null, 2)}\n`,
+    "utf8",
+  );
+
+  return runLog;
+}

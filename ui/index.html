@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Thesis Workbench — Local Dissertation Verification</title>
+  <style>
+    :root {
+      --bg: #f7f8fa;
+      --surface: #ffffff;
+      --border: #e2e6ec;
+      --text: #161b22;
+      --muted: #5c6675;
+      --accent: #1d4ed8;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bad: #b91c1c;
+      --bad-bg: #fee2e2;
+      --neutral-bg: #eef1f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .meta { font-size: 13px; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code { background: var(--ok-bg); color: var(--ok); }
+    .pill.stale, .pill.open, .pill.missing_output { background: var(--bad-bg); color: var(--bad); }
+    .pill.drafting, .pill.ready, .pill.unpinned { background: var(--warn-bg); color: var(--warn); }
+    .pill.planned, .pill.deferred { background: var(--neutral-bg); color: var(--muted); }
+    main { max-width: 1120px; margin: 20px auto; padding: 0 20px 48px; }
+    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    .tab {
+      background: none; border: none; padding: 10px 16px; cursor: pointer;
+      font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent;
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; }
+    .btn {
+      background: var(--accent); color: #fff; border: none; border-radius: 6px;
+      padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+    th { background: #f2f4f8; font-weight: 600; }
+    pre {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; overflow: auto; font-size: 12.5px; white-space: pre-wrap;
+    }
+    .banner {
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+      padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px;
+    }
+    .toast { font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="thesis-title">Thesis Workbench</h1>
+      <div class="meta" id="thesis-meta">Loading local manifest...</div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <span class="toast" id="toast"></span>
+      <button class="btn secondary" id="btn-refresh">Refresh</button>
+      <button class="btn" id="btn-check-all">Check All Chapters</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="banner">
+      <strong>Local-Only Privacy Boundary:</strong> All PubBug checks and hash tracking run strictly on <code>127.0.0.1</code>. Unpublished dissertation text is never uploaded to <code>pubbug.org</code>.
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="chapters">1. Chapters</button>
+      <button class="tab" data-tab="staleness">2. Staleness &amp; Data</button>
+      <button class="tab" data-tab="issues">3. Issues &amp; Disagreements</button>
+      <button class="tab" data-tab="dossier">4. Defense Dossier</button>
+    </div>
+
+    <section class="panel active" id="panel-chapters">
+      <div class="grid" id="chapters-grid"></div>
+    </section>
+
+    <section class="panel" id="panel-staleness">
+      <table>
+        <thead>
+          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output Files</th><th>Pinned SHA-256</th></tr>
+        </thead>
+        <tbody id="staleness-body"></tbody>
+      </table>
+    </section>
+
+    <section class="panel" id="panel-issues">
+      <h3 style="margin-top:0;">Deterministic PubBug Findings &amp; Cross-Chapter Alerts</h3>
+      <table style="margin-bottom:20px;">
+        <thead>
+          <tr><th>Chapter</th><th>Severity</th><th>Detector</th><th>Finding</th><th>Excerpt</th></tr>
+        </thead>
+        <tbody id="findings-body"></tbody>
+      </table>
+
+      <h3>Recorded Disagreements</h3>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Chapter</th><th>Exhibit</th><th>Reported vs Computed</th><th>Status</th><th>Triage</th></tr>
+        </thead>
+        <tbody id="disagreements-body"></tbody>
+      </table>
+    </section>
+
+    <section class="panel" id="panel-dossier">
+      <div style="margin-bottom:10px; display:flex; gap:8px;">
+        <button class="btn secondary" id="btn-reload-dossier">Regenerate Preview</button>
+        <button class="btn" id="btn-copy-dossier">Copy Markdown</button>
+      </div>
+      <pre id="dossier-preview">Loading dossier...</pre>
+    </section>
+  </main>
+
+  <script>
+    let currentState = null;
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    }
+
+    function setToast(msg) {
+      document.getElementById("toast").textContent = msg || "";
+    }
+
+    async function api(path, options) {
+      const res = await fetch(path, options);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    function render() {
+      if (!currentState) return;
+      const { manifest, chapters, lastCheck, summary } = currentState;
+      document.getElementById("thesis-title").textContent = manifest.title;
+      const eng = lastCheck?.engine
+        ? `PubBug ${lastCheck.engine.pubbugVersion} (${lastCheck.engine.engineHash})`
+        : "PubBug not yet run";
+      document.getElementById("thesis-meta").textContent =
+        `Mode: ${manifest.mode} · Verified: ${summary.verified}/${summary.totalChapters} · Stale: ${summary.stale} · Engine: ${eng}`;
+
+      const runsById = new Map((lastCheck?.chapters || []).map((c) => [c.chapterId, c]));
+
+      // 1. Chapters grid
+      const grid = document.getElementById("chapters-grid");
+      grid.innerHTML = chapters.map((ch) => {
+        const run = runsById.get(ch.id);
+        const flags = run ? run.totalFlags : "—";
+        return `
+          <div class="card">
+            <h3>
+              <span>${esc(ch.title)}</span>
+              <span class="pill ${esc(ch.status)}">${esc(ch.status)}</span>
+            </h3>
+            <div class="meta">ID: <code>${esc(ch.id)}</code></div>
+            <div class="meta">Sources: ${ch.sources.length ? ch.sources.map((s) => `<code>${esc(s)}</code>`).join(", ") : "none"}</div>
+            <div class="meta">Flags: <strong>${esc(flags)}</strong> · Stale exhibits: <strong>${ch.staleness.staleCount}</strong> · Disagreements: <strong>${ch.openDisagreements}</strong></div>
+            <div class="actions">
+              <button class="btn secondary" onclick="checkChapter('${esc(ch.id)}')">Check Chapter</button>
+              <button class="btn" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Mark Verified &amp; Pin</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // 2. Staleness table
+      const bindings = chapters.flatMap((ch) =>
+        ch.staleness.bindings.map((b) => ({ chapterId: ch.id, ...b }))
+      );
+      document.getElementById("staleness-body").innerHTML = bindings.length
+        ? bindings.map((b) => `
+            <tr>
+              <td><code>${esc(b.chapterId)}</code></td>
+              <td>${esc(b.exhibit)}</td>
+              <td><span class="pill ${esc(b.state)}">${esc(b.state)}</span></td>
+              <td>${b.output_files.map((f) => `<code>${esc(f)}</code>`).join(", ")}</td>
+              <td><code>${esc(b.pinned_output_sha256 ? b.pinned_output_sha256.slice(0, 12) : "unpinned")}</code></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" class="meta">No exhibit bindings declared in <code>thesis.yaml</code> yet.</td></tr>`;
+
+      // 3. Findings + Disagreements
+      const findings = (lastCheck?.chapters || []).flatMap((c) =>
+        (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f }))
+      );
+      const alerts = (lastCheck?.rollup?.sampleAlerts || []).map((a) => ({
+        chapterId: a.chapterId,
+        severity: a.severity,
+        detector: a.kind,
+        label: a.label,
+        excerpt: a.message,
+      }));
+      const allFindings = [...findings, ...alerts];
+      document.getElementById("findings-body").innerHTML = allFindings.length
+        ? allFindings.map((f) => `
+            <tr>
+              <td><code>${esc(f.chapterId)}</code></td>
+              <td><strong>${esc(f.severity)}</strong></td>
+              <td><code>${esc(f.detector)}</code></td>
+              <td>${esc(f.label)}</td>
+              <td><code>${esc(String(f.excerpt || "").slice(0, 160))}</code></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" class="meta">${lastCheck ? "No deterministic flags reported." : "Run a check to inspect findings."}</td></tr>`;
+
+      const dis = manifest.disagreements || [];
+      document.getElementById("disagreements-body").innerHTML = dis.length
+        ? dis.map((d) => `
+            <tr>
+              <td><code>${esc(d.id)}</code></td>
+              <td><code>${esc(d.chapter)}</code></td>
+              <td>${esc(d.exhibit)}</td>
+              <td>${esc(d.reported)} vs ${esc(d.computed)}</td>
+              <td><span class="pill ${esc(d.status)}">${esc(d.status)}</span></td>
+              <td>
+                <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
+                  ${["open", "fixed_in_prose", "fixed_in_code", "explained", "deferred"]
+                    .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`)
+                    .join("")}
+                </select>
+              </td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="6" class="meta">No disagreements logged.</td></tr>`;
+    }
+
+    async function loadState() {
+      setToast("Refreshing...");
+      currentState = await api("/api/state");
+      render();
+      setToast("");
+    }
+
+    async function loadDossier() {
+      const data = await api("/api/dossier");
+      document.getElementById("dossier-preview").textContent = data.markdown;
+    }
+
+    async function checkChapter(chapterId) {
+      try {
+        setToast(chapterId ? `Checking ${chapterId}...` : "Checking all chapters...");
+        await api("/api/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chapterId }),
+        });
+        await loadState();
+        await loadDossier();
+        setToast("Check complete.");
+      } catch (e) {
+        setToast(`Error: ${e.message}`);
+      }
+    }
+
+    async function verifyChapter(chapterId) {
+      try {
+        setToast(`Verifying ${chapterId}...`);
+        await api("/api/verify-chapter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chapterId }),
+        });
+        await loadState();
+        await loadDossier();
+        setToast(`Marked ${chapterId} verified.`);
+      } catch (e) {
+        setToast(`Error: ${e.message}`);
+      }
+    }
+
+    async function updateDisagreement(id, status) {
+      try {
+        await api("/api/disagreements", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, status }),
+        });
+        await loadState();
+      } catch (e) {
+        setToast(`Error: ${e.message}`);
+      }
+    }
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+        if (btn.dataset.tab === "dossier") loadDossier();
+      });
+    });
+
+    document.getElementById("btn-refresh").addEventListener("click", loadState);
+    document.getElementById("btn-check-all").addEventListener("click", () => checkChapter(null));
+    document.getElementById("btn-reload-dossier").addEventListener("click", loadDossier);
+    document.getElementById("btn-copy-dossier").addEventListener("click", async () => {
+      const txt = document.getElementById("dossier-preview").textContent;
+      await navigator.clipboard.writeText(txt);
+      setToast("Copied Markdown dossier.");
+    });
+
+    loadState().then(loadDossier);
+  </script>
+</body>
+</html>

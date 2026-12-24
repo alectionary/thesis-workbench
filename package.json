@@ -1,0 +1,24 @@
+{
+  "name": "thesis-workbench",
+  "version": "0.1.0",
+  "description": "Local-first in-progress dissertation verification and replication workbench powered by PubBug",
+  "type": "module",
+  "license": "MIT",
+  "author": "alectionary",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alectionary/thesis-workbench.git"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "thesis-check": "./bin/thesis-check.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:unit": "node --test tests/yaml.test.mjs tests/manifest-and-staleness.test.mjs",
+    "check": "node --check bin/thesis-check.mjs src/*.mjs scripts/*.mjs tests/*.test.mjs",
+    "hygiene": "node scripts/check-hygiene.mjs"
+  }
+}
