@@ -21,7 +21,7 @@ export const HARNESS_SPECS = [
     buildInvocation(binPath, prompt) {
       return {
         cmd: binPath,
-        args: ["-p", prompt, "--disable-slash-commands", "--output-format", "stream-json"],
+        args: ["-p", prompt, "--disable-slash-commands", "--effort", "medium", "--output-format", "stream-json"],
         stdin: null,
       };
     },
@@ -276,7 +276,20 @@ function describeAgyTool(st) {
   return `Using ${name.replace(/_/g, " ")}${shortPath ? ` (${shortPath})` : ""}`;
 }
 
-function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000, onProgress, onChild, streamFormat = "text" }) {
+function runSpawnWithStdin(
+  cmd,
+  args,
+  {
+    cwd,
+    env,
+    stdinText,
+    timeoutMs = 900_000,
+    idleTimeoutMs = 300_000,
+    onProgress,
+    onChild,
+    streamFormat = "text",
+  },
+) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(cmd, args, {
       cwd,
@@ -292,15 +305,31 @@ function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000
     let streamedText = "";
     let lastLoggedStepKey = "";
     let loggedResponseStart = false;
+    let nextStreamMilestone = 1500;
 
-    const timer = setTimeout(() => {
+    let idleTimer = null;
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(hardTimer);
+        child.kill("SIGTERM");
+        rejectPromise(new Error(`Local harness had no activity for ${Math.round(idleTimeoutMs / 1000)}s.`));
+      }, idleTimeoutMs);
+    };
+
+    const hardTimer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      if (idleTimer) clearTimeout(idleTimer);
       child.kill("SIGTERM");
-      rejectPromise(new Error(`Local harness timed out after ${Math.round(timeoutMs / 1000)}s.`));
+      rejectPromise(new Error(`Local harness reached ${Math.round(timeoutMs / 60000)}-minute safety limit.`));
     }, timeoutMs);
+    resetIdleTimer();
 
     child.stdout.on("data", (d) => {
+      resetIdleTimer();
       outChunks.push(d);
       const chunkStr = d.toString("utf8");
       if (streamFormat === "agy-ndjson") {
@@ -334,6 +363,9 @@ function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000
                 if (!loggedResponseStart) {
                   loggedResponseStart = true;
                   onProgress?.("Writing structured findings & Two-Hypothesis bundle...");
+                } else if (streamedText.length >= nextStreamMilestone) {
+                  onProgress?.(`Writing structured bundle (${(streamedText.length / 1024).toFixed(1)} KB)...`);
+                  nextStreamMilestone += 2000;
                 }
               } else if (st.step_type === "agent_response" && st.state === "DONE") {
                 loggedResponseStart = false;
@@ -354,6 +386,7 @@ function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000
       }
     });
     child.stderr.on("data", (d) => {
+      resetIdleTimer();
       errChunks.push(d);
       const preview = d.toString("utf8").trim().split(/\r?\n/).pop() || "";
       if (preview && !preview.startsWith("{")) onProgress?.(preview.slice(0, 110));
@@ -361,13 +394,15 @@ function runSpawnWithStdin(cmd, args, { cwd, env, stdinText, timeoutMs = 240_000
     child.on("error", (err) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimeout(hardTimer);
+      if (idleTimer) clearTimeout(idleTimer);
       rejectPromise(err);
     });
     child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimeout(hardTimer);
+      if (idleTimer) clearTimeout(idleTimer);
       if (signal === "SIGTERM" || signal === "SIGKILL") {
         rejectPromise(new Error("Analysis cancelled."));
         return;
@@ -492,7 +527,8 @@ export async function runAutonomousAnalysis(
       cwd: root,
       env: { ...process.env, PATH: searchPath },
       stdinText: inv.stdin,
-      timeoutMs: 240_000,
+      timeoutMs: 900_000,
+      idleTimeoutMs: 300_000,
       onProgress,
       onChild,
       streamFormat: spec.streamFormat || "text",
