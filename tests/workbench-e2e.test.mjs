@@ -258,6 +258,26 @@ test("Abbott (2010) external replication example validates strictly and runs cle
     assert.equal(report.rollup.sampleAlerts.length, 0, "Table 3.2 N=296 invariant should hold across Ch. 3 & Ch. 4");
     const ch3 = report.chapters.find((c) => c.chapterId === "ch3-cfa-models");
     assert.equal(ch3.staleness.staleCount, 0, "Pinned Abbott 2010 CSVs should be in sync");
+
+    // Verify local UI endpoints serve Abbot 2010 page crops & CSV previews while blocking traversal
+    const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
+    const imgRes = await invokeHandler(handler, "GET", "/api/asset?path=evidence/refined_fit.png");
+    assert.equal(imgRes.statusCode, 200);
+    assert.equal(imgRes.headers["Content-Type"], "image/png");
+
+    const traversalRes = await invokeHandler(handler, "GET", "/api/asset?path=../package.json");
+    assert.equal(traversalRes.statusCode, 403);
+
+    const csvRes = await invokeHandler(handler, "GET", "/api/preview?path=outputs/satorra_printed.csv");
+    assert.equal(csvRes.statusCode, 200);
+    const csvJson = JSON.parse(csvRes.body);
+    assert.equal(csvJson.kind, "table");
+    assert.equal(csvJson.rows.length, 2);
+    assert.equal(csvJson.headers[0], "contrast");
+
+    const mdRes = await invokeHandler(handler, "GET", "/api/preview?path=chapters/ch3-measurement-models.md");
+    assert.equal(mdRes.statusCode, 200);
+    assert.equal(JSON.parse(mdRes.body).kind, "text");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -13,6 +13,7 @@ const MACHINE_NAME_RE = /\b(?:MacBook(?:Pro|Air)?|iMac|Mac-mini|Macmini)\b/i;
 const PRIVATE_PATH_RE = /\/(?:Users|home)\/[a-zA-Z0-9._-]+\//;
 
 const DOC_EXEMPT = new Set(["CONTRIBUTING.md", "scripts/check-hygiene.mjs"]);
+const BINARY_EXT_RE = /\.(?:png|jpe?g|webp|gif|pdf|mp4|mp3|wav|ico)$/i;
 
 function checkEmailString(label, text, errors) {
   const emails = String(text || "").match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+/g) || [];
@@ -31,7 +32,7 @@ function checkEmailString(label, text, errors) {
 
 function checkTrackedFiles(files, errors) {
   for (const rel of files) {
-    if (!rel || DOC_EXEMPT.has(rel)) continue;
+    if (!rel || DOC_EXEMPT.has(rel) || BINARY_EXT_RE.test(rel)) continue;
     const abs = resolve(rel);
     if (!existsSync(abs)) continue;
     const content = readFileSync(abs, "utf8");

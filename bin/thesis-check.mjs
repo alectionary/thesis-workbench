@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { exportDossier } from "../src/dossier.mjs";
 import { importVibeMathStudy, initProject } from "../src/manifest.mjs";
@@ -22,7 +23,7 @@ const USAGE = [
   "  thesis-check run <job-id> [--dir <dir>] --approve [--json]",
   "  thesis-check export [--dir <dir>] [--out <file>]",
   "  thesis-check import-vibemath <study-dir> [--out <dir>]",
-  "  thesis-check ui [--dir <dir>] [--port <4321>]",
+  "  thesis-check ui [--dir <dir>] [--port <4321>] [--open]",
 ].join("\n");
 
 const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--port"]);
@@ -204,9 +205,30 @@ export async function runCli(argv) {
   if (cmd === "ui") {
     const targetDir = resolve(dirFlag || pos[0] || process.cwd());
     const port = Number(getFlag(rest, "--port") || 4321);
+    const shouldOpen = rest.includes("--open");
     const { url } = await startUiServer(targetDir, { port, pubbugBin });
-    console.log(`Thesis Workbench UI running locally at ${url}`);
-    console.log("100% local loopback only (127.0.0.1). Press Ctrl+C to stop.");
+    console.log("");
+    console.log(`Thesis Workbench UI is running locally at:  ${url}`);
+    console.log(`Project folder:                             ${targetDir}`);
+    console.log("Privacy lock:                               127.0.0.1 only (nothing uploaded)");
+    console.log("");
+    if (shouldOpen) {
+      try {
+        const opener =
+          process.platform === "darwin"
+            ? ["open", [url]]
+            : process.platform === "win32"
+              ? ["cmd", ["/c", "start", "", url]]
+              : ["xdg-open", [url]];
+        const child = spawn(opener[0], opener[1], { detached: true, stdio: "ignore" });
+        child.unref();
+        console.log("Opened in your default browser. Press Ctrl+C here when finished.");
+      } catch {
+        console.log(`Open ${url} in Chrome, Safari, or Edge. Press Ctrl+C here when finished.`);
+      }
+    } else {
+      console.log(`Open ${url} in Chrome, Safari, or Edge (or re-run with --open). Press Ctrl+C to stop.`);
+    }
     return null;
   }
 

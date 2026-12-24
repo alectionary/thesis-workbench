@@ -89,6 +89,8 @@ blockers:
       by: person
       date: 2026-10-29
       summary: Refit all 9 Appendix J models from Table 3.2 sufficient statistics in both lavaan and OpenMx; keep raw-data MLR scaling limit explicit
+    evidence_image: evidence/table32_ctfu4.png
+    evidence_caption: "Abbott (2010), Table 3.2 — Printed 37×37 correlation matrix and item SDs (N = 296)"
   - id: blk-rq4-qualitative
     chapter: rq4-interviews
     kind: out_of_scope
@@ -122,6 +124,8 @@ disagreements:
         tested: true
         outcome: "Refuted: all 9 Appendix J degrees of freedom match identically"
     resolution: Explained by estimator boundary (raw-data MLR vs. matrix ML); not an error in Abbott (2010).
+    evidence_image: evidence/refined_fit.png
+    evidence_caption: "Abbott (2010), Appendix J, p. 130 — Printed refined-model MLR fit (CFI = .954, RMSEA = .046, scaling = 1.463)"
   - id: dis-general-neg-chisq
     chapter: ch3-cfa-models
     exhibit: General-factor scaled chi-square difference (p. 131)
@@ -139,6 +143,8 @@ disagreements:
         tested: true
         outcome: Consistent with printed summary inputs; substantive conclusion that general factor fits worse still holds
     resolution: Documented discrepancy on printed line; substantive finding (general factor does not improve fit) still replicates.
+    evidence_image: evidence/general_factor.png
+    evidence_caption: "Abbott (2010), Appendix J, p. 131 — General-factor model df = 179 and printed scaled difference chi2(2) = -21.803"
   - id: dis-satorra-formula-self-correction
     chapter: ch3-cfa-models
     exhibit: "Initial vs. refined scaled difference (p. 130, CORRECTIONS.md)"
@@ -156,3 +162,5 @@ disagreements:
         tested: true
         outcome: "Matches 52.4568 to 3 decimals, though original Mplus loglikelihood output is not archived"
     resolution: "Self-correction logged in CORRECTIONS.md: always verify our own formula identification first."
+    evidence_image: evidence/refined_fit.png
+    evidence_caption: "Abbott (2010), Appendix J, p. 130 — Printed chi2(3) = 52.457 compared against outputs/satorra_printed.csv (52.4568 vs. 74.3889)"

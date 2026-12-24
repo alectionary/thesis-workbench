@@ -190,7 +190,140 @@
     }
     code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
     .toast { font-size: 13px; color: var(--accent); font-weight: 600; }
-    @media (max-width: 820px) { .stepper { grid-template-columns: 1fr 1fr; } }
+    .explainer-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      color: #78350f;
+    }
+    .explainer-box strong { color: #451a03; }
+    .explainer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .explainer-col {
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid #fcd34d;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .dis-list { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+    .dis-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .dis-card.status-open { border-left: 4px solid var(--bad); }
+    .dis-card.status-explained, .dis-card.status-fixed_in_prose, .dis-card.status-fixed_in_code { border-left: 4px solid var(--ok); }
+    .dis-head {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .dis-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .dis-body.no-img { grid-template-columns: 1fr; }
+    .compare-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .compare-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+    }
+    .compare-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; color: var(--muted); margin-bottom: 3px;
+    }
+    .hyp-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .hyp-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+      background: #fcfdff;
+    }
+    .hyp-item.side-ours { border-left: 3px solid var(--accent); }
+    .hyp-item.side-draft { border-left: 3px solid #64748b; }
+    .hyp-outcome {
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px dashed var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .resolution-strip {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #14532d;
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 13px;
+    }
+    .resolution-strip.open {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #7f1d1d;
+    }
+    .evidence-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .evidence-box img {
+      max-width: 100%;
+      max-height: 230px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      cursor: zoom-in;
+      display: block;
+      margin: 0 auto 6px;
+      background: #fff;
+    }
+    .evidence-cap { font-size: 12px; color: var(--muted); text-align: left; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+      display: none; align-items: center; justify-content: center;
+      padding: 24px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface); border-radius: 14px;
+      max-width: 1080px; width: 100%; max-height: 88vh;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    }
+    .modal-header {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .modal-body { padding: 16px 18px; overflow: auto; }
+    .modal-body img { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto; }
+    .preview-table-wrap { overflow-x: auto; }
+    .preview-table-wrap table { margin-bottom: 0; box-shadow: none; }
+    .preview-table-wrap th, .preview-table-wrap td { white-space: nowrap; font-size: 12px; padding: 7px 10px; }
+    @media (max-width: 820px) {
+      .stepper { grid-template-columns: 1fr 1fr; }
+      .dis-body { grid-template-columns: 1fr; }
+      .compare-row { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -256,11 +389,11 @@
     <section class="panel" id="panel-staleness">
       <div class="section-header">
         <h3>Exhibit-to-Output Freshness Bindings</h3>
-        <span class="meta">Flags any Table or Figure whose generating CSV/output changed since last verification.</span>
+        <span class="meta">Flags any Table or Figure whose generating CSV/output changed since last verification. Click <strong>Preview Table</strong> to inspect the computed numbers right here.</span>
       </div>
       <table>
         <thead>
-          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output Files</th><th>Pinned vs Current SHA-256</th></tr>
+          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output Files</th><th>Pinned vs Current SHA-256</th><th>Inspect</th></tr>
         </thead>
         <tbody id="staleness-body"></tbody>
       </table>
@@ -278,6 +411,18 @@
     </section>
 
     <section class="panel" id="panel-issues">
+      <div class="explainer-box">
+        <strong>How Disagreement Triage Works — What the Tool Checks vs. What You Decide</strong>
+        <div class="explainer-grid">
+          <div class="explainer-col">
+            <strong>1. Automatic (PubBug + your refit script):</strong> Flags numeric mismatches (<code>t</code>/<code>F</code>/<code>p</code>, table sums, cross-chapter <code>N</code> drift, stale CSV hashes) and places your computed outputs next to the draft values.
+          </div>
+          <div class="explainer-col">
+            <strong>2. Human-Guided (Two-Hypothesis Rule):</strong> The tool <em>never</em> guesses who is wrong. Every disagreement requires testing <strong>Hypothesis 1 (Check our own code, formula, or estimator first)</strong> before <strong>Hypothesis 2 (Check the paper/draft)</strong>, attaching source page crops when helpful, and logging the verdict — including our own self-corrections.
+          </div>
+        </div>
+      </div>
+
       <div class="section-header">
         <h3>Deterministic PubBug Findings &amp; Cross-Chapter Alerts</h3>
         <button class="btn secondary small" id="btn-toggle-dis-form">+ Log New Disagreement</button>
@@ -320,14 +465,10 @@
       </table>
 
       <div class="section-header">
-        <h3>Recorded Disagreements</h3>
+        <h3>Recorded Disagreements (Two-Hypothesis Triage &amp; Source Evidence)</h3>
+        <span class="meta">Click any cropped dissertation page to zoom in full screen.</span>
       </div>
-      <table>
-        <thead>
-          <tr><th>ID</th><th>Chapter</th><th>Exhibit</th><th>Reported vs Computed</th><th>Hypotheses</th><th>Status</th><th>Triage</th></tr>
-        </thead>
-        <tbody id="disagreements-body"></tbody>
-      </table>
+      <div class="dis-list" id="disagreements-body"></div>
 
       <div class="section-header">
         <h3>Software / Data Blockers &amp; Sufficient-Statistics Decisions</h3>
@@ -358,7 +499,7 @@
 
       <table>
         <thead>
-          <tr><th>ID</th><th>Chapter</th><th>Kind</th><th>Source → Fallback</th><th>Sufficient Statistics</th><th>Decision</th></tr>
+          <tr><th>ID</th><th>Chapter</th><th>Kind</th><th>Source → Fallback</th><th>Sufficient Statistics &amp; Evidence</th><th>Decision</th></tr>
         </thead>
         <tbody id="blockers-body"></tbody>
       </table>
@@ -376,6 +517,19 @@
       <pre id="dossier-preview">Loading dossier...</pre>
     </section>
   </main>
+
+  <div class="modal-backdrop" id="preview-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <strong id="modal-title">Preview</strong>
+          <div class="meta" id="modal-subtitle"></div>
+        </div>
+        <button class="btn secondary small" id="btn-close-modal">Close (Esc)</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
 
   <script>
     let currentState = null;
@@ -406,6 +560,51 @@
       const opts = chapters.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} — ${esc(c.title)}</option>`).join("");
       document.getElementById("dis-chapter").innerHTML = opts;
       document.getElementById("blk-chapter").innerHTML = opts;
+    }
+
+    function openModal(title, subtitle, html) {
+      document.getElementById("modal-title").textContent = title || "Preview";
+      document.getElementById("modal-subtitle").textContent = subtitle || "";
+      document.getElementById("modal-body").innerHTML = html;
+      document.getElementById("preview-modal").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("preview-modal").classList.remove("open");
+    }
+
+    function openImageZoom(relPath, caption) {
+      const url = `/api/asset?path=${encodeURIComponent(relPath)}`;
+      openModal(
+        caption || relPath,
+        `Local file: ${relPath}`,
+        `<img src="${esc(url)}" alt="${esc(caption || relPath)}" />`
+      );
+    }
+
+    async function previewFile(relPath, label) {
+      try {
+        setToast(`Loading ${relPath}...`);
+        const data = await api(`/api/preview?path=${encodeURIComponent(relPath)}`);
+        setToast("");
+        if (data.kind === "table") {
+          const head = `<tr>${data.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>`;
+          const body = data.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+          openModal(
+            label || relPath,
+            `${data.path} · ${data.totalRows} row(s) · read locally from your project folder`,
+            `<div class="preview-table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`
+          );
+        } else {
+          openModal(
+            label || relPath,
+            `${data.path}${data.truncated ? " (truncated at 64 KB)" : ""}`,
+            `<pre style="margin:0; box-shadow:none;">${esc(data.content)}</pre>`
+          );
+        }
+      } catch (e) {
+        setToast(`Error: ${e.message}`);
+      }
     }
 
     function prefillDisagreement(chapterId, detector, label, excerpt) {
@@ -508,6 +707,7 @@
             <div class="actions">
               <button class="btn secondary small" onclick="checkChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Check Chapter</button>
               <button class="btn small" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Mark Verified &amp; Pin</button>
+              ${ch.sources.length ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(ch.sources[0])}, ${JSON.stringify(ch.title)})'>Preview Source</button>` : ""}
             </div>
           </div>
         `;
@@ -528,9 +728,12 @@
                 Pinned: <code>${esc(b.pinned_output_sha256 ? b.pinned_output_sha256.slice(0, 12) : "unpinned")}</code><br />
                 Current: <code>${esc(b.current_output_sha256 ? b.current_output_sha256.slice(0, 12) : "missing")}</code>
               </td>
+              <td>
+                ${b.output_files.map((f) => `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(f)}, ${JSON.stringify(b.exhibit)})'>Preview Table</button>`).join(" ")}
+              </td>
             </tr>
           `).join("")
-        : `<tr><td colspan="5" class="meta">No exhibit bindings declared in <code>thesis.yaml</code> yet.</td></tr>`;
+        : `<tr><td colspan="6" class="meta">No exhibit bindings declared in <code>thesis.yaml</code> yet.</td></tr>`;
 
       const jobs = manifest.jobs || [];
       document.getElementById("jobs-body").innerHTML = jobs.length
@@ -574,24 +777,75 @@
 
       const dis = manifest.disagreements || [];
       document.getElementById("disagreements-body").innerHTML = dis.length
-        ? dis.map((d) => `
-            <tr>
-              <td><code>${esc(d.id)}</code></td>
-              <td><code>${esc(d.chapter)}</code></td>
-              <td>${esc(d.exhibit)}</td>
-              <td><strong>Draft:</strong> ${esc(d.reported)}<br /><strong>Computed:</strong> ${esc(d.computed)}</td>
-              <td>${(d.hypotheses || []).map((h) => `<div>• <em>${esc(h.side)}:</em> ${esc(h.statement)}</div>`).join("") || "<span class='meta'>none</span>"}</td>
-              <td><span class="pill ${esc(d.status)}">${esc(d.status)}</span></td>
-              <td>
-                <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
-                  ${["open", "fixed_in_prose", "fixed_in_code", "explained", "deferred"]
-                    .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`)
-                    .join("")}
-                </select>
-              </td>
-            </tr>
-          `).join("")
-        : `<tr><td colspan="7" class="meta">No disagreements logged.</td></tr>`;
+        ? dis.map((d) => {
+            const hasImg = Boolean(d.evidence_image);
+            const imgUrl = hasImg ? `/api/asset?path=${encodeURIComponent(d.evidence_image)}` : "";
+            const hypHtml = (d.hypotheses || []).length
+              ? d.hypotheses.map((h, i) => {
+                  const isOurs = String(h.side || "").toLowerCase() === "ours";
+                  const label = isOurs
+                    ? `Hypothesis ${i + 1} — Check Our Own Work First (ours)`
+                    : `Hypothesis ${i + 1} — Check the Dissertation / Draft (${esc(h.side || "draft")})`;
+                  return `
+                    <div class="hyp-item ${isOurs ? "side-ours" : "side-draft"}">
+                      <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <strong>${label}</strong>
+                        <span class="pill ${h.tested ? "verified" : "drafting"}">${h.tested ? "tested" : "untested"}</span>
+                      </div>
+                      <div style="margin-top:4px;">${esc(h.statement)}</div>
+                      ${h.outcome ? `<div class="hyp-outcome"><strong>Test outcome:</strong> ${esc(h.outcome)}</div>` : ""}
+                    </div>
+                  `;
+                }).join("")
+              : `<div class="meta">No hypotheses recorded yet.</div>`;
+            return `
+              <div class="dis-card status-${esc(d.status)}">
+                <div class="dis-head">
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <strong style="font-size:15px;">${esc(d.exhibit || d.id)}</strong>
+                      <span class="pill ${esc(d.status)}">${esc(d.status)}</span>
+                    </div>
+                    <div class="meta" style="margin-top:2px;">
+                      ID: <code>${esc(d.id)}</code> · Chapter: <code>${esc(d.chapter)}</code> · Flagged by: <code>${esc(d.source_detector)}</code>
+                    </div>
+                  </div>
+                  <div style="min-width:170px;">
+                    <label style="margin-bottom:2px;">Triage Status</label>
+                    <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
+                      ${["open", "fixed_in_prose", "fixed_in_code", "explained", "deferred"]
+                        .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`)
+                        .join("")}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="dis-body ${hasImg ? "" : "no-img"}">
+                  <div>
+                    <div class="compare-row">
+                      <div class="compare-box">
+                        <div class="compare-label">Printed in Dissertation / Draft</div>
+                        <div>${esc(d.reported)}</div>
+                      </div>
+                      <div class="compare-box">
+                        <div class="compare-label">Computed by Our Check / Script</div>
+                        <div>${esc(d.computed)}</div>
+                      </div>
+                    </div>
+                    <div class="hyp-list">${hypHtml}</div>
+                    ${d.resolution ? `<div class="resolution-strip ${d.status === "open" ? "open" : ""}"><strong>Recorded Verdict:</strong> ${esc(d.resolution)}</div>` : ""}
+                  </div>
+                  ${hasImg ? `
+                    <div class="evidence-box">
+                      <img src="${esc(imgUrl)}" alt="${esc(d.evidence_caption || d.exhibit)}" onclick='openImageZoom(${JSON.stringify(d.evidence_image)}, ${JSON.stringify(d.evidence_caption || d.exhibit)})' />
+                      <div class="evidence-cap"><strong>Source Page Crop:</strong> ${esc(d.evidence_caption || d.evidence_image)}</div>
+                    </div>
+                  ` : ""}
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="card"><div class="meta">No disagreements logged yet. Click <strong>Triage</strong> on any deterministic flag above or <strong>+ Log New Disagreement</strong>.</div></div>`;
 
       const blockers = manifest.blockers || [];
       document.getElementById("blockers-body").innerHTML = blockers.length
@@ -601,7 +855,10 @@
               <td><code>${esc(b.chapter)}</code></td>
               <td><span class="pill drafting">${esc(b.kind)}</span></td>
               <td>${esc(b.source_path || b.reason || "—")}${b.fallback ? ` → <strong>${esc(b.fallback)}</strong>` : ""}</td>
-              <td>${b.sufficient_statistics?.found ? `<strong>Yes:</strong> ${esc(b.sufficient_statistics.what || "")}` : "Not recorded"}</td>
+              <td>
+                ${b.sufficient_statistics?.found ? `<strong>Yes:</strong> ${esc(b.sufficient_statistics.what || "")}` : "Not recorded"}
+                ${b.evidence_image ? `<div style="margin-top:6px;"><button class="btn secondary small" onclick='openImageZoom(${JSON.stringify(b.evidence_image)}, ${JSON.stringify(b.evidence_caption || b.id)})'>View Source Page Crop</button></div>` : ""}
+              </td>
               <td>${esc(b.decision?.summary || "—")} ${b.decision?.date ? `<div class="meta">${esc(b.decision.date)}</div>` : ""}</td>
             </tr>
           `).join("")
@@ -745,6 +1002,14 @@
       document.getElementById("blocker-form").classList.remove("open");
       await loadState();
       setToast("Saved blocker decision.");
+    });
+
+    document.getElementById("btn-close-modal").addEventListener("click", closeModal);
+    document.getElementById("preview-modal").addEventListener("click", (e) => {
+      if (e.target.id === "preview-modal") closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeModal();
     });
 
     loadState().then(loadDossier);

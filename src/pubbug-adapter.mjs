@@ -17,13 +17,15 @@ export function resolvePubBugInvocation(configuredBin = "auto") {
     candidates.push(process.env.PUBBUG_BIN);
   }
 
-  // Sibling local checkouts (prefer fork main integration checkout, then engine-seam or main checkout)
+  // Sibling local checkouts (works identically on macOS, Windows, and Linux)
   const parentDir = resolve(PACKAGE_ROOT, "..");
   candidates.push(
+    join(parentDir, "pubbug", "bin", "pubbug.mjs"),
     join(parentDir, "alectionary-pubbug-fork-main", "bin", "pubbug.mjs"),
     join(parentDir, "alectionary-pubbug-engine-seam", "bin", "pubbug.mjs"),
     join(parentDir, "alectionary-pubbug-cli-mcp-wiring", "bin", "pubbug.mjs"),
     join(parentDir, "alectionary-pubbug", "bin", "pubbug.mjs"),
+    join(process.cwd(), "..", "pubbug", "bin", "pubbug.mjs"),
   );
 
   for (const candidate of candidates) {

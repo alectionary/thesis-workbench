@@ -1,12 +1,71 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateDossierMarkdown } from "./dossier.mjs";
 import { loadManifest, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import { getProjectStatus, runChecks, verifyChapter } from "./orchestrator.mjs";
 
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
+
+const IMAGE_MIME = new Map([
+  [".png", "image/png"],
+  [".jpg", "image/jpeg"],
+  [".jpeg", "image/jpeg"],
+  [".svg", "image/svg+xml"],
+  [".webp", "image/webp"],
+]);
+
+const TEXT_PREVIEW_EXTS = new Set([".csv", ".tsv", ".md", ".txt", ".tex", ".r", ".py", ".yaml", ".yml", ".json"]);
+
+function resolveSafeProjectPath(rootDir, relPath) {
+  if (!relPath || typeof relPath !== "string") return null;
+  const cleaned = relPath.replace(/^\/+/, "");
+  const full = resolve(rootDir, cleaned);
+  const rel = relative(rootDir, full);
+  if (!rel || rel.startsWith("..") || rel.includes("..\\") || rel.includes("../")) {
+    return null;
+  }
+  return { full, rel: rel.split("\\").join("/") };
+}
+
+function parseDelimited(text, delimiter = ",") {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  const src = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"' && src[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field);
+      if (row.some((cell) => cell.length > 0)) rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    if (row.some((cell) => cell.length > 0)) rows.push(row);
+  }
+  return rows;
+}
 
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload, null, 2);
@@ -39,6 +98,65 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
         const html = await readFile(UI_HTML_PATH, "utf8");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(html);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/asset") {
+        const reqPath = url.searchParams.get("path") || "";
+        const safe = resolveSafeProjectPath(rootDir, reqPath);
+        if (!safe) {
+          sendJson(res, 403, { error: "Path must stay inside the local dissertation folder" });
+          return;
+        }
+        const mime = IMAGE_MIME.get(extname(safe.full).toLowerCase());
+        if (!mime) {
+          sendJson(res, 400, { error: "Unsupported asset file type" });
+          return;
+        }
+        try {
+          const data = await readFile(safe.full);
+          res.writeHead(200, { "Content-Type": mime, "Cache-Control": "no-store" });
+          res.end(data);
+        } catch {
+          sendJson(res, 404, { error: `Asset not found: ${safe.rel}` });
+        }
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/preview") {
+        const reqPath = url.searchParams.get("path") || "";
+        const safe = resolveSafeProjectPath(rootDir, reqPath);
+        if (!safe) {
+          sendJson(res, 403, { error: "Path must stay inside the local dissertation folder" });
+          return;
+        }
+        const ext = extname(safe.full).toLowerCase();
+        if (!TEXT_PREVIEW_EXTS.has(ext)) {
+          sendJson(res, 400, { error: `Preview not supported for ${ext || "binary"} files` });
+          return;
+        }
+        try {
+          const raw = await readFile(safe.full, "utf8");
+          if (ext === ".csv" || ext === ".tsv") {
+            const parsed = parseDelimited(raw, ext === ".tsv" ? "\t" : ",");
+            sendJson(res, 200, {
+              kind: "table",
+              path: safe.rel,
+              headers: parsed[0] || [],
+              rows: parsed.slice(1, 201),
+              totalRows: Math.max(0, parsed.length - 1),
+            });
+          } else {
+            sendJson(res, 200, {
+              kind: "text",
+              path: safe.rel,
+              content: raw.slice(0, 64_000),
+              truncated: raw.length > 64_000,
+            });
+          }
+        } catch {
+          sendJson(res, 404, { error: `File not found: ${safe.rel}` });
+        }
         return;
       }
 
@@ -78,6 +196,8 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
           existing.status = status;
           if (body.resolution !== undefined) existing.resolution = String(body.resolution);
           if (Array.isArray(body.hypotheses)) existing.hypotheses = body.hypotheses;
+          if (body.evidence_image !== undefined) existing.evidence_image = String(body.evidence_image);
+          if (body.evidence_caption !== undefined) existing.evidence_caption = String(body.evidence_caption);
         } else {
           manifest.disagreements.push({
             id,
@@ -89,6 +209,8 @@ export function createWorkbenchHandler(projectDir, { pubbugBin } = {}) {
             status,
             hypotheses: Array.isArray(body.hypotheses) ? body.hypotheses : [],
             resolution: String(body.resolution || ""),
+            ...(body.evidence_image ? { evidence_image: String(body.evidence_image) } : {}),
+            ...(body.evidence_caption ? { evidence_caption: String(body.evidence_caption) } : {}),
           });
         }
         await saveManifest(rootDir, manifest);

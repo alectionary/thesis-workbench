@@ -112,6 +112,8 @@ export function normalizeManifest(raw = {}) {
           status: VALID_DISAGREEMENT_STATUSES.has(d.status) ? d.status : "open",
           hypotheses: Array.isArray(d.hypotheses) ? d.hypotheses : [],
           resolution: String(d.resolution || ""),
+          ...(d.evidence_image ? { evidence_image: String(d.evidence_image) } : {}),
+          ...(d.evidence_caption ? { evidence_caption: String(d.evidence_caption) } : {}),
         }))
       : [],
   };
