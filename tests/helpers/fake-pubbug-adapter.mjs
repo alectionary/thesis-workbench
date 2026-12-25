@@ -153,6 +153,7 @@ export class FakePubBugAdapter {
       "verify",
       "dissertation",
       "dissertation-chapter-filter",
+      "offline-lock",
       "reanalyze",
       "reproduce",
       "revision",
@@ -376,6 +377,15 @@ export class FakePubBugAdapter {
         location: "line 1",
         detail: "Potential train/test leakage pattern detected",
       });
+    } else if (ext === ".jl" && /ZScoreTransform/.test(text) && /partition\s*\(/.test(text)) {
+      findings.push({
+        file: basename(abs),
+        kind: "code",
+        severity: "CRITICAL",
+        ruleId: "code.julia_presplit_preprocess",
+        location: `${basename(abs)}:2`,
+        detail: "julia_presplit_preprocess: Standardization fit before train/test partition",
+      });
     } else if (ext === ".md" || ext === ".txt") {
       const proseFindings = analyzeProseFindings({ id: "doc", skipProseAudit: false, text });
       for (const pf of proseFindings) {
@@ -462,21 +472,51 @@ export class FakePubBugAdapter {
     };
   }
 
-  async validateCoverage(inventoryPath, { planPath, disagreementsPath, availabilityPath } = {}) {
-    const invAbs = resolve(inventoryPath);
+  async validateCoverage(
+    inventoryPath,
+    { planPath, disagreementsPath, availabilityPath, mode } = {},
+  ) {
+    const invAbs = inventoryPath ? resolve(inventoryPath) : null;
     this.calls.push({
       method: "validateCoverage",
       filePath: invAbs,
-      options: { planPath, disagreementsPath, availabilityPath },
+      options: { planPath, disagreementsPath, availabilityPath, mode },
     });
-    const inventory = JSON.parse(await readFile(invAbs, "utf8"));
-    if (!planPath) {
+    const inventory = invAbs ? JSON.parse(await readFile(invAbs, "utf8")) : null;
+    let planRes = {
+      exitCode: 0,
+      validation: { valid: true, missingLabels: [], unknownLabels: [], errors: [] },
+    };
+    if (planPath && inventory) {
+      planRes = await this.validateCoverageFromObject(inventory, resolve(planPath));
+    }
+    if (disagreementsPath) {
+      const rawDis = JSON.parse(await readFile(resolve(disagreementsPath), "utf8"));
+      const list = Array.isArray(rawDis) ? rawDis : rawDis?.disagreements || [];
+      const effMode = mode === "author_draft" ? "author_draft" : "external_replication";
+      const disErrors = [];
+      for (const rec of list) {
+        const isOpenManual =
+          effMode === "author_draft" &&
+          rec.status === "open" &&
+          rec.source_detector !== "ai-helper" &&
+          rec.classification === undefined;
+        if (!isOpenManual && !rec.classification && !Array.isArray(rec.hypotheses)) {
+          disErrors.push(`disagreement ${rec.id || "?"}: requires classification or Two-Hypothesis entries`);
+        }
+      }
+      const disValid = disErrors.length === 0;
+      const allValid = planRes.validation.valid && disValid;
       return {
-        exitCode: 0,
-        validation: { valid: true, missingLabels: [], unknownLabels: [], errors: [] },
+        exitCode: allValid ? 0 : 2,
+        validation: {
+          ...planRes.validation,
+          valid: allValid,
+          disagreementsValidation: { valid: disValid, totalRecords: list.length, errors: disErrors },
+        },
       };
     }
-    return this.validateCoverageFromObject(inventory, resolve(planPath));
+    return planRes;
   }
 
   async leanAudit(leanDir, { inventoryPath, strict = false } = {}) {

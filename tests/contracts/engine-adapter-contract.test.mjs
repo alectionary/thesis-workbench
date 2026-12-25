@@ -243,6 +243,60 @@ function registerEngineContractSuite(suiteName, createAdapter, { skipReason = nu
       assert.equal(strict.report.clean, false);
     });
   });
+
+  test(`[${suiteName}] PR #162 capability-gated seam: offline-lock, Julia (.jl) verify, and disagreement --mode`, { skip: skipReason || false }, async (t) => {
+    const adapter = createAdapter();
+    const info = await adapter.getEngineInfo();
+    if (!info.capabilities.includes("offline-lock")) {
+      t.skip("Engine does not yet advertise offline-lock capability (pending PubBug PR #162)");
+      return;
+    }
+
+    await withTempDir("thesis-wb-contract-pr162-", async (dir) => {
+      // 1. Julia (.jl) pre-split leakage audit via verifyPath
+      const jlPath = join(dir, "analysis.jl");
+      writeFileSync(
+        jlPath,
+        "using StatsBase\ndt = fit(ZScoreTransform, X)\ntrain, test = partition(eachindex(y), 0.8)\n",
+        "utf8",
+      );
+      const jlRes = await adapter.verifyPath(jlPath);
+      assert.equal(jlRes.exitCode, 1);
+      assert.ok(jlRes.report.findings.some((f) => f.ruleId === "code.julia_presplit_preprocess"));
+
+      // 2. Disagreement validation mode: author_draft permits open manual triage; external_replication rejects
+      const disPath = join(dir, "disagreements.json");
+      writeFileSync(
+        disPath,
+        JSON.stringify({
+          disagreements: [
+            {
+              id: "dis-draft-1",
+              exhibit: "Table 1.1",
+              reported: "p = 0.04",
+              computed: "p = 0.06",
+              status: "open",
+              source_detector: "ui",
+            },
+          ],
+        }),
+        "utf8",
+      );
+      const draftOk = await adapter.validateCoverage(null, {
+        disagreementsPath: disPath,
+        mode: "author_draft",
+      });
+      assert.equal(draftOk.exitCode, 0);
+      assert.equal(draftOk.validation.valid, true);
+
+      const strictFail = await adapter.validateCoverage(null, {
+        disagreementsPath: disPath,
+        mode: "external_replication",
+      });
+      assert.equal(strictFail.exitCode, 2);
+      assert.equal(strictFail.validation.valid, false);
+    });
+  });
 }
 
 // 1. Offline FakePubBugAdapter always runs

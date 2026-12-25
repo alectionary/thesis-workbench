@@ -16,11 +16,11 @@
     "thesis-workbench": "./bin/thesis-workbench.mjs"
   },
   "scripts": {
-    "test": "node --test tests/unit tests/contracts tests/adapters tests/e2e",
-    "test:unit": "node --test tests/unit",
-    "test:contracts": "node --test tests/contracts",
-    "test:adapters": "node --test tests/adapters",
-    "test:e2e": "node --test tests/e2e",
+    "test": "node scripts/run-tests.mjs tests/unit tests/contracts tests/adapters tests/e2e",
+    "test:unit": "node scripts/run-tests.mjs tests/unit",
+    "test:contracts": "node scripts/run-tests.mjs tests/contracts",
+    "test:adapters": "node scripts/run-tests.mjs tests/adapters",
+    "test:e2e": "node scripts/run-tests.mjs tests/e2e",
     "check": "node scripts/check-syntax.mjs",
     "hygiene": "node scripts/check-hygiene.mjs"
   }

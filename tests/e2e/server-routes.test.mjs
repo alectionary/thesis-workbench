@@ -224,10 +224,82 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
     assert.equal(afterBadInbox.json().run.state, "error");
     assert.equal(existsSync(badInboxFile), false);
 
-    // 4. Last-output synthesized fallback when ai-last-output.md is absent
+    // 4. Prompt, Apply, Client-Prompt, Happy-Path Inbox Auto-Sync, Async /api/ai/run + Cancel + Dismiss
+    const promptRes = await invokeHandler(handler, "GET", "/api/ai/prompt?task=triage-h1&agentMode=local_agent");
+    assert.equal(promptRes.statusCode, 200);
+    assert.match(promptRes.json().prompt, /THESIS_WORKBENCH_BUNDLE_V1/);
+
+    const applyRes = await invokeHandler(handler, "POST", "/api/ai/apply", {
+      bundle: {
+        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        summary: "Direct apply test",
+        files: [{ path: "simulation/direct.R", content: "set.seed(1)\n" }],
+      },
+    });
+    assert.equal(applyRes.statusCode, 200, applyRes.body);
+    assert.ok(existsSync(join(dir, "simulation", "direct.R")));
+
+    const cpRes = await invokeHandler(handler, "GET", "/api/ai/client-prompt");
+    assert.equal(cpRes.statusCode, 200);
+    writeFileSync(
+      join(cpRes.json().inboxDir, "good-bundle.json"),
+      JSON.stringify({
+        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        summary: "Inbox auto-synced bundle",
+        files: [{ path: "simulation/from_inbox.R", content: "set.seed(2)\n" }],
+      }),
+      "utf8",
+    );
+    const inboxDone = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    assert.equal(inboxDone.json().run.state, "done");
+    assert.ok(existsSync(join(dir, "simulation", "from_inbox.R")));
+
+    const dismissRes = await invokeHandler(handler, "POST", "/api/ai/dismiss");
+    assert.equal(dismissRes.statusCode, 200);
+    assert.equal(dismissRes.json().run, null);
+
+    // Async /api/ai/run + concurrent alreadyRunning guard + /api/ai/cancel
+    let resolvePending = null;
+    const cancelHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      fetchImpl: () =>
+        new Promise((res) => {
+          resolvePending = res;
+        }),
+    });
+    const runStart = await invokeHandler(cancelHandler, "POST", "/api/ai/run", {
+      backend: "gemini_api",
+      label: "Mock Gemini",
+    });
+    assert.equal(runStart.statusCode, 200);
+    assert.equal(runStart.json().run.state, "running");
+
+    const runDup = await invokeHandler(cancelHandler, "POST", "/api/ai/run", {
+      backend: "gemini_api",
+    });
+    assert.equal(runDup.json().alreadyRunning, true);
+
+    const cancelRes = await invokeHandler(cancelHandler, "POST", "/api/ai/cancel");
+    assert.equal(cancelRes.statusCode, 200);
+    assert.equal(cancelRes.json().run.state, "cancelled");
+    if (resolvePending) {
+      resolvePending({
+        ok: false,
+        status: 500,
+        async json() {
+          return { error: { message: "cancelled" } };
+        },
+      });
+    }
+
+    // Last-output endpoint returns applied summary
     const lastOut = await invokeHandler(handler, "GET", "/api/ai/last-output");
     assert.equal(lastOut.statusCode, 200);
     assert.equal(lastOut.json().exists, true);
+    assert.match(lastOut.json().content, /Inbox auto-synced bundle/);
 
     // 5. Real TCP loopback listen binds strictly to 127.0.0.1
     const live = await startUiServer(dir, {

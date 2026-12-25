@@ -198,11 +198,16 @@ export class PubBugAdapter {
     }
   }
 
-  async validateCoverage(inventoryPath, { planPath, disagreementsPath, availabilityPath } = {}) {
-    const args = ["validate", resolve(inventoryPath)];
+  async validateCoverage(
+    inventoryPath,
+    { planPath, disagreementsPath, availabilityPath, mode } = {},
+  ) {
+    const args = ["validate"];
+    if (inventoryPath) args.push(resolve(inventoryPath));
     if (planPath) args.push("--plan", resolve(planPath));
     if (disagreementsPath) args.push("--disagreements", resolve(disagreementsPath));
     if (availabilityPath) args.push("--availability", resolve(availabilityPath));
+    if (mode) args.push("--mode", String(mode));
     const res = await this.runDissertationBin(args, { allowExitCode2: true });
     return {
       exitCode: res.exitCode,
