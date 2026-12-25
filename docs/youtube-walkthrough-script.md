@@ -1,60 +1,69 @@
-# YouTube Video Walkthrough Script: Replicating & Verifying a Psychometric Dissertation
+# YouTube Walkthrough Script (V5): Verifying a Dissertation with Thesis Workbench
 
-**Target audience:** Graduate students preparing a thesis/dissertation defense, methods professors teaching quantitative replication seminars, and peer reviewers.
-**Target length:** 8–10 minutes
-**Demo workspace:** `examples/psychometric-dissertation` (zero R/Mplus setup required for viewers to follow along)
+**Target audience:** Graduate students writing a dissertation or checking a published study for a methods seminar  
+**Runtime:** ~5 minutes 15 seconds (9 beats, 19 progressive-reveal frames, 1080p)  
+**Website:** [thesisworkbench.org](https://thesisworkbench.org/)  
+**Repository:** [github.com/alectionary/thesis-workbench](https://github.com/alectionary/thesis-workbench)  
+**Built-in example:** Bundled psychometric dissertation (`examples/abbott-2010`, 9 factor models, embedded page crops, and runnable verification script)
 
 ---
 
-## Shot 1 — The Hook (0:00–1:00)
-- **Visual:** Split screen — a 200-page LaTeX/PDF psychometric dissertation on the left, `thesis-workbench` Chapter Board (`http://127.0.0.1:4321`) on the right.
-- **Talking points:**
-  - Every quant grad student knows the dread of rerunning an Mplus or R simulation the night before sending Chapter 3 to their committee—and wondering if one table or `p`-value in the prose is now out of date.
-  - And if you’re a professor teaching a replication seminar, students need a structured way to check a whole dissertation—not just one convenient table—without leaking unpublished drafts to the cloud.
-  - Today we’ll walk through **Thesis Workbench**, a 100% local wrapper built on top of **PubBug**’s deterministic forensic engine.
+## Beat 1 — ThesisWorkbench.org & One-Line Install (Mac & Windows)
+- **Visuals:** Live capture of `https://thesisworkbench.org/` hero (`01a`) transitioning to `https://thesisworkbench.org/#install` Quick Install card (`01b`).
+- **Narration:**
+  > If you are a graduate student working on your dissertation — or checking a published study for a methods seminar — you know how stressful it is to double-check every statistic, table, and model before sharing your work. Thesis Workbench brings all of that into one clean app on your laptop. Visit thesisworkbench.org, copy one install command for Mac or Windows, and paste it once. It sets everything up automatically and creates a double-clickable desktop app.
 
-## Shot 2 — One-Command Setup & Privacy Boundary (1:00–2:15)
-- **Visual:** Terminal running:
-  ```bash
-  node bin/thesis-check.mjs init examples/psychometric-dissertation
-  node bin/thesis-check.mjs check --dir examples/psychometric-dissertation
-  node bin/thesis-check.mjs ui --dir examples/psychometric-dissertation
-  ```
-- **Highlight on screen:** The blue **100% Local Verification Boundary** bar (`127.0.0.1`, `allow_network: false`) and the PubBug capability pills (`dissertation-chapter-filter`, `matrix`, `digitize`, `lean-audit`, `pdf-links`).
-- **Talking points:**
-  - Notice `Chapter 4: Discussion` is marked `planned`—you can start verifying Chapters 1–3 *while you’re still writing* Chapter 4.
-  - Nothing leaves your laptop. All checks run locally through PubBug’s CLI and cache results per chapter by SHA-256 hash.
+## Beat 2 — The Start Screen: Drop a File, Paste a Link, or Explore an Example
+- **Visuals:** Clean Thesis Workbench Start Screen highlighting the PDF/Word/LaTeX/Markdown drop zone (`02a`), then highlighting **Explore an Example Dissertation** and **Explore an In-Progress Draft Example** (`02b`).
+- **Narration:**
+  > When you open Thesis Workbench, you land on this clean Start Screen. Drag in any dissertation PDF, Word document, LaTeX file, or Markdown chapter to run automatic statistical, table, and sample-size checks right away — or paste a direct PDF link. Want to see how everything works first? Click Explore an Example Dissertation right below to try every feature on a real psychometric dissertation with nine factor models.
 
-## Shot 3 — Reading the Chapter Board (2:15–3:45)
-- **Visual:** Tab 1 (**Chapters**) — zoom in on the KPI strip and Chapter 2 vs Chapter 3 cards.
-- **Talking points:**
-  - Chapter 1 and Chapter 2 are clean and verified. Notice the chips on Chapter 2: PubBug automatically indexed **Table 2.1**, **2 PRNG seeds** (`set.seed(2024)` / `SEED = 2024`), and verified the `206 of 412 (50.0%)` calibration/validation split.
-  - Chapter 3 immediately lights up red: **2 deterministic flags**, **1 stale exhibit**, and **1 cross-chapter sample-size alert**.
+## Beat 3 — Tab 1: Chapters, Inline Source Preview & Latest AI Summary
+- **Visuals:** Tab 1 (`1. Chapters`) showing the three chapter cards (including the qualitative interview phase kept openly visible) and the `Latest AI Analysis` card below (`03a`), then clicking **Preview** to inspect Chapter 3 text and printed fit indices inside the app (`03b`).
+- **Narration:**
+  > Opening the example dissertation brings you to Tab 1: Chapters. Each chapter gets a simple card showing whether it is verified, whether automatic checks flagged anything, and whether its linked tables are up to date — including the qualitative interview phase kept openly visible so nothing is quietly skipped. Click Preview on any chapter to read its text and numbers right inside the app, and notice the Latest AI Analysis card sitting cleanly below the chapters.
 
-## Shot 4 — Catching Stale Tables Before Your Committee Does (3:45–5:15)
-- **Visual:** Tab 2 (**Staleness & Compute**) — show `Table 3.2` flagged **`STALE`** because `outputs/sim_fit_summary.csv` has a newer SHA-256 than the pinned hash, plus the `sim-grid` job (`24 of 24` conditions).
-- **Talking points:**
-  - Why is `Table 3.2` stale? Because the simulation CSV changed after the table was pasted into LaTeX.
-  - Show how `thesis-check run sim-grid --approve` runs declared scripts only when you explicitly approve them, and automatically marks any chapter bound to its outputs as `stale`.
+## Beat 4 — One-Click Run with AI (Uses the AI Already on Your Computer)
+- **Visuals:** Clicking **Run with AI** to open the local AI picker (`Google Antigravity (Gemini)`, `Claude Code`, `Codex`, plus `Copy Prompt for Any Open AI Chat` with `.thesis-workbench/inbox/` auto-sync) (`04a`), then the live scrolling activity feed and green completion banner with one-click jump buttons (`04b`).
+- **Narration:**
+  > Here is one of the biggest upgrades in Thesis Workbench: click Run with AI in the top right. Instead of making you copy and paste long prompts or pay for separate API keys, it automatically finds the AI assistants already on your computer — like Google Antigravity, Claude Code, or Codex — using your existing subscription. Prefer pasting into an open AI chat? Click Copy Prompt, and this page updates automatically as soon as the reply is saved. While it works, you see a live plain-English activity feed, and when it finishes, one click jumps straight to every new finding and script.
 
-## Shot 5 — Two-Hypothesis Triage & Software Blockers (5:15–7:30)
-- **Visual:** Tab 3 (**Issues, Disagreements & Blockers**).
-  1. Point to the 3 live catches on Chapter 3:
-     - `statcheck`: `t(38) = 4.20, p = 0.45` (p-value contradiction)
-     - `percent`: `17 of 50 (42.0%)` (should be `34.0%`)
-     - `cross_chapter_sample_drift`: Chapter 3 reports `N = 398` vs expected `N = 412` from Methods
-  2. Click **Triage** on the `statcheck` row to show the pre-filled **Two-Hypothesis Disagreement Form** (*Hypothesis 1: check/model assumption* vs *Hypothesis 2: prose/table typo*).
-  3. Scroll to **Software / Data Blockers** showing `Mplus 8.10 → R lavaan 0.6-19` with `sufficient_statistics: found: true` (`Table 2.1` means, SDs, correlations, and `N = 412`).
-- **Talking points:**
-  - A flag is the *start* of an investigation, never an accusation. We always test whether our own check or a legitimate model detail explains it before calling it a typo.
-  - And when a class paper uses proprietary software like Mplus, you don’t silently switch to `lavaan`—you log the blocker, check whether published sufficient statistics reproduce the model exactly, and record your decision transparently.
+## Beat 5 — Tab 2: Linked Tables, Side-by-Side CSVs & Analysis Scripts
+- **Visuals:** Tab 2 (`2. Data & Tables`) highlighting linked tables (`Up to date`) and `Analysis Scripts` (`05a`), inline CSV preview of all 9 Appendix J factor models (`05b`), and inline Python script preview (`simulation/verify_printed_checks.py`) (`05c`).
+- **Narration:**
+  > Click Tab 2: Data and Tables. Every table in your dissertation is linked to the data file behind it — so if you re-run an R or Python script and a number changes, that table immediately flags as needing an update. Click Preview on any CSV to inspect all nine factor models side by side without opening Excel: all nine degrees of freedom match identically, and SRMR matches closely at 0.057. Right below that, under Analysis Scripts, you can preview the verification script written by AI, click Run whenever you want, or verify that it repeats identically.
 
-## Shot 6 — Pinning a Chapter & Exporting the Defense Appendix (7:30–9:00)
-- **Visual:** Click **Mark Verified & Pin** on Chapter 3 (after showing what happens once fixed), switch to Tab 4 (**Defense Dossier**), and click **Download `VERIFICATION-APPENDIX.md`**.
-- **Talking points:**
-  - Every committee member or journal referee gets a single, plain-English reproducibility appendix: exact PubBug engine version + hash, chapter coverage, pinned output SHA-256s, resolved disagreements, and an explicit **Unchecked Scope & Limitations** section (including `ch4-discussion` still being planned).
-  - For external replications of *published* dissertations, mention `thesis-check import-vibemath <study-dir>` to bring in a full `REPLICATION-PLAN.yaml` + `DISAGREEMENTS.yaml` in `external_replication` mode.
+## Beat 6 — Tab 3: Plain-English Discrepancy Cards & Page Evidence
+- **Visuals:** Tab 3 (`3. Issues & Triage`) highlighting the Hypothesis 1 banner and plain-English source/status pills (`Explained (not an error)`, `Refit script`, `AI added context`) (`06a`), then spotlighting the embedded page 130 crop right beside the printed and computed numbers (`06b`).
+- **Narration:**
+  > Click Tab 3: Issues and Triage. Automatic checks flag numeric mismatches and AI helps investigate why — but Thesis Workbench always tests Hypothesis 1 first: could our own script or software settings explain the difference before assuming a mistake in the paper? Look at the plain-English badges on this first card: Refit script, AI added context, and Explained — not an error. Because the original study used Mplus on raw data while the refit used R on the printed correlation matrix, CFI and RMSEA shift as expected while all nine degrees of freedom match. And the actual cropped page from page 130 sits right beside the numbers.
 
-## Shot 7 — Outro & Call to Action (9:00–9:30)
-- **Visual:** GitHub repos `alectionary/thesis-workbench` and `alectionary/pubbug` (MIT licensed).
-- **Talking points:** Clone the repo, run the 30-second psychometric demo on your own laptop, and drop links to class-paper replication examples in the comments.
+## Beat 7 — Automatic Checks + AI Working Together (Page 131 Catch)
+- **Visuals:** Tab 3 scrolled to the `Found by AI` / `Needs review` card for the page 131 CFI prose typo (`07a`), then spotlighting the embedded page 131 screenshot where `model CFI (.054)` and `criterion for CFI (.05)` appear right beneath `CFI = .945` (`07b`).
+- **Narration:**
+  > Scroll down and you see how automatic checks and AI work together. On page 131, the printed Satorra-Bentler difference is negative 21.803 on two degrees of freedom, when the printed model degrees of freedom differ by one — flagged clearly as Needs review. Right below it, marked Found by AI, is a brand-new catch directly from reading the page screenshot: the dissertation text cites a CFI of 0.054 and a cutoff of 0.05 right underneath the actual printed CFI of 0.945. And at the bottom, Data and Software Notes documents software differences and non-statistical chapters cleanly.
+
+## Beat 8 — Tab 4: Shareable Verification Report & Printable Certificate
+- **Visuals:** Tab 4 (`4. Verification Report`) highlighting one-click export buttons (`Copy Text`, `Printable Certificate`, `CODECHECK (.yml)`, `Replication README`, `Download Report (.md)`) (`08a`), then the formatted Printable Certificate highlighting `← Back to Thesis Workbench` and `Print / Save PDF` (`08b`).
+- **Narration:**
+  > Finally, click Tab 4: Verification Report. Everything you checked — verified chapters, linked tables, scripts, discrepancy notes, and AI disclosure — compiles automatically into a clean report you can share with anyone reviewing your work. Copy the text, download the Markdown report, export a Replication README, or click Printable Certificate to open a formatted certificate ready to print or save as a PDF, with one click right back to Thesis Workbench.
+
+## Beat 9 — Get Started at ThesisWorkbench.org
+- **Visuals:** Clean outro card with Mac & Windows one-line install commands (`09a`) and `thesisworkbench.org` + 3-step summary (`09b`).
+- **Narration:**
+  > Ready to check your own dissertation before you share it — or explore the built-in example? Visit thesisworkbench.org, copy the one-line installer for Mac or Windows, and start verifying your chapters in minutes.
+
+---
+
+## Rebuilding the Video Locally
+
+```bash
+# 1. Render all 19 progressive-reveal 1920x1080 frames
+node scripts/build-walkthrough-v5.mjs
+
+# 2. Download voiceover clips (if regenerating narration)
+node scripts/download-v5-audio.mjs
+
+# 3. Assemble final 1080p MP4 with embedded English subtitles and YouTube chapters
+node scripts/assemble-walkthrough-v5.mjs
+```
