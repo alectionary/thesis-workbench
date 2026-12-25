@@ -67,3 +67,35 @@ removals: []
   assert.deepEqual(parsed.parts[0].evidence, ["simulation/outputs/grid.csv"]);
   assert.deepEqual(parsed.removals, []);
 });
+
+test("parseYaml handles PyYAML multiline wrapped scalars, block chomping, multiline flow arrays, and anchors/aliases", () => {
+  const raw = `
+schema_version: 1
+dissertation: 'Chen, D. (2021). Statistical mediation analysis
+  in regression discontinuity design (Doctoral dissertation).
+  Adviser''s note included.'
+parts:
+- id: ch-4
+  plan: Account for every chapter and
+    run the full simulation design.
+  covers: [study-dissertation, ch-4,
+           rq-3, pe-table-4-8]
+  notes: >-
+    Folded block scalar
+    with chomping indicator.
+  reported_to_person: &id001
+    date: '2026-11-08'
+    summary: Confirmed restricted data
+      cannot be shared.
+- id: ch-5
+  reported_to_person: *id001
+`;
+  const parsed = parseYaml(raw);
+  assert.equal(parsed.schema_version, 1);
+  assert.match(parsed.dissertation, /Adviser's note included\.$/);
+  assert.equal(parsed.parts.length, 2);
+  assert.equal(parsed.parts[0].plan, "Account for every chapter and run the full simulation design.");
+  assert.deepEqual(parsed.parts[0].covers, ["study-dissertation", "ch-4", "rq-3", "pe-table-4-8"]);
+  assert.equal(parsed.parts[0].notes, "Folded block scalar with chomping indicator.");
+  assert.deepEqual(parsed.parts[1].reported_to_person, parsed.parts[0].reported_to_person);
+});

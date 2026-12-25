@@ -108,6 +108,14 @@ test("scanScriptPreflight detects Python absolute paths, unseeded vs seeded RNG,
       "vals = rng.normal(size=10)",
     ].join("\n");
     assert.equal(scanScriptPreflight("scripts/clean.py", pySeeded).length, 0);
+
+    // Pure helper module defining a stochastic function (seeded by callers) should not fire unseeded_rng
+    const rHelper = [
+      "draw_sizes <- function(J) {",
+      "  round(20 + 2 * rnorm(J))",
+      "}",
+    ].join("\n");
+    assert.equal(scanScriptPreflight("scripts/helper.R", rHelper, { projectDir: dir }).length, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

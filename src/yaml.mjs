@@ -128,18 +128,157 @@ function tokenizeLines(text) {
   return lines;
 }
 
-function parseBlock(lines, startIndex, minIndent) {
+function isBlockScalarHeader(s) {
+  return /^[|>][+-]?\d*$/.test(s);
+}
+
+function isUnclosedQuoted(s) {
+  if (s.startsWith("'")) {
+    let i = 1;
+    let closed = false;
+    while (i < s.length) {
+      if (s[i] === "'") {
+        if (s[i + 1] === "'") {
+          i += 2;
+          continue;
+        }
+        closed = i === s.length - 1;
+        break;
+      }
+      i++;
+    }
+    return !closed;
+  }
+  if (s.startsWith('"')) {
+    let i = 1;
+    let closed = false;
+    while (i < s.length) {
+      if (s[i] === "\\" && i + 1 < s.length) {
+        i += 2;
+        continue;
+      }
+      if (s[i] === '"') {
+        closed = i === s.length - 1;
+        break;
+      }
+      i++;
+    }
+    return !closed;
+  }
+  return false;
+}
+
+function isUnclosedFlow(s) {
+  if (!s.startsWith("[") && !s.startsWith("{")) return false;
+  let depthBracket = 0;
+  let depthBrace = 0;
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle && s[i - 1] !== "\\") inDouble = !inDouble;
+    else if (!inSingle && !inDouble) {
+      if (ch === "[") depthBracket++;
+      else if (ch === "]") depthBracket--;
+      else if (ch === "{") depthBrace++;
+      else if (ch === "}") depthBrace--;
+    }
+  }
+  return depthBracket > 0 || depthBrace > 0;
+}
+
+function consumeScalarValue(valStr, lines, idx, minContIndent, anchors) {
+  let raw = valStr;
+  let anchorName = null;
+
+  const anchorMatch = raw.match(/^&([^\s]+)(?:\s+(.*))?$/);
+  if (anchorMatch) {
+    anchorName = anchorMatch[1];
+    raw = (anchorMatch[2] || "").trim();
+  }
+
+  const aliasMatch = raw.match(/^\*([^\s]+)$/);
+  if (aliasMatch) {
+    const aliased = anchors.get(aliasMatch[1]);
+    return {
+      value: aliased !== undefined ? structuredClone(aliased) : null,
+      nextIndex: idx,
+      anchorName,
+    };
+  }
+
+  if (isBlockScalarHeader(raw)) {
+    const folded = raw.startsWith(">");
+    const blockText = [];
+    while (idx < lines.length && lines[idx].indent >= minContIndent) {
+      blockText.push(lines[idx].text);
+      idx++;
+    }
+    const value = blockText.join(folded ? " " : "\n");
+    if (anchorName) anchors.set(anchorName, value);
+    return { value, nextIndex: idx, anchorName };
+  }
+
+  if (!raw) {
+    return { value: undefined, nextIndex: idx, anchorName };
+  }
+
+  if (isUnclosedFlow(raw)) {
+    let combined = raw;
+    while (idx < lines.length && isUnclosedFlow(combined)) {
+      combined += " " + lines[idx].text;
+      idx++;
+    }
+    const value = parseScalar(combined);
+    if (anchorName) anchors.set(anchorName, value);
+    return { value, nextIndex: idx, anchorName };
+  }
+
+  if (isUnclosedQuoted(raw)) {
+    let combined = raw;
+    while (idx < lines.length && isUnclosedQuoted(combined)) {
+      combined += " " + lines[idx].text;
+      idx++;
+    }
+    const value = parseScalar(combined);
+    if (anchorName) anchors.set(anchorName, value);
+    return { value, nextIndex: idx, anchorName };
+  }
+
+  if (!raw.startsWith("'") && !raw.startsWith('"') && !raw.startsWith("[") && !raw.startsWith("{")) {
+    let combined = raw;
+    while (
+      idx < lines.length &&
+      lines[idx].indent >= minContIndent &&
+      lines[idx].text !== "-" &&
+      !lines[idx].text.startsWith("- ")
+    ) {
+      combined += " " + lines[idx].text;
+      idx++;
+    }
+    const value = parseScalar(combined);
+    if (anchorName) anchors.set(anchorName, value);
+    return { value, nextIndex: idx, anchorName };
+  }
+
+  const value = parseScalar(raw);
+  if (anchorName) anchors.set(anchorName, value);
+  return { value, nextIndex: idx, anchorName };
+}
+
+function parseBlock(lines, startIndex, minIndent, anchors) {
   if (startIndex >= lines.length) return { value: null, nextIndex: startIndex };
   const first = lines[startIndex];
   if (first.indent < minIndent) return { value: null, nextIndex: startIndex };
 
   if (first.text === "-" || first.text.startsWith("- ")) {
-    return parseSequence(lines, startIndex, first.indent);
+    return parseSequence(lines, startIndex, first.indent, anchors);
   }
-  return parseMapping(lines, startIndex, first.indent);
+  return parseMapping(lines, startIndex, first.indent, anchors);
 }
 
-function parseSequence(lines, startIndex, baseIndent) {
+function parseSequence(lines, startIndex, baseIndent, anchors) {
   const items = [];
   let idx = startIndex;
 
@@ -156,7 +295,7 @@ function parseSequence(lines, startIndex, baseIndent) {
 
     if (!rest) {
       if (idx < lines.length && lines[idx].indent > baseIndent) {
-        const child = parseBlock(lines, idx, lines[idx].indent);
+        const child = parseBlock(lines, idx, lines[idx].indent, anchors);
         items.push(child.value);
         idx = child.nextIndex;
       } else {
@@ -166,44 +305,51 @@ function parseSequence(lines, startIndex, baseIndent) {
     }
 
     const colonIdx = findKeyColon(rest);
-    if (colonIdx > 0 && !rest.startsWith('"') && !rest.startsWith("'") && !rest.startsWith("{")) {
+    if (colonIdx > 0 && !rest.startsWith('"') && !rest.startsWith("'") && !rest.startsWith("{") && !rest.startsWith("[")) {
       const obj = {};
       const key = String(parseScalar(rest.slice(0, colonIdx)));
       const valStr = rest.slice(colonIdx + 1).trim();
       const itemIndent = baseIndent + 2;
 
-      if (valStr === "|" || valStr === ">") {
-        const blockText = [];
-        while (idx < lines.length && lines[idx].indent > itemIndent) {
-          blockText.push(lines[idx].text);
-          idx++;
-        }
-        obj[key] = blockText.join(valStr === "|" ? "\n" : " ");
-      } else if (valStr) {
-        obj[key] = parseScalar(valStr);
+      const scalar = consumeScalarValue(valStr, lines, idx, itemIndent + 1, anchors);
+      idx = scalar.nextIndex;
+      if (scalar.value !== undefined) {
+        obj[key] = scalar.value;
       } else if (idx < lines.length && lines[idx].indent > itemIndent) {
-        const child = parseBlock(lines, idx, lines[idx].indent);
+        const child = parseBlock(lines, idx, lines[idx].indent, anchors);
         obj[key] = child.value;
+        if (scalar.anchorName) anchors.set(scalar.anchorName, child.value);
+        idx = child.nextIndex;
+      } else if (
+        idx < lines.length &&
+        lines[idx].indent === itemIndent &&
+        (lines[idx].text === "-" || lines[idx].text.startsWith("- "))
+      ) {
+        const child = parseSequence(lines, idx, itemIndent, anchors);
+        obj[key] = child.value;
+        if (scalar.anchorName) anchors.set(scalar.anchorName, child.value);
         idx = child.nextIndex;
       } else {
         obj[key] = null;
       }
 
       if (idx < lines.length && lines[idx].indent >= itemIndent) {
-        const extra = parseMapping(lines, idx, lines[idx].indent);
+        const extra = parseMapping(lines, idx, lines[idx].indent, anchors);
         Object.assign(obj, extra.value);
         idx = extra.nextIndex;
       }
       items.push(obj);
     } else {
-      items.push(parseScalar(rest));
+      const scalar = consumeScalarValue(rest, lines, idx, baseIndent + 2, anchors);
+      idx = scalar.nextIndex;
+      items.push(scalar.value !== undefined ? scalar.value : null);
     }
   }
 
   return { value: items, nextIndex: idx };
 }
 
-function parseMapping(lines, startIndex, baseIndent) {
+function parseMapping(lines, startIndex, baseIndent, anchors) {
   const obj = {};
   let idx = startIndex;
 
@@ -223,26 +369,23 @@ function parseMapping(lines, startIndex, baseIndent) {
     const valStr = line.text.slice(colonIdx + 1).trim();
     idx++;
 
-    if (valStr === "|" || valStr === ">") {
-      const blockText = [];
-      while (idx < lines.length && lines[idx].indent > baseIndent) {
-        blockText.push(lines[idx].text);
-        idx++;
-      }
-      obj[key] = blockText.join(valStr === "|" ? "\n" : " ");
-    } else if (valStr) {
-      obj[key] = parseScalar(valStr);
+    const scalar = consumeScalarValue(valStr, lines, idx, baseIndent + 1, anchors);
+    idx = scalar.nextIndex;
+    if (scalar.value !== undefined) {
+      obj[key] = scalar.value;
     } else if (idx < lines.length && lines[idx].indent > baseIndent) {
-      const child = parseBlock(lines, idx, lines[idx].indent);
+      const child = parseBlock(lines, idx, lines[idx].indent, anchors);
       obj[key] = child.value;
+      if (scalar.anchorName) anchors.set(scalar.anchorName, child.value);
       idx = child.nextIndex;
     } else if (
       idx < lines.length &&
       lines[idx].indent === baseIndent &&
       (lines[idx].text === "-" || lines[idx].text.startsWith("- "))
     ) {
-      const child = parseSequence(lines, idx, baseIndent);
+      const child = parseSequence(lines, idx, baseIndent, anchors);
       obj[key] = child.value;
+      if (scalar.anchorName) anchors.set(scalar.anchorName, child.value);
       idx = child.nextIndex;
     } else {
       obj[key] = null;
@@ -264,7 +407,8 @@ export function parseYaml(text) {
   }
   const lines = tokenizeLines(trimmed);
   if (lines.length === 0) return {};
-  return parseBlock(lines, 0, lines[0].indent).value;
+  const anchors = new Map();
+  return parseBlock(lines, 0, lines[0].indent, anchors).value;
 }
 
 function formatScalar(val) {

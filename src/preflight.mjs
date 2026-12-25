@@ -210,14 +210,66 @@ function makeFinding(file, line, rule, category, severity, message, losslessFixH
   };
 }
 
-function hasLocalReferenceOnDisk(projectDir, refPath, ext, stataCommand = null) {
-  const target = resolve(projectDir, refPath);
-  if (existsSync(target)) return true;
-  if (ext === ".do" && stataCommand === "use" && !refPath.toLowerCase().endsWith(".dta")) {
-    if (existsSync(resolve(projectDir, `${refPath}.dta`))) return true;
+function findRepoRoot(startDir) {
+  let cur = resolve(startDir);
+  for (let i = 0; i < 5; i++) {
+    if (existsSync(resolve(cur, ".git"))) return cur;
+    const parent = resolve(cur, "..");
+    if (parent === cur) break;
+    cur = parent;
   }
-  if (ext === ".do" && stataCommand === "do" && !refPath.toLowerCase().endsWith(".do")) {
-    if (existsSync(resolve(projectDir, `${refPath}.do`))) return true;
+  return null;
+}
+
+function hasLocalReferenceOnDisk(projectDir, refPath, ext, stataCommand = null) {
+  const roots = [projectDir];
+  const repoRoot = findRepoRoot(projectDir);
+  if (repoRoot && repoRoot !== resolve(projectDir)) {
+    roots.push(repoRoot);
+  }
+  for (const baseDir of roots) {
+    if (existsSync(resolve(baseDir, refPath))) return true;
+    if (ext === ".do" && stataCommand === "use" && !refPath.toLowerCase().endsWith(".dta")) {
+      if (existsSync(resolve(baseDir, `${refPath}.dta`))) return true;
+    }
+    if (ext === ".do" && stataCommand === "do" && !refPath.toLowerCase().endsWith(".do")) {
+      if (existsSync(resolve(baseDir, `${refPath}.do`))) return true;
+    }
+  }
+  return false;
+}
+
+function isPureHelperModule(codeLines, ext) {
+  if (ext === ".r") {
+    let braceDepth = 0;
+    let sawFunction = false;
+    let hasTopLevelStochastic = false;
+    for (const { trimmed } of codeLines) {
+      if (braceDepth === 0) {
+        if (/(?:<-|=)\s*function\s*\(/.test(trimmed)) {
+          sawFunction = true;
+        } else if (STOCHASTIC_PATTERNS.some((re) => re.test(trimmed))) {
+          hasTopLevelStochastic = true;
+        }
+      }
+      for (const ch of trimmed) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth = Math.max(0, braceDepth - 1);
+      }
+    }
+    return sawFunction && !hasTopLevelStochastic;
+  }
+  if (ext === ".py") {
+    let sawDef = false;
+    let hasTopLevelStochastic = false;
+    for (const { code, trimmed } of codeLines) {
+      const indent = code.length - code.trimStart().length;
+      if (indent === 0) {
+        if (/^(?:def|class)\s+/.test(trimmed)) sawDef = true;
+        else if (STOCHASTIC_PATTERNS.some((re) => re.test(trimmed))) hasTopLevelStochastic = true;
+      }
+    }
+    return sawDef && !hasTopLevelStochastic;
   }
   return false;
 }
@@ -375,8 +427,9 @@ export function scanScriptPreflight(relPath, content, { projectDir = null } = {}
     }
   }
 
-  // Emit file-level unseeded_rng (P1, defect)
-  if (firstStochasticLine !== null && !hasSeed) {
+  // Emit file-level unseeded_rng (P1, defect), skipping pure function-only helper modules sourced by seeded callers
+  if (firstStochasticLine !== null && !hasSeed && !isPureHelperModule(codeLines, ext)) {
+    const cleanMatch = firstStochasticMatch.endsWith("(") ? `${firstStochasticMatch})` : firstStochasticMatch;
     findings.push(
       makeFinding(
         relPath,
@@ -384,7 +437,7 @@ export function scanScriptPreflight(relPath, content, { projectDir = null } = {}
         "unseeded_rng",
         "defect",
         "P1",
-        `Stochastic call (${firstStochasticMatch}) found without an explicit RNG seed in ${relPath}.`,
+        `Stochastic call (${cleanMatch}) found without an explicit RNG seed in ${relPath}.`,
         "Set an explicit fixed seed before stochastic calls (e.g., set.seed(), np.random.default_rng(), random.seed(), set seed, or Random.seed!).",
       ),
     );

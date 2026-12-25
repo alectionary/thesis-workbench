@@ -244,6 +244,30 @@ async function scanDirectory(dir, rootDir, depth = 0, maxDepth = 3) {
   return found;
 }
 
+function dedupeLeanDirs(dirs) {
+  const unique = [...new Set([...dirs].map((d) => String(d || ".").replace(/\/+$/, "") || "."))];
+  if (unique.includes(".")) return ["."];
+  unique.sort((a, b) => a.length - b.length || a.localeCompare(b));
+  const kept = [];
+  for (const dir of unique) {
+    if (!kept.some((parent) => dir === parent || dir.startsWith(`${parent}/`))) {
+      kept.push(dir);
+    }
+  }
+  return kept;
+}
+
+function splitEvidenceList(raw) {
+  if (Array.isArray(raw)) {
+    return raw.flatMap((x) => splitEvidenceList(x));
+  }
+  if (!raw) return [];
+  return String(raw)
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function pickRootDocument(docs) {
   const priority = [
     /(?:^|\/)(?:main|thesis|dissertation|manuscript)\.(?:tex|pdf|docx|qmd|md)$/i,
@@ -285,9 +309,14 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
         lean_dirs: [],
       };
     });
-  } else if (rootDoc && adapter) {
+  } else if (rootDoc) {
     try {
-      const inv = await adapter.dissertationInventory(resolve(rootDir, rootDoc));
+      let activeAdapter = adapter;
+      if (!activeAdapter) {
+        const { PubBugAdapter } = await import("./pubbug-adapter.mjs");
+        activeAdapter = new PubBugAdapter({ pubbugBin });
+      }
+      const inv = await activeAdapter.dissertationInventory(resolve(rootDir, rootDoc));
       const discovered = (inv.chapters || []).filter((c) => !c.skipProseAudit);
       if (discovered.length > 0) {
         chapters = discovered.map((seg, idx) => ({
@@ -299,7 +328,7 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
           supplements: [],
           checks: ["inventory", "audit"],
           bindings: [],
-          lean_dirs: [],
+          lean_dirs: idx === 0 ? dedupeLeanDirs(scanned.leanDirs) : [],
         }));
       }
     } catch {
@@ -318,7 +347,7 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
         supplements: scanned.supplements.slice(0, 20),
         checks: fallbackDocs.length > 0 ? ["inventory", "audit", ...(scanned.supplements.length > 0 ? ["verify"] : [])] : ["inventory"],
         bindings: [],
-        lean_dirs: [...scanned.leanDirs],
+        lean_dirs: dedupeLeanDirs(scanned.leanDirs),
       },
     ];
   } else if (scanned.supplements.length > 0) {
@@ -328,6 +357,9 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
         chapters.find((ch) => sup.toLowerCase().includes(ch.id.toLowerCase())) || chapters[0];
       target.supplements.push(sup);
       if (!target.checks.includes("verify")) target.checks.push("verify");
+    }
+    if (scanned.leanDirs.size > 0 && chapters.every((ch) => (ch.lean_dirs || []).length === 0)) {
+      chapters[0].lean_dirs = dedupeLeanDirs(scanned.leanDirs);
     }
   }
 
@@ -378,14 +410,10 @@ export async function importReplicationPlan(studyDir, { outDir } = {}) {
       replicated: "verified",
       partly: "ready",
       mismatch: "ready",
-      not_attempted: "planned",
-      input_unavailable: "planned",
+      not_attempted: "ready",
+      input_unavailable: "ready",
     };
-    const evidenceFiles = Array.isArray(p.evidence)
-      ? p.evidence.map(String)
-      : p.evidence
-        ? [String(p.evidence)]
-        : [];
+    const evidenceFiles = splitEvidenceList(p.evidence);
     return {
       id: slugify(p.id, `part-${idx + 1}`),
       title: String(p.label || p.id || `Part ${idx + 1}`),
@@ -399,27 +427,50 @@ export async function importReplicationPlan(studyDir, { outDir } = {}) {
   });
 
   const blockers = parts
-    .filter((p) => p.status === "input_unavailable" || p.status === "not_attempted")
-    .map((p, idx) => ({
-      id: `blk-${slugify(p.id, String(idx + 1))}`,
-      chapter: slugify(p.id, `part-${idx + 1}`),
-      kind: p.limit_kind || p.status,
-      reason: String(p.reason || ""),
-      ...(p.sufficient_statistics ? { sufficient_statistics: p.sufficient_statistics } : {}),
-      ...(p.reported_to_person ? { decision: p.reported_to_person } : {}),
-    }));
+    .filter((p) => {
+      const hasLimit = Array.isArray(p.limit_kind) ? p.limit_kind.length > 0 : Boolean(p.limit_kind);
+      return p.status === "input_unavailable" || p.status === "not_attempted" || hasLimit || Boolean(p.missing_input);
+    })
+    .map((p, idx) => {
+      const kind = Array.isArray(p.limit_kind)
+        ? String(p.limit_kind[0] || p.status)
+        : String(p.limit_kind || p.status);
+      return {
+        id: `blk-${slugify(p.id, String(idx + 1))}`,
+        chapter: slugify(p.id, `part-${idx + 1}`),
+        kind,
+        reason: String(p.reason || p.missing_input || p.scope_reason || ""),
+        ...(p.sufficient_statistics ? { sufficient_statistics: p.sufficient_statistics } : {}),
+        ...(p.reported_to_person ? { decision: p.reported_to_person } : {}),
+      };
+    });
 
-  const disagreements = disList.map((d, idx) => ({
-    id: String(d.id || `dis-${idx + 1}`),
-    chapter: d.part ? slugify(d.part, "") : "",
-    exhibit: String(d.location || d.exhibit || ""),
-    reported: String(d.source_value || d.reported || ""),
-    computed: String(d.our_value || d.computed || ""),
-    source_detector: "replication-plan",
-    status: d.conclusion === "explained" ? "explained" : "open",
-    hypotheses: Array.isArray(d.hypotheses) ? d.hypotheses : [],
-    resolution: String(d.conclusion || ""),
-  }));
+  const chapterIds = new Set(chapters.map((c) => c.id));
+  const disagreements = disList.map((d, idx) => {
+    const coverList = Array.isArray(d.covers) ? d.covers.map((c) => slugify(c, "")) : [];
+    const matchedChapter = d.part
+      ? slugify(d.part, "")
+      : coverList.find((cid) => chapterIds.has(cid)) || "";
+    const mappedHypotheses = Array.isArray(d.hypotheses)
+      ? d.hypotheses.map((h) => ({
+          side: h.side === "source" ? "draft" : String(h.side || "ours"),
+          statement: String(h.statement || ""),
+          tested: Boolean(h.tested ?? (h.result || h.verdict || h.test)),
+          outcome: String(h.outcome || h.result || h.verdict || ""),
+        }))
+      : [];
+    return {
+      id: String(d.id || `dis-${idx + 1}`),
+      chapter: matchedChapter,
+      exhibit: String(d.location || d.exhibit || (coverList.length ? coverList.join(", ") : d.id || "")),
+      reported: String(d.source_value || d.reported || d.claim || ""),
+      computed: String(d.our_value || d.computed || d.ours || ""),
+      source_detector: "replication-plan",
+      status: d.conclusion === "explained" ? "explained" : "open",
+      hypotheses: mappedHypotheses,
+      resolution: String(d.resolution || d.conclusion || ""),
+    };
+  });
 
   const manifest = normalizeManifest({
     schema_version: 1,
