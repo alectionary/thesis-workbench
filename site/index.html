@@ -227,6 +227,42 @@
     }
     .section-head p { margin: 0; font-size: 15px; color: var(--muted); }
 
+    /* Video Walkthrough */
+    .video-shell {
+      max-width: 920px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+    }
+    .video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #050a16;
+    }
+    .video-frame iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+    .video-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 6px 4px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
     /* Install Box */
     .install-card {
       background: var(--surface);
@@ -509,6 +545,7 @@
         <span class="offline-pill"><span class="offline-dot"></span>Free · Mac &amp; Windows</span>
       </div>
       <nav class="nav-links" aria-label="Primary">
+        <a class="hide-sm" href="#video">Video</a>
         <a class="hide-sm" href="#install">Install</a>
         <a class="hide-sm" href="#preview">Preview</a>
         <a class="hide-sm" href="#walkthrough">Example</a>
@@ -529,14 +566,42 @@
         </p>
         <div class="hero-actions">
           <a class="btn" href="#install">One-Line Install (Mac &amp; Windows)</a>
+          <a class="btn secondary" href="#video">Watch 5-Minute Walkthrough</a>
           <a class="btn secondary" href="#walkthrough">Explore an Example Dissertation</a>
-          <a class="btn secondary" href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">View Repository</a>
         </div>
         <div class="privacy-strip">
           <span><span class="offline-dot"></span><strong>Runs on your laptop</strong></span>
           <span>Built-in statistical checks</span>
           <span>One-click AI analysis (Gemini, Claude, Codex)</span>
           <span>Free &amp; open source</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5-Minute Walkthrough Video -->
+    <section id="video">
+      <div class="container">
+        <div class="section-head centered">
+          <div class="section-label">5-Minute Walkthrough</div>
+          <h2>See Thesis Workbench in action</h2>
+          <p>Watch a step-by-step tour — from one-line install and built-in checks to optional one-click AI review and printable PDF reports.</p>
+        </div>
+
+        <div class="video-shell">
+          <div class="video-frame">
+            <iframe
+              src="https://www.youtube-nocookie.com/embed/loz6c6yHqZM?rel=0"
+              title="Thesis Workbench Walkthrough: Verify Your Dissertation Before Sharing"
+              loading="lazy"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen>
+            </iframe>
+          </div>
+          <div class="video-caption">
+            <span>Includes chapters covering install, built-in checks, Mplus vs. R triage, optional AI, and printable PDF export.</span>
+            <a href="https://youtu.be/loz6c6yHqZM" target="_blank" rel="noopener">Watch on YouTube &rarr;</a>
+          </div>
         </div>
       </div>
     </section>
@@ -725,7 +790,7 @@
         <div class="section-head">
           <div class="section-label">How It Works</div>
           <h2>Built-in statistical checks + a clean workspace for your dissertation</h2>
-          <p>Thesis Workbench pairs PubBug&rsquo;s automatic statistical checks with a chapter-by-chapter workspace and optional one-click AI analysis.</p>
+          <p>Thesis Workbench pairs <a href="https://github.com/dnncha/pubbug/" target="_blank" rel="noopener">PubBug</a>&rsquo;s automatic statistical checks with a chapter-by-chapter workspace and optional one-click AI analysis.</p>
         </div>
 
         <div class="split-grid">
@@ -761,7 +826,7 @@
         <a href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Walkthrough</a>
         <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">Peer Projects</a>
-        <a href="https://github.com/alectionary/pubbug" target="_blank" rel="noopener">PubBug</a>
+        <a href="https://github.com/dnncha/pubbug/" target="_blank" rel="noopener">PubBug</a>
       </div>
     </div>
   </footer>
