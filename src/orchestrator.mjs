@@ -215,7 +215,7 @@ function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
 
 export async function runChecks(
   projectDir,
-  { chapterId = null, useCache = true, pubbugBin } = {},
+  { chapterId = null, useCache = true, pubbugBin, adapter: injectedAdapter } = {},
 ) {
   const rootDir = resolve(projectDir);
   const stateDir = await ensureStateDirs(rootDir);
@@ -225,9 +225,11 @@ export async function runChecks(
     throw new Error(`Invalid thesis.yaml:\n- ${validation.errors.join("\n- ")}`);
   }
 
-  const adapter = new PubBugAdapter({
-    pubbugBin: pubbugBin || manifest.engine?.pubbug_bin || "auto",
-  });
+  const adapter =
+    injectedAdapter ||
+    new PubBugAdapter({
+      pubbugBin: pubbugBin || manifest.engine?.pubbug_bin || "auto",
+    });
   const engineInfo = await adapter.getEngineInfo();
 
   const targetChapters = chapterId
@@ -290,10 +292,34 @@ export async function runChecks(
 
     if (useCache && existsSync(cacheFile)) {
       const cachedRun = JSON.parse(await readFile(cacheFile, "utf8"));
+      const baseFindings = (cachedRun.findings || []).filter(
+        (f) => f.detector !== "workbench:staleness" && f.detector !== "workbench:upstream_staleness",
+      );
+      for (const b of staleness.bindings) {
+        if (b.state === "stale") {
+          baseFindings.push({
+            detector: "workbench:staleness",
+            severity: "HIGH",
+            label: `Stale exhibit (${b.exhibit})`,
+            excerpt: `Output changed since last pin: ${b.output_files.join(", ")}`,
+            source: b.output_files[0] || ch.id,
+          });
+        } else if (b.state === "upstream_stale") {
+          baseFindings.push({
+            detector: "workbench:upstream_staleness",
+            severity: "HIGH",
+            label: `Upstream-stale exhibit (${b.exhibit})`,
+            excerpt: `Job ${b.upstream_job_id || "unknown"} inputs or command changed since last run`,
+            source: b.output_files[0] || ch.id,
+          });
+        }
+      }
       chapterRuns.push({
         ...cachedRun,
+        status: staleness.isStale ? "stale" : ch.status,
         cached: true,
         staleness,
+        findings: baseFindings,
         bindingCoverage: computeChapterBindingCoverage(ch, cachedRun.inventory || null),
       });
       continue;
@@ -379,7 +405,7 @@ export async function runChecks(
             findings.push({
               detector: item.detector || item.kind || "pubbug:verify",
               severity: item.severity || "MEDIUM",
-              label: item.label || item.title || item.message || "Supplement flag",
+              label: item.label || item.title || item.message || item.ruleId || item.location || "Supplement flag",
               excerpt: item.excerpt || item.detail || rel,
               source: rel,
             });
@@ -411,7 +437,7 @@ export async function runChecks(
           findings.push({
             detector: "pubbug:lean-audit",
             severity: lf.severity || "HIGH",
-            label: lf.rule || lf.kind || "Lean proof issue",
+            label: lf.rule || lf.kind || lf.detector || "Lean proof issue",
             excerpt: lf.excerpt || lf.message || leanDir,
             source: leanDir,
           });
@@ -429,13 +455,14 @@ export async function runChecks(
         if (!existsSync(absPdf)) continue;
         const pdfRes = await adapter.pdfLinksAudit(absPdf);
         if (pdfRes.report && pdfRes.report.clean === false) {
-          for (const issue of pdfRes.report.issues || []) {
+          const pdfFindings = pdfRes.report.findings || pdfRes.report.issues || [];
+          for (const issue of pdfFindings) {
             totalFlags++;
             findings.push({
               detector: "pubbug:pdf-links",
               severity: issue.severity || "MEDIUM",
-              label: issue.kind || "PDF hyperlink issue",
-              excerpt: issue.url || issue.message || rel,
+              label: issue.detector || issue.kind || "PDF hyperlink issue",
+              excerpt: issue.uri || issue.url || issue.excerpt || issue.message || rel,
               source: rel,
             });
           }

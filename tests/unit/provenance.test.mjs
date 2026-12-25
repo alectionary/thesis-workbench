@@ -1,10 +1,12 @@
+// @tier PORTABLE
+// @module src/provenance.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
   computeChapterBindingCoverage,
   computeProjectBindingCoverage,
   normalizeExhibitLabel,
-} from "../src/provenance.mjs";
+} from "../../src/provenance.mjs";
 
 test("normalizeExhibitLabel canonicalizes tables, figures, abbreviations, and suffixes", () => {
   assert.equal(normalizeExhibitLabel("Table 3.2: Refined Fit"), "table 3.2");
@@ -36,15 +38,12 @@ test("computeChapterBindingCoverage computes full, partial, and zero-detected co
       { kind: "table", label: "Table 3.1: Baseline Demographics" },
       { kind: "table", label: "Table 3.2: Refined Fit" },
       { kind: "figure", label: "Fig. 1: Survival Curves" },
-      // Non-exhibit inventory items should be ignored when kind is present
       { kind: "theorem", label: "Theorem 3.1: Identifiability" },
       { kind: "equation", label: "Equation 3.1" },
-      // Duplicate mention of Table 3.2 should be deduplicated
       { kind: "table", label: "Table 3.2" },
     ],
   };
 
-  // Full coverage (3/3)
   const full = computeChapterBindingCoverage(
     {
       id: "ch-3",
@@ -64,7 +63,6 @@ test("computeChapterBindingCoverage computes full, partial, and zero-detected co
   assert.equal(full.boundExhibits.length, 3);
   assert.deepEqual(full.unboundExhibits, []);
 
-  // Partial coverage (1/3)
   const partial = computeChapterBindingCoverage(
     {
       id: "ch-3",
@@ -82,7 +80,6 @@ test("computeChapterBindingCoverage computes full, partial, and zero-detected co
     "Fig. 1: Survival Curves",
   ]);
 
-  // Zero detected exhibits, zero bindings => coverageRatio is null
   const zeroEmpty = computeChapterBindingCoverage(
     { id: "ch-5", bindings: [] },
     { items: [] },
@@ -94,7 +91,6 @@ test("computeChapterBindingCoverage computes full, partial, and zero-detected co
   assert.deepEqual(zeroEmpty.boundExhibits, []);
   assert.deepEqual(zeroEmpty.unboundExhibits, []);
 
-  // Zero detected exhibits, explicit bindings declared => coverageRatio is 1
   const zeroWithBindings = computeChapterBindingCoverage(
     {
       id: "ch-2",
@@ -131,7 +127,6 @@ test("computeChapterBindingCoverage handles kind-less items and avoids prefix co
     inventory,
   );
 
-  // "Table 1" must NOT falsely match "Table 10" or "Table 1.2"
   assert.equal(cov.detectedCount, 4);
   assert.equal(cov.boundCount, 2);
   assert.equal(cov.unboundCount, 2);
@@ -146,7 +141,7 @@ test("computeChapterBindingCoverage handles kind-less items and avoids prefix co
   ]);
 });
 
-test("computeProjectBindingCoverage rolls up detected, bound, unbound, and per-chapter coverage", () => {
+test("computeProjectBindingCoverage rolls up arrays and Map inputs across chapters", () => {
   const chapters = [
     {
       id: "ch-1",
@@ -196,7 +191,16 @@ test("computeProjectBindingCoverage rolls up detected, bound, unbound, and per-c
   assert.equal(project.chapters[2].chapterId, "ch-3");
   assert.equal(project.chapters[2].coverageRatio, null);
 
-  // Empty project returns null coverageRatio
+  // Map-keyed direct inventory lookup must yield identical results
+  const mapRuns = new Map([
+    ["ch-1", chapterRuns[0].inventory],
+    ["ch-2", null],
+  ]);
+  const fromMap = computeProjectBindingCoverage(chapters, mapRuns);
+  assert.equal(fromMap.detectedCount, project.detectedCount);
+  assert.equal(fromMap.boundCount, project.boundCount);
+  assert.equal(fromMap.unboundCount, project.unboundCount);
+
   const emptyProject = computeProjectBindingCoverage([], []);
   assert.equal(emptyProject.detectedCount, 0);
   assert.equal(emptyProject.boundCount, 0);

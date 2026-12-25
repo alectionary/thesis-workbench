@@ -1,0 +1,221 @@
+// @tier ADAPTER-SEAM
+// @module src/hub.mjs
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { createProjectFromUpload, createProjectFromUrl } from "../../src/hub.mjs";
+import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
+import { buildSyntheticPdf, withTempDir } from "../helpers/workspace-fixtures.mjs";
+
+test("createProjectFromUpload validates extensions/buffers, handles slug collisions, and runs initial check", async () => {
+  await withTempDir("thesis-wb-upload-", async (wsDir) => {
+    const adapter = new FakePubBugAdapter();
+
+    await assert.rejects(
+      () =>
+        createProjectFromUpload({
+          workspaceDir: wsDir,
+          filename: "archive.zip",
+          buffer: Buffer.from("zipbytes"),
+          adapter,
+        }),
+      /Unsupported file type/i,
+    );
+
+    await assert.rejects(
+      () =>
+        createProjectFromUpload({
+          workspaceDir: wsDir,
+          filename: "chapter.md",
+          buffer: Buffer.alloc(0),
+          adapter,
+        }),
+      /empty/i,
+    );
+
+    const buf = Buffer.from("# Chapter 1\n\nWe observed 10 of 20 (50.0%).\n", "utf8");
+    const first = await createProjectFromUpload({
+      workspaceDir: wsDir,
+      filename: "my thesis (v1).md",
+      buffer: buf,
+      adapter,
+    });
+    const second = await createProjectFromUpload({
+      workspaceDir: wsDir,
+      filename: "my thesis (v1).md",
+      buffer: buf,
+      adapter,
+    });
+
+    assert.notEqual(first.projectDir, second.projectDir, "Slug collision must allocate unique directory");
+    assert.ok(existsSync(join(first.projectDir, "thesis.yaml")));
+    assert.ok(existsSync(join(second.projectDir, "thesis.yaml")));
+    assert.equal(first.report.rollup.totalFlags, 0);
+  });
+});
+
+test("createProjectFromUrl enforces SSRF matrix across protocols, IPv4, IPv6, redirects, and HTML citation links", async () => {
+  await withTempDir("thesis-wb-ssrf-", async (wsDir) => {
+    const adapter = new FakePubBugAdapter();
+
+    // Non-HTTP protocols
+    for (const badProto of ["file:///etc/passwd", "ftp://example.org/thesis.pdf", "not-a-url"]) {
+      await assert.rejects(
+        () => createProjectFromUrl({ workspaceDir: wsDir, inputUrl: badProto, adapter }),
+      );
+    }
+
+    // Blocked private/local hostnames (including bracketed IPv6 loopback and 0.0.0.0)
+    for (const blockedUrl of [
+      "http://localhost:8080/a.pdf",
+      "http://127.0.0.1:4321/a.pdf",
+      "http://[::1]:4321/a.pdf",
+      "http://0.0.0.0/a.pdf",
+      "http://10.0.0.1/a.pdf",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://192.168.1.10/a.pdf",
+      "http://172.16.0.5/a.pdf",
+      "http://printer.local/a.pdf",
+      "http://metadata.internal/a.pdf",
+    ]) {
+      await assert.rejects(
+        () => createProjectFromUrl({ workspaceDir: wsDir, inputUrl: blockedUrl, adapter }),
+        /Private\/local network URLs/i,
+        `Expected SSRF block for ${blockedUrl}`,
+      );
+    }
+
+    // Redirect from public host to loopback must be blocked
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "https://public.example.edu/redirect",
+          adapter,
+          fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            url: "http://127.0.0.1:4321/secret.pdf",
+            headers: new Headers({ "content-type": "application/pdf" }),
+            async arrayBuffer() {
+              return buildSyntheticPdf([{ lines: ["secret"] }]);
+            },
+          }),
+        }),
+      /blocked local address/i,
+    );
+
+    // Public HTML page whose citation_pdf_url points to localhost must be blocked
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "https://public.example.edu/item/1",
+          adapter,
+          fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            url: "https://public.example.edu/item/1",
+            headers: new Headers({ "content-type": "text/html" }),
+            async text() {
+              return '<html><head><meta name="citation_pdf_url" content="http://127.0.0.1/evil.pdf" /></head></html>';
+            },
+          }),
+        }),
+      /blocked local address/i,
+    );
+  });
+});
+
+test("createProjectFromUrl handles direct PDF, HTML discovery, and browser-download error fallbacks", async () => {
+  await withTempDir("thesis-wb-url-ok-", async (wsDir) => {
+    const adapter = new FakePubBugAdapter();
+    const pdfBytes = buildSyntheticPdf([{ lines: ["Chapter 1: External Thesis"] }]);
+
+    // 1. Direct PDF download
+    const direct = await createProjectFromUrl({
+      workspaceDir: wsDir,
+      inputUrl: "https://archive.example.edu/dissertation.pdf",
+      adapter,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: "https://archive.example.edu/dissertation.pdf",
+        headers: new Headers({ "content-type": "application/pdf" }),
+        async arrayBuffer() {
+          return pdfBytes;
+        },
+      }),
+    });
+    assert.equal(direct.manifest.mode, "external_replication");
+    assert.equal(direct.pdfUrl, "https://archive.example.edu/dissertation.pdf");
+
+    // 2. HTML landing page -> citation_pdf_url -> PDF
+    const fromHtml = await createProjectFromUrl({
+      workspaceDir: wsDir,
+      inputUrl: "https://repo.example.edu/diss/99",
+      adapter,
+      fetchImpl: async (url) => {
+        if (String(url).endsWith("/diss/99")) {
+          return {
+            ok: true,
+            status: 200,
+            url: String(url),
+            headers: new Headers({ "content-type": "text/html" }),
+            async text() {
+              return '<html><head><meta name="citation_title" content="Discovered Thesis" /><meta name="citation_pdf_url" content="/files/diss99.pdf" /></head></html>';
+            },
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          url: String(url),
+          headers: new Headers({ "content-type": "application/pdf" }),
+          async arrayBuffer() {
+            return pdfBytes;
+          },
+        };
+      },
+    });
+    assert.equal(fromHtml.manifest.title, "Discovered Thesis");
+    assert.equal(fromHtml.pdfUrl, "https://repo.example.edu/files/diss99.pdf");
+
+    // 3. Cloudflare 403 -> needsBrowserDownload: true
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "https://gated.example.edu/diss.pdf",
+          adapter,
+          fetchImpl: async () => ({
+            ok: false,
+            status: 403,
+            headers: new Headers({ "cf-mitigated": "challenge" }),
+          }),
+        }),
+      (err) => err.needsBrowserDownload === true && err.openUrl === "https://gated.example.edu/diss.pdf",
+    );
+
+    // 4. HTML login wall pretending to be PDF (fails %PDF- magic header check)
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "https://login.example.edu/thesis.pdf",
+          adapter,
+          fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            url: "https://login.example.edu/thesis.pdf",
+            headers: new Headers({ "content-type": "application/pdf" }),
+            async arrayBuffer() {
+              return Buffer.from("<html><body>Please sign in</body></html>", "utf8");
+            },
+          }),
+        }),
+      (err) => err.needsBrowserDownload === true && /web page instead of a PDF/i.test(err.message),
+    );
+  });
+});

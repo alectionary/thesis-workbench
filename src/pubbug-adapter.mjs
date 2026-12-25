@@ -7,23 +7,25 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-export function resolvePubBugInvocation(configuredBin = "auto") {
+export function resolvePubBugInvocation(
+  configuredBin = "auto",
+  { env = process.env, parentDir = resolve(PACKAGE_ROOT, ".."), cwd = process.cwd() } = {},
+) {
   const candidates = [];
 
   if (configuredBin && configuredBin !== "auto") {
     candidates.push(configuredBin);
   }
-  if (process.env.PUBBUG_BIN) {
-    candidates.push(process.env.PUBBUG_BIN);
+  if (env?.PUBBUG_BIN) {
+    candidates.push(env.PUBBUG_BIN);
   }
 
   // Sibling local checkouts (prefer production dnncha/pubbug checkout first)
-  const parentDir = resolve(PACKAGE_ROOT, "..");
   candidates.push(
     join(parentDir, "pubbug", "bin", "pubbug.mjs"),
     join(parentDir, "dnncha-pubbug", "bin", "pubbug.mjs"),
-    join(process.cwd(), "..", "pubbug", "bin", "pubbug.mjs"),
-    join(process.cwd(), "..", "dnncha-pubbug", "bin", "pubbug.mjs"),
+    join(cwd, "..", "pubbug", "bin", "pubbug.mjs"),
+    join(cwd, "..", "dnncha-pubbug", "bin", "pubbug.mjs"),
     join(parentDir, "alectionary-pubbug-fork-main", "bin", "pubbug.mjs"),
     join(parentDir, "alectionary-pubbug-engine-seam", "bin", "pubbug.mjs"),
     join(parentDir, "alectionary-pubbug-cli-mcp-wiring", "bin", "pubbug.mjs"),

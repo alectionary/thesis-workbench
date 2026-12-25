@@ -1,3 +1,5 @@
+// @tier PORTABLE
+// @module src/gates.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,7 +9,7 @@ import {
   auditIncomingBundle,
   evaluateTwoHypothesisRubric,
   scanOutboundEgress,
-} from "../src/gates.mjs";
+} from "../../src/gates.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -98,6 +100,17 @@ test("scanOutboundEgress detects and redacts API secrets, Bearer tokens, SSNs, a
   assert.ok(res.redactedText.includes(allowedEmail));
 });
 
+test("scanOutboundEgress supports custom allowedDomains including subdomains", () => {
+  const subEmail = ["chair", "stat.uni.example"].join("@");
+  const otherEmail = ["person", "outside.test"].join("@");
+  const res = scanOutboundEgress(`Emails: ${subEmail} and ${otherEmail}`, {
+    allowedDomains: ["uni.example"],
+  });
+  assert.equal(res.clean, false);
+  assert.ok(res.redactedText.includes(subEmail));
+  assert.doesNotMatch(res.redactedText, /outside\.test/);
+});
+
 test("scanOutboundEgress flags raw participant CSV and TSV tables of >= 8 rows as HIGH severity", () => {
   const csvRows = [
     "participant_id,age,score",
@@ -127,7 +140,6 @@ test("scanOutboundEgress flags raw participant CSV and TSV tables of >= 8 rows a
   assert.equal(tsvFinding.severity, "HIGH");
   assert.match(tsvFinding.sample, /TSV/);
 
-  // 7 data rows should not trigger the >= 8 rows participant table threshold
   const shortCsv = [
     "subject_id,score",
     ...Array.from({ length: 7 }, (_, idx) => `S${idx + 1},${idx}`),
@@ -156,7 +168,6 @@ test("evaluateTwoHypothesisRubric passes valid closed disagreements and rejects 
   };
   assert.deepEqual(evaluateTwoHypothesisRubric(validClosed), { passed: true, reasons: [] });
 
-  // Also accepts side: "check" as Hypothesis 1
   const validCheckSide = {
     id: "dis-check",
     status: "fixed_in_code",
@@ -175,7 +186,6 @@ test("evaluateTwoHypothesisRubric passes valid closed disagreements and rejects 
   };
   assert.deepEqual(evaluateTwoHypothesisRubric(validCheckSide), { passed: true, reasons: [] });
 
-  // Rejects single hypothesis or missing ours/check side
   const onlyOne = evaluateTwoHypothesisRubric({
     status: "explained",
     hypotheses: [{ side: "ours", statement: "Only one", tested: true, outcome: "Substantive check" }],
@@ -193,7 +203,6 @@ test("evaluateTwoHypothesisRubric passes valid closed disagreements and rejects 
   assert.equal(missingOurs.passed, false);
   assert.ok(missingOurs.reasons.some((r) => /side "ours"/i.test(r)));
 
-  // Rejects untested H1 on closed disagreement
   const untested = evaluateTwoHypothesisRubric({
     status: "fixed_in_prose",
     hypotheses: [
@@ -204,7 +213,6 @@ test("evaluateTwoHypothesisRubric passes valid closed disagreements and rejects 
   assert.equal(untested.passed, false);
   assert.ok(untested.reasons.some((r) => /tested/i.test(r)));
 
-  // Rejects bare/trivial outcomes ("no", "yes", "checked", "ok", "n/a", "none", "pass", "fail", < 6 chars)
   for (const badOutcome of ["", "no", "yes", "checked", "Checked.", "ok", "n/a", "none", "pass", "fail", "short"]) {
     const res = evaluateTwoHypothesisRubric({
       status: "explained",
@@ -217,7 +225,6 @@ test("evaluateTwoHypothesisRubric passes valid closed disagreements and rejects 
     assert.ok(res.reasons.some((r) => /substantive/i.test(r)));
   }
 
-  // Rejects missing competing hypothesis statement
   const emptyOther = evaluateTwoHypothesisRubric({
     status: "explained",
     hypotheses: [
@@ -228,7 +235,6 @@ test("evaluateTwoHypothesisRubric passes valid closed disagreements and rejects 
   assert.equal(emptyOther.passed, false);
   assert.ok(emptyOther.reasons.some((r) => /competing hypothesis/i.test(r)));
 
-  // Open disagreement with 2 hypotheses including ours passes even before tested=true
   const openDis = evaluateTwoHypothesisRubric({
     status: "open",
     hypotheses: [
@@ -238,7 +244,6 @@ test("evaluateTwoHypothesisRubric passes valid closed disagreements and rejects 
   });
   assert.deepEqual(openDis, { passed: true, reasons: [] });
 
-  // Non-strict mode skips strict closed checks while still requiring >= 2 hypotheses + ours
   const nonStrict = evaluateTwoHypothesisRubric(
     {
       status: "explained",
@@ -340,10 +345,7 @@ test("auditIncomingBundle downgrades rubric failures and unexecuted job outputs 
     const originalSnapshot = JSON.stringify(incoming);
     const audited = auditIncomingBundle(dir, incoming, manifest);
 
-    // Non-destructive clone check
     assert.equal(JSON.stringify(incoming), originalSnapshot);
-
-    // All three closed disagreements should be downgraded to open
     assert.equal(audited.downgradedDisagreements.length, 3);
     assert.equal(audited.warnings.length, 3);
     for (const d of audited.bundle.disagreements) {
@@ -358,7 +360,14 @@ test("auditIncomingBundle downgrades rubric failures and unexecuted job outputs 
     assert.equal(audited.downgradedDisagreements[1].gate, "two_hypothesis_rubric");
     assert.equal(audited.downgradedDisagreements[2].gate, "unexecuted_job_output");
 
-    // AI disclosure metadata
+    // Re-auditing a bundle whose resolution already includes [Gate: ...] is idempotent
+    const reAudited = auditIncomingBundle(dir, {
+      ...audited.bundle,
+      disagreements: audited.bundle.disagreements.map((d) => ({ ...d, status: "explained" })),
+    }, manifest);
+    const gateMatches = reAudited.bundle.disagreements[1].resolution.match(/\[Gate:/g) || [];
+    assert.equal(gateMatches.length, 1);
+
     assert.equal(audited.aiDisclosure.touchedByAi, true);
     assert.match(audited.aiDisclosure.appliedAt, /^\d{4}-\d{2}-\d{2}T/);
     assert.equal(audited.aiDisclosure.summary, "Refit script and triage proposals");

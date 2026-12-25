@@ -1,0 +1,285 @@
+// @tier CONTRACT
+// @module src/orchestrator.mjs, src/ai-helper.mjs, src/manifest.mjs
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { applyBundle } from "../../src/ai-helper.mjs";
+import { initProject, loadManifest, saveManifest, STATE_DIRNAME } from "../../src/manifest.mjs";
+import {
+  getProjectStatus,
+  rehearseDeclaredJob,
+  runChecks,
+  runDeclaredJob,
+  verifyChapter,
+} from "../../src/orchestrator.mjs";
+import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
+import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
+
+test("monolithic initProject + segment_id chapter filtering honors dissertation-chapter-filter capability", async () => {
+  await withTempDir("thesis-wb-contract-mono-", async (dir) => {
+    writeFixtureFiles(dir, {
+      "main.txt": [
+        "Chapter 1: Intro",
+        "",
+        "Pilot check: 10 of 20 (50.0%) passed.",
+        "\f",
+        "Chapter 2: Analysis",
+        "",
+        "Primary check: 3 of 8 (75.0%) passed.",
+      ].join("\n"),
+    });
+
+    const adapter = new FakePubBugAdapter();
+    const initRes = await initProject(dir, { adapter });
+    assert.equal(initRes.manifest.chapters.length, 2);
+    assert.ok(initRes.manifest.chapters[0].segment_id);
+    assert.ok(initRes.manifest.chapters[1].segment_id);
+
+    const ch1Only = await runChecks(dir, { chapterId: initRes.manifest.chapters[0].id, adapter });
+    assert.equal(ch1Only.chapters.length, 1);
+    assert.equal(ch1Only.chapters[0].totalFlags, 0);
+    const auditCall = adapter.calls.find((c) => c.method === "dissertationAudit");
+    assert.deepEqual(auditCall.options.chapterIds, [initRes.manifest.chapters[0].segment_id]);
+
+    const ch2Only = await runChecks(dir, { chapterId: initRes.manifest.chapters[1].id, adapter });
+    assert.equal(ch2Only.chapters.length, 1);
+    assert.ok(ch2Only.chapters[0].totalFlags >= 1);
+
+    // Without dissertation-chapter-filter capability, adapter receives no chapterIds filter
+    const legacyAdapter = new FakePubBugAdapter({
+      engineHash: "aaaa1111bbbb2222",
+      capabilities: ["verify", "dissertation"],
+    });
+    await runChecks(dir, { chapterId: initRes.manifest.chapters[0].id, adapter: legacyAdapter, useCache: false });
+    const legacyCall = legacyAdapter.calls.find((c) => c.method === "dissertationAudit");
+    assert.equal(legacyCall.options.chapterIds, undefined);
+  });
+});
+
+test("runChecks orchestrates all 4 detector pipelines, maps production schemas, and isolates supplement errors", async () => {
+  await withTempDir("thesis-wb-contract-pipelines-", async (dir) => {
+    const badCsvAbs = join(dir, "data", "broken.csv");
+    const crashSupAbs = join(dir, "data", "crash.csv");
+    writeFixtureFiles(dir, {
+      "chapters/ch1.pdf": buildSyntheticPdf([
+        {
+          lines: ["Chapter 1: Empirical", "See Table ?? for regression output."],
+          uris: ["https://example.com/todo-repo"],
+        },
+      ]),
+      "data/broken.csv": "id,val\n1,#REF!\n",
+      "data/crash.csv": "id,val\n1,2\n",
+      "proofs/Main.lean": "theorem t : True := by\n  sorry\n",
+    });
+
+    const adapter = new FakePubBugAdapter({
+      verifyOverrides: new Map([[crashSupAbs, new Error("Simulated supplement parser crash")]]),
+    });
+    const initRes = await initProject(dir, { adapter });
+    const manifest = initRes.manifest;
+    manifest.chapters[0].sources = ["chapters/ch1.pdf", "chapters/missing-file.md"];
+    manifest.chapters[0].supplements = ["data/broken.csv", "data/crash.csv", "data/missing-sup.csv"];
+    manifest.chapters[0].checks = ["inventory", "audit", "verify", "pdf-links"];
+    manifest.chapters[0].lean_dirs = ["proofs"];
+    await saveManifest(dir, manifest);
+
+    const report = await runChecks(dir, { adapter, useCache: false });
+    const ch = report.chapters[0];
+    const detectors = ch.findings.map((f) => f.detector);
+
+    // 1. Missing source file
+    assert.ok(detectors.includes("workbench:missing_file"));
+    // 2. Supplement verifyPath with production ruleId label + missing supplement + crash resilience
+    const supFinding = ch.findings.find((f) => f.source === "data/broken.csv");
+    assert.ok(supFinding);
+    assert.equal(supFinding.label, "xray.formula_error");
+    assert.ok(detectors.includes("workbench:missing_supplement"));
+    assert.ok(detectors.includes("workbench:verify_error"));
+    // 3. Lean audit with specific detector label (not generic fallback)
+    const leanFinding = ch.findings.find((f) => f.detector === "pubbug:lean-audit");
+    assert.ok(leanFinding);
+    assert.equal(leanFinding.label, "lean_incomplete_proof_sorry");
+    // 4. PDF links audit reads production report.findings (not silently dropped!)
+    const pdfFindings = ch.findings.filter((f) => f.detector === "pubbug:pdf-links");
+    assert.ok(pdfFindings.length >= 2, "PDF link findings from report.findings must be surfaced");
+    assert.ok(pdfFindings.some((f) => f.label === "pdf_placeholder_uri" && /example\.com/.test(f.excerpt)));
+    assert.ok(pdfFindings.some((f) => f.label === "pdf_unresolved_reference_token"));
+
+    // Capability gating: stripping lean-audit & pdf-links skips those calls
+    const strippedAdapter = new FakePubBugAdapter({
+      engineHash: "9999888877776666",
+      capabilities: ["verify", "dissertation"],
+    });
+    await runChecks(dir, { adapter: strippedAdapter, useCache: false });
+    assert.equal(strippedAdapter.calls.some((c) => c.method === "leanAudit"), false);
+    assert.equal(strippedAdapter.calls.some((c) => c.method === "pdfLinksAudit"), false);
+  });
+});
+
+test("runChecks cache hits preserve live staleness & upstream_stale findings and invalidate on engineHash change", async () => {
+  await withTempDir("thesis-wb-contract-cache-", async (dir) => {
+    writeFixtureFiles(dir, {
+      "chapters/ch1.md": "# Chapter 1\n\nPrimary sample N = 412 (206 of 412, 50.0%).\n",
+      "chapters/ch2.md": "# Chapter 2\n\nSubsample N = 398 (199 of 398, 50.0%).\n",
+      "code/run.mjs": 'import fs from "node:fs"; fs.writeFileSync("outputs/t1.csv", "a\\n1\\n");\n',
+      "outputs/t1.csv": "a\n1\n",
+    });
+
+    const adapter = new FakePubBugAdapter({ engineHash: "1111222233334444" });
+    await initProject(dir, { adapter });
+    const { manifest } = await loadManifest(dir);
+    // Keep outputs/t1.csv bound strictly as a job output (not a chapter supplement) so output edits test cache-hit staleness parity
+    manifest.chapters[0].supplements = [];
+    manifest.chapters[0].bindings.push({
+      exhibit: "Table 1.1",
+      produced_by_job: "job-1",
+      output_files: ["outputs/t1.csv"],
+      pinned_output_sha256: "",
+    });
+    manifest.jobs.push({
+      id: "job-1",
+      chapter: manifest.chapters[0].id,
+      runtime: "local_shell",
+      command: [process.execPath, "code/run.mjs"],
+      inputs: ["code/run.mjs"],
+      outputs: ["outputs/t1.csv"],
+    });
+    manifest.invariants.expected_samples.push({
+      label: "Primary cohort",
+      n: 412,
+      chapters: [manifest.chapters[0].id, manifest.chapters[1].id],
+    });
+    await saveManifest(dir, manifest);
+
+    // Run job + verify chapter (pins outputs and writes snapshot)
+    await assert.rejects(() => runDeclaredJob(dir, "job-1", { approve: false }), /without explicit approval/i);
+    const jobRes = await runDeclaredJob(dir, "job-1", { approve: true });
+    assert.equal(jobRes.exitCode, 0);
+    assert.ok(existsSync(join(dir, STATE_DIRNAME, "jobs", "job-1-last.json")));
+
+    const verRes = await verifyChapter(dir, manifest.chapters[0].id);
+    assert.equal(verRes.status, "verified");
+    assert.ok(existsSync(join(dir, STATE_DIRNAME, "snapshots", `${manifest.chapters[0].id}.txt`)));
+
+    // First check runs adapter; detects cross-chapter N-drift on ch2
+    const run1 = await runChecks(dir, { adapter });
+    assert.equal(run1.chapters[0].cached, false);
+    assert.equal(run1.chapters[0].status, "verified");
+    assert.equal(run1.rollup.sampleAlerts.length, 1);
+    const auditCallsAfterRun1 = adapter.calls.filter((c) => c.method === "dissertationAudit").length;
+    assert.equal(auditCallsAfterRun1, 2);
+
+    // Second check hits cache with ZERO additional dissertationAudit calls
+    const run2 = await runChecks(dir, { adapter });
+    assert.equal(run2.chapters[0].cached, true);
+    assert.equal(adapter.calls.filter((c) => c.method === "dissertationAudit").length, auditCallsAfterRun1);
+
+    // Mutate upstream job script WITHOUT changing chapter prose => cached check MUST still flip status to stale & surface finding
+    writeFileSync(join(dir, "code", "run.mjs"), 'import fs from "node:fs"; fs.writeFileSync("outputs/t1.csv", "a\\n2\\n");\n', "utf8");
+    const run3 = await runChecks(dir, { adapter });
+    assert.equal(run3.chapters[0].cached, true);
+    assert.equal(run3.chapters[0].status, "stale");
+    assert.ok(run3.chapters[0].findings.some((f) => f.detector === "workbench:upstream_staleness"));
+
+    // Mutate pinned output CSV => cached check surfaces workbench:staleness
+    writeFileSync(join(dir, "outputs", "t1.csv"), "a\n99\n", "utf8");
+    const run4 = await runChecks(dir, { adapter });
+    assert.equal(run4.chapters[0].cached, true);
+    assert.ok(run4.chapters[0].findings.some((f) => f.detector === "workbench:staleness"));
+
+    // Changing engineHash invalidates cache
+    const upgradedAdapter = new FakePubBugAdapter({ engineHash: "5555666677778888" });
+    const run5 = await runChecks(dir, { adapter: upgradedAdapter });
+    assert.equal(run5.chapters[0].cached, false);
+
+    // Rehearse job records determinism in manifest + jobs/job-1-rehearsal.json
+    const reh = await rehearseDeclaredJob(dir, "job-1", { approve: true });
+    assert.equal(reh.deterministic, true);
+    assert.ok(existsSync(join(dir, STATE_DIRNAME, "jobs", "job-1-rehearsal.json")));
+    const status = await getProjectStatus(dir);
+    assert.equal(status.manifest.jobs[0].last_rehearsal.deterministic, true);
+  });
+});
+
+test("verifyChapter rejects missing sources/outputs and applyBundle enforces gates + refreshes dossier offline", async () => {
+  await withTempDir("thesis-wb-contract-apply-", async (dir) => {
+    writeFixtureFiles(dir, {
+      "chapters/ch1.md": "# Chapter 1\n\nWe observed 10 of 20 (50.0%).\n",
+    });
+    const adapter = new FakePubBugAdapter();
+    await initProject(dir, { adapter });
+    const { manifest } = await loadManifest(dir);
+    manifest.chapters[0].bindings.push({
+      exhibit: "Table 1.1",
+      output_files: ["outputs/missing.csv"],
+      pinned_output_sha256: "",
+    });
+    await saveManifest(dir, manifest);
+
+    await assert.rejects(() => verifyChapter(dir, manifest.chapters[0].id), /missing/i);
+
+    const applied = await applyBundle(
+      dir,
+      {
+        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        summary: "Add refit script and test gate downgrade",
+        files: [{ path: "simulation/refit.R", content: "set.seed(1)\n" }],
+        jobs: [
+          {
+            id: "refit-r",
+            chapter: manifest.chapters[0].id,
+            command: ["Rscript", "simulation/refit.R"],
+            inputs: ["simulation/refit.R"],
+            outputs: ["outputs/new.csv"],
+          },
+        ],
+        bindings: [
+          {
+            chapter: manifest.chapters[0].id,
+            exhibit: "Table 1.2",
+            produced_by_job: "refit-r",
+            output_files: ["outputs/new.csv"],
+          },
+        ],
+        disagreements: [
+          {
+            id: "dis-gated",
+            chapter: manifest.chapters[0].id,
+            exhibit: "Table 1.2",
+            reported: "0.95",
+            computed: "0.92",
+            status: "explained",
+            hypotheses: [
+              { side: "ours", statement: "Check estimator", tested: true, outcome: "checked" },
+              { side: "draft", statement: "Typo" },
+            ],
+            resolution: "Trivial check",
+          },
+        ],
+        blockers: [
+          {
+            id: "blk-1",
+            chapter: manifest.chapters[0].id,
+            kind: "engine_fallback",
+            source_path: "Mplus",
+            fallback: "R lavaan",
+          },
+        ],
+      },
+      { adapter, backendName: "FakeHarness" },
+    );
+
+    assert.equal(applied.ok, true);
+    assert.deepEqual(applied.applied.filesWritten, ["simulation/refit.R"]);
+    assert.equal(applied.applied.downgradedDisagreements.length, 1);
+    assert.equal(applied.status.manifest.disagreements[0].status, "open");
+    assert.equal(applied.status.manifest.ai_history.length, 1);
+    assert.equal(applied.status.manifest.ai_history[0].backend, "FakeHarness");
+    assert.ok(existsSync(join(dir, "VERIFICATION-APPENDIX.md")));
+    assert.ok(existsSync(join(dir, STATE_DIRNAME, "ai-last-output.md")));
+    const lastOut = readFileSync(join(dir, STATE_DIRNAME, "ai-last-output.md"), "utf8");
+    assert.match(lastOut, /FakeHarness/);
+    assert.match(lastOut, /Safety & Rubric Gate Notes/);
+  });
+});

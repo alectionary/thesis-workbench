@@ -149,9 +149,13 @@ async function resolveBinaryInPath(binName, searchPath) {
   return null;
 }
 
-export async function detectAiBackends({ settingsPath = SETTINGS_FILE } = {}) {
+export async function detectAiBackends({
+  settingsPath = SETTINGS_FILE,
+  searchPath: searchPathOverride,
+  env = process.env,
+} = {}) {
   const settings = await loadSettings(settingsPath);
-  const searchPath = await getFullSearchPath();
+  const searchPath = searchPathOverride !== undefined ? searchPathOverride : await getFullSearchPath();
   const harnesses = [];
 
   for (const spec of HARNESS_SPECS) {
@@ -170,7 +174,7 @@ export async function detectAiBackends({ settingsPath = SETTINGS_FILE } = {}) {
     }
   }
 
-  const envKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
+  const envKey = env.GEMINI_API_KEY || env.GOOGLE_API_KEY || "";
   const savedKey = settings.geminiApiKey || "";
   const hasApiKey = Boolean(envKey || savedKey);
 
@@ -276,7 +280,7 @@ function describeAgyTool(st) {
   return `Using ${name.replace(/_/g, " ")}${shortPath ? ` (${shortPath})` : ""}`;
 }
 
-function runSpawnWithStdin(
+export function runSpawnWithStdin(
   cmd,
   args,
   {
@@ -455,9 +459,12 @@ export async function runAutonomousAnalysis(
   {
     backend = "",
     pubbugBin,
+    adapter,
     apiKeyOverride,
     modelOverride,
     settingsPath = SETTINGS_FILE,
+    searchPath: searchPathOverride,
+    env = process.env,
     fetchImpl = globalThis.fetch,
     spawnRunner = runSpawnWithStdin,
     onProgress,
@@ -467,7 +474,7 @@ export async function runAutonomousAnalysis(
 ) {
   const root = resolve(projectDir);
   const status = await getProjectStatus(root);
-  const detected = await detectAiBackends({ settingsPath });
+  const detected = await detectAiBackends({ settingsPath, searchPath: searchPathOverride, env });
   const settings = await loadSettings(settingsPath);
   const chosen = backend || (apiKeyOverride ? "gemini_api" : detected.defaultBackend);
 
@@ -484,7 +491,7 @@ export async function runAutonomousAnalysis(
 
   if (chosen === "gemini_api") {
     const apiKey =
-      apiKeyOverride || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || settings.geminiApiKey || "";
+      apiKeyOverride || env.GEMINI_API_KEY || env.GOOGLE_API_KEY || settings.geminiApiKey || "";
     if (!apiKey) {
       const err = new Error("Paste a Gemini API key or choose one of your installed local harnesses.");
       err.needsSetup = true;
@@ -520,12 +527,12 @@ export async function runAutonomousAnalysis(
     }
     usedName = spec.name;
     onProgress?.(`Starting ${spec.name} inside your dissertation folder...`);
-    const searchPath = await getFullSearchPath();
+    const searchPath = searchPathOverride !== undefined ? searchPathOverride : await getFullSearchPath();
     const prompt = buildAutonomousPrompt(status);
     const inv = spec.buildInvocation(found.path, prompt);
     const runRes = await spawnRunner(inv.cmd, inv.args, {
       cwd: root,
-      env: { ...process.env, PATH: searchPath },
+      env: { ...env, PATH: searchPath },
       stdinText: inv.stdin,
       timeoutMs: 900_000,
       idleTimeoutMs: 300_000,
@@ -545,6 +552,7 @@ export async function runAutonomousAnalysis(
   const bundle = extractBundleFromText(rawResponseText);
   const applied = await applyBundle(root, bundle, {
     pubbugBin,
+    adapter,
     backendName: usedName,
     rawResponseText,
   });

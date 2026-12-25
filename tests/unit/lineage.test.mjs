@@ -1,14 +1,16 @@
+// @tier PORTABLE
+// @module src/lineage.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { evaluateChapterStaleness } from "../src/hash-graph.mjs";
+import { evaluateChapterStaleness } from "../../src/hash-graph.mjs";
 import {
   attachUpstreamStaleness,
   evaluateJobLineage,
   hashJobInputsAndCommand,
-} from "../src/lineage.mjs";
+} from "../../src/lineage.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -305,22 +307,78 @@ test("attachUpstreamStaleness preserves stale/missing_output states and handles 
 
     const enriched = await attachUpstreamStaleness(dir, pinnedBase, [job1, jobMissingIn]);
 
-    // Binding 0 keeps output state "stale" while recording upstream_state and counting upstreamStaleCount
     assert.equal(enriched.bindings[0].state, "stale");
     assert.equal(enriched.bindings[0].upstream_state, "upstream_stale");
     assert.equal(enriched.bindings[0].upstream_job_id, "job-1");
 
-    // Binding 1 keeps "in_sync" state, records upstream_state = "missing_inputs", and increments upstreamStaleCount
     assert.equal(enriched.bindings[1].state, "in_sync");
     assert.equal(enriched.bindings[1].upstream_state, "missing_inputs");
     assert.equal(enriched.bindings[1].upstream_job_id, "job-missing-in");
 
-    // Binding 2 has no matching job
     assert.equal(enriched.bindings[2].state, "in_sync");
     assert.equal(enriched.bindings[2].upstream_state, null);
     assert.equal(enriched.bindings[2].upstream_job_id, null);
 
     assert.equal(enriched.upstreamStaleCount, 2);
+    assert.equal(enriched.isStale, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("attachUpstreamStaleness picks highest severity across competing jobs and normalizes relative output paths", async () => {
+  const dir = makeTempDir("thesis-wb-lineage-prio-");
+  try {
+    writeRel(dir, "chapters/ch1.md", "Chapter 1\n");
+    writeRel(dir, "data/in.csv", "x\n1\n");
+    writeRel(dir, "results/shared.csv", "a\n1\n");
+
+    const chapter = {
+      id: "ch-1",
+      status: "verified",
+      sources: ["chapters/ch1.md"],
+      supplements: [],
+      bindings: [
+        {
+          exhibit: "Shared Table",
+          output_files: ["./results/shared.csv"],
+          pinned_output_sha256: "",
+        },
+      ],
+    };
+
+    const initial = await evaluateChapterStaleness(dir, chapter);
+    chapter.bindings[0].pinned_output_sha256 = initial.bindings[0].current_output_sha256;
+    const pinned = await evaluateChapterStaleness(dir, chapter);
+
+    const h = await hashJobInputsAndCommand(dir, {
+      inputs: ["data/in.csv"],
+      command: ["node", "ok.mjs"],
+    });
+    const cleanJob = {
+      id: "job-clean",
+      chapter: "ch-1",
+      inputs: ["data/in.csv"],
+      outputs: ["results\\shared.csv"],
+      command: ["node", "ok.mjs"],
+      last_run_at: "2026-01-15T12:00:00Z",
+      last_inputs_sha256: h.inputsSha256,
+      last_command_sha256: h.commandSha256,
+    };
+    const staleJob = {
+      id: "job-stale",
+      chapter: "ch-1",
+      inputs: ["data/in.csv"],
+      outputs: ["results/shared.csv"],
+      command: ["node", "changed.mjs"],
+      last_run_at: "2026-01-15T12:00:00Z",
+      last_inputs_sha256: h.inputsSha256,
+      last_command_sha256: "stale-command-hash",
+    };
+
+    const enriched = await attachUpstreamStaleness(dir, pinned, [cleanJob, staleJob]);
+    assert.equal(enriched.bindings[0].state, "upstream_stale");
+    assert.equal(enriched.bindings[0].upstream_job_id, "job-stale");
     assert.equal(enriched.isStale, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

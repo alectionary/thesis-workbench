@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, join, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
 import { buildClientCopyPrompt, detectAiBackends, runAutonomousAnalysis, saveSettings } from "./ai-runner.mjs";
@@ -48,7 +48,7 @@ function resolveSafeProjectPath(rootDir, relPath) {
   const cleaned = relPath.replace(/^\/+/, "");
   const full = resolve(rootDir, cleaned);
   const rel = relative(rootDir, full);
-  if (!rel || rel.startsWith("..") || rel.includes("..\\") || rel.includes("../")) {
+  if (!rel || isAbsolute(rel) || rel.startsWith("..") || rel.includes("..\\") || rel.includes("../")) {
     return null;
   }
   return { full, rel: rel.split("\\").join("/") };
@@ -126,7 +126,15 @@ async function readRawBody(req, maxBytes = 50 * 1024 * 1024) {
 
 export function createWorkbenchHandler(
   projectDir,
-  { pubbugBin, workspaceDir = getDefaultWorkspaceDir(), startOnHub = false } = {},
+  {
+    pubbugBin,
+    adapter,
+    workspaceDir = getDefaultWorkspaceDir(),
+    startOnHub = false,
+    settingsPath,
+    fetchImpl,
+    aiRunnerOptions = {},
+  } = {},
 ) {
   let rootDir = projectDir ? resolve(projectDir) : null;
   if (rootDir && !existsSync(join(rootDir, MANIFEST_FILENAME))) {
@@ -160,6 +168,7 @@ export function createWorkbenchHandler(
           const bundle = extractBundleFromText(raw);
           const applied = await applyBundle(dir, bundle, {
             pubbugBin,
+            adapter,
             backendName: "External AI Client (Auto-Synced)",
             rawResponseText: raw,
           });
@@ -324,6 +333,7 @@ export function createWorkbenchHandler(
           buffer,
           title: rawTitle || undefined,
           pubbugBin: pubbugBin || "auto",
+          adapter,
         });
         rootDir = created.projectDir;
         const status = await getProjectStatus(rootDir);
@@ -338,6 +348,8 @@ export function createWorkbenchHandler(
             workspaceDir: hubDir,
             inputUrl: body.url,
             pubbugBin: pubbugBin || "auto",
+            adapter,
+            ...(fetchImpl ? { fetchImpl } : {}),
           });
           rootDir = created.projectDir;
           const status = await getProjectStatus(rootDir);
@@ -445,7 +457,7 @@ export function createWorkbenchHandler(
         const body = await readJsonBody(req);
         const chapterId = body.chapterId ? String(body.chapterId) : null;
         const useCache = body.useCache !== false;
-        const report = await runChecks(rootDir, { chapterId, useCache, pubbugBin });
+        const report = await runChecks(rootDir, { chapterId, useCache, pubbugBin, adapter });
         sendJson(res, 200, report);
         return;
       }
@@ -572,7 +584,10 @@ export function createWorkbenchHandler(
       }
 
       if (req.method === "GET" && url.pathname === "/api/ai/status") {
-        const aiStatus = await detectAiBackends();
+        const aiStatus = await detectAiBackends({
+          ...(settingsPath ? { settingsPath } : {}),
+          ...aiRunnerOptions,
+        });
         sendJson(res, 200, aiStatus);
         return;
       }
@@ -583,8 +598,11 @@ export function createWorkbenchHandler(
         if (body.geminiApiKey) patch.geminiApiKey = String(body.geminiApiKey).trim();
         if (body.geminiModel) patch.geminiModel = String(body.geminiModel).trim();
         if (body.preferredHarness) patch.preferredHarness = String(body.preferredHarness).trim();
-        await saveSettings(patch);
-        const aiStatus = await detectAiBackends();
+        await saveSettings(patch, ...(settingsPath ? [settingsPath] : []));
+        const aiStatus = await detectAiBackends({
+          ...(settingsPath ? { settingsPath } : {}),
+          ...aiRunnerOptions,
+        });
         sendJson(res, 200, { ok: true, ...aiStatus });
         return;
       }
@@ -720,7 +738,7 @@ export function createWorkbenchHandler(
           return;
         }
         if (body.geminiApiKey) {
-          await saveSettings({ geminiApiKey: String(body.geminiApiKey).trim() });
+          await saveSettings({ geminiApiKey: String(body.geminiApiKey).trim() }, ...(settingsPath ? [settingsPath] : []));
         }
         const backend = body.backend ? String(body.backend) : "";
         const label = body.label ? String(body.label) : backend || "AI";
@@ -759,6 +777,10 @@ export function createWorkbenchHandler(
         runAutonomousAnalysis(runDir, {
           backend,
           pubbugBin,
+          adapter,
+          ...(settingsPath ? { settingsPath } : {}),
+          ...(fetchImpl ? { fetchImpl } : {}),
+          ...aiRunnerOptions,
           apiKeyOverride: body.geminiApiKey ? String(body.geminiApiKey).trim() : undefined,
           onProgress: (msg) => {
             if (activeAiRun && activeAiRun.id === runId && activeAiRun.state === "running") {
@@ -811,6 +833,7 @@ export function createWorkbenchHandler(
         const bundle = body.bundle || extractBundleFromText(body.rawText || "");
         const result = await applyBundle(rootDir, bundle, {
           pubbugBin,
+          adapter,
           rawResponseText: body.rawText || "",
         });
         sendJson(res, 200, result);
@@ -824,7 +847,7 @@ export function createWorkbenchHandler(
           return;
         }
         const jobLog = await runDeclaredJob(rootDir, String(body.jobId), { approve: true });
-        await runChecks(rootDir, { pubbugBin, useCache: true });
+        await runChecks(rootDir, { pubbugBin, adapter, useCache: true });
         const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
         const status = await getProjectStatus(rootDir);
         sendJson(res, 200, { ok: jobLog.exitCode === 0, jobLog, status, dossierMarkdown: dossier.markdown });
@@ -838,7 +861,7 @@ export function createWorkbenchHandler(
           return;
         }
         const rehearsal = await rehearseDeclaredJob(rootDir, String(body.jobId), { approve: true });
-        await runChecks(rootDir, { pubbugBin, useCache: true });
+        await runChecks(rootDir, { pubbugBin, adapter, useCache: true });
         const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
         const status = await getProjectStatus(rootDir);
         sendJson(res, 200, { ok: rehearsal.deterministic, rehearsal, status, dossierMarkdown: dossier.markdown });
@@ -852,8 +875,21 @@ export function createWorkbenchHandler(
   };
 }
 
-export async function startUiServer(projectDir, { port = 4321, pubbugBin, workspaceDir, startOnHub = false } = {}) {
-  const server = createServer(createWorkbenchHandler(projectDir, { pubbugBin, workspaceDir, startOnHub }));
+export async function startUiServer(
+  projectDir,
+  { port = 4321, pubbugBin, adapter, workspaceDir, startOnHub = false, settingsPath, fetchImpl, aiRunnerOptions } = {},
+) {
+  const server = createServer(
+    createWorkbenchHandler(projectDir, {
+      pubbugBin,
+      adapter,
+      workspaceDir,
+      startOnHub,
+      settingsPath,
+      fetchImpl,
+      aiRunnerOptions,
+    }),
+  );
   await new Promise((resolveListen, rejectListen) => {
     server.once("error", rejectListen);
     server.listen(port, "127.0.0.1", () => resolveListen());

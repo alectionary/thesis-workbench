@@ -37,8 +37,14 @@ jobs:
           node-version: "22"
       - name: Syntax check all ESM scripts
         run: npm run check
-      - name: Standalone unit tests (zero external PubBug dependency)
+      - name: Tier 1 portable unit tests (zero external PubBug dependency)
         run: npm run test:unit
+      - name: Tier 2 contract tests (offline harness)
+        run: npm run test:contracts
+      - name: Tier 3 adapter-seam tests (mock CLIs & SSRF guards)
+        run: npm run test:adapters
+      - name: Tier 4 standalone host route & CLI tests (offline harness)
+        run: node --test tests/e2e/server-routes.test.mjs tests/e2e/cli-host.test.mjs
       - name: Repo hygiene check (commit identity, hostnames, private paths)
         run: node scripts/check-hygiene.mjs --ci
 
@@ -84,9 +90,10 @@ jobs:
               throw new Error("Missing dissertation-chapter-filter capability");
             }
           '
-      - name: Run thesis-workbench E2E integration suite against PubBug seam
+      - name: Run full stratified test suite against live PubBug seam
         working-directory: thesis-workbench
         env:
           PUBBUG_BIN: ${{ github.workspace }}/pubbug/bin/pubbug.mjs
           PUBBUG_OFFLINE_ONLY: "1"
-        run: node --test tests/*.test.mjs
+          PUBBUG_REQUIRE_LIVE: "1"
+        run: npm test

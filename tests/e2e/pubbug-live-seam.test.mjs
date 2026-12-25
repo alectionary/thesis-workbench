@@ -1,72 +1,43 @@
+// @tier STANDALONE-HOST
+// @module full stack + live dnncha-pubbug engine seam
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { exportDossier } from "../src/dossier.mjs";
-import { runAutonomousGeminiAnalysis } from "../src/ai-runner.mjs";
-import { createProjectFromUrl, discoverPdfFromHtml } from "../src/hub.mjs";
-import { importReplicationPlan, initProject, loadManifest, saveManifest } from "../src/manifest.mjs";
+import { runAutonomousGeminiAnalysis } from "../../src/ai-runner.mjs";
+import { exportDossier } from "../../src/dossier.mjs";
+import { createProjectFromUrl, discoverPdfFromHtml } from "../../src/hub.mjs";
+import { importReplicationPlan, initProject, loadManifest, saveManifest } from "../../src/manifest.mjs";
 import {
   getProjectStatus,
   runChecks,
   runDeclaredJob,
   verifyChapter,
-} from "../src/orchestrator.mjs";
-import { PubBugAdapter } from "../src/pubbug-adapter.mjs";
-import { createWorkbenchHandler } from "../src/server.mjs";
+} from "../../src/orchestrator.mjs";
+import { PubBugAdapter } from "../../src/pubbug-adapter.mjs";
+import { createWorkbenchHandler } from "../../src/server.mjs";
+import { invokeHandler } from "../helpers/http-harness.mjs";
+import { REPO_ROOT, requireLivePubBug, resolveLivePubBugBin } from "../helpers/pubbug-locator.mjs";
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-function resolveTestPubBugBin() {
-  const candidates = [
-    process.env.PUBBUG_BIN,
-    path.resolve(REPO_ROOT, "..", "pubbug", "bin", "pubbug.mjs"),
-    path.resolve(REPO_ROOT, "..", "dnncha-pubbug", "bin", "pubbug.mjs"),
-    path.resolve(REPO_ROOT, "..", "alectionary-pubbug-fork-main", "bin", "pubbug.mjs"),
-    path.resolve(REPO_ROOT, "..", "alectionary-pubbug-engine-seam", "bin", "pubbug.mjs"),
-    path.resolve(REPO_ROOT, "..", "alectionary-pubbug", "bin", "pubbug.mjs"),
-  ].filter(Boolean);
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
-  }
-  return null;
-}
-
-const ENGINE_SEAM_PUBBUG = resolveTestPubBugBin();
+const ENGINE_SEAM_PUBBUG = resolveLivePubBugBin();
+const LIVE_SKIP = !ENGINE_SEAM_PUBBUG && !requireLivePubBug()
+  ? "No local PubBug checkout found (set PUBBUG_BIN to run live seam E2E)"
+  : false;
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-async function invokeHandler(handler, method, urlPath, bodyObj) {
-  const bodyStr = bodyObj !== undefined ? JSON.stringify(bodyObj) : "";
-  const req = {
-    method,
-    url: urlPath,
-    async *[Symbol.asyncIterator]() {
-      if (bodyStr) yield Buffer.from(bodyStr, "utf8");
-    },
-  };
-  let statusCode = 200;
-  let headers = {};
-  let payload = "";
-  const res = {
-    writeHead(code, hdrs) {
-      statusCode = code;
-      headers = hdrs || {};
-    },
-    end(chunk) {
-      if (chunk) payload += String(chunk);
-    },
-  };
-  await handler(req, res);
-  return { statusCode, headers, body: payload };
+function assertLivePubBugAvailable() {
+  assert.ok(
+    ENGINE_SEAM_PUBBUG && fs.existsSync(ENGINE_SEAM_PUBBUG),
+    `Expected local PubBug CLI at ${ENGINE_SEAM_PUBBUG}`,
+  );
 }
 
-test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam", async () => {
-  assert.ok(fs.existsSync(ENGINE_SEAM_PUBBUG), `Expected local PubBug CLI at ${ENGINE_SEAM_PUBBUG}`);
+test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam", { skip: LIVE_SKIP }, async () => {
+  assertLivePubBugAvailable();
   const dir = makeTempDir("thesis-wb-e2e-");
 
   try {
@@ -99,7 +70,6 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
     });
     assert.equal(initRes.manifest.chapters.length, 2);
 
-    // Add a planned chapter, exhibit binding, compute job, and expected sample invariant
     const { manifest } = await loadManifest(dir);
     manifest.chapters[1].bindings.push({
       exhibit: "Table 2.1",
@@ -135,7 +105,6 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
     });
     await saveManifest(dir, manifest);
 
-    // 1. Run full check: ch1 clean, ch2 catches Statcheck mismatch, ch3 skipped (planned), cross-chapter N-drift caught
     const firstRun = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
     assert.match(firstRun.engine.engineHash, /^[a-f0-9]{16}$/);
     const ch1Run = firstRun.chapters.find((c) => c.chapterId === manifest.chapters[0].id);
@@ -148,12 +117,10 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
     assert.equal(firstRun.rollup.sampleAlerts.length, 1);
     assert.equal(firstRun.rollup.sampleAlerts[0].chapterId, manifest.chapters[1].id);
 
-    // 2. Second run hits content-addressed cache
     const secondRun = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
     assert.equal(secondRun.chapters[0].cached, true);
     assert.equal(secondRun.chapters[1].cached, true);
 
-    // 3. Verify Chapter 2 (pins grid.csv hash), then run job with --approve => flips Chapter 2 to stale
     const ver = await verifyChapter(dir, manifest.chapters[1].id);
     assert.equal(ver.status, "verified");
     assert.equal(ver.pinnedBindings, 1);
@@ -173,14 +140,12 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
     assert.equal(ch2Status.status, "stale");
     assert.equal(ch2Status.staleness.staleCount, 1);
 
-    // 4. Export Committee Dossier
     const dossier = await exportDossier(dir, "VERIFICATION-APPENDIX.md");
     assert.ok(fs.existsSync(dossier.outPath));
     assert.match(dossier.markdown, /Dissertation Verification & Reproducibility Appendix/);
     assert.match(dossier.markdown, /Explicit Unchecked Scope & Limitations/);
     assert.match(dossier.markdown, /ch3-discussion/);
 
-    // 5. Verify local UI HTTP handler endpoints
     const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
     const htmlRes = await invokeHandler(handler, "GET", "/");
     assert.equal(htmlRes.statusCode, 200);
@@ -220,7 +185,8 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
   }
 });
 
-test("psychometric dissertation example runs clean E2E check against local PubBug", async () => {
+test("psychometric dissertation example runs clean E2E check against local PubBug", { skip: LIVE_SKIP }, async () => {
+  assertLivePubBugAvailable();
   const srcExample = path.join(REPO_ROOT, "examples", "psychometric-dissertation");
   const dir = makeTempDir("thesis-wb-psych-demo-");
   try {
@@ -245,7 +211,8 @@ test("psychometric dissertation example runs clean E2E check against local PubBu
   }
 });
 
-test("Abbott (2010) external replication example validates strictly and runs cleanly via local PubBug", async () => {
+test("Abbott (2010) external replication example validates strictly and runs cleanly via local PubBug", { skip: LIVE_SKIP }, async () => {
+  assertLivePubBugAvailable();
   const srcExample = path.join(REPO_ROOT, "examples", "abbott-2010");
   const dir = makeTempDir("thesis-wb-abbott-");
   try {
@@ -263,7 +230,6 @@ test("Abbott (2010) external replication example validates strictly and runs cle
     const pinnedBindings = ch3.staleness.bindings.filter((b) => b.pinned_output_sha256);
     assert.ok(pinnedBindings.length >= 3 && pinnedBindings.every((b) => b.state === "in_sync"), "Pinned Abbott 2010 CSVs should be in sync");
 
-    // Verify local UI endpoints serve Abbot 2010 page crops & CSV previews while blocking traversal
     const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
     const imgRes = await invokeHandler(handler, "GET", "/api/asset?path=evidence/refined_fit.png");
     assert.equal(imgRes.statusCode, 200);
@@ -287,7 +253,8 @@ test("Abbott (2010) external replication example validates strictly and runs cle
   }
 });
 
-test("monolithic dissertation init + per-chapter --chapter filtering via PubBug engine seam", async () => {
+test("monolithic dissertation init + per-chapter --chapter filtering via PubBug engine seam", { skip: LIVE_SKIP }, async () => {
+  assertLivePubBugAvailable();
   const dir = makeTempDir("thesis-wb-mono-");
   try {
     fs.writeFileSync(
@@ -310,7 +277,6 @@ test("monolithic dissertation init + per-chapter --chapter filtering via PubBug 
     assert.ok(initRes.manifest.chapters[0].segment_id);
     assert.ok(initRes.manifest.chapters[1].segment_id);
 
-    // Check only Chapter 1: should audit only segment 1 and stay clean (0 flags)
     const ch1Only = await runChecks(dir, {
       chapterId: initRes.manifest.chapters[0].id,
       pubbugBin: ENGINE_SEAM_PUBBUG,
@@ -318,7 +284,6 @@ test("monolithic dissertation init + per-chapter --chapter filtering via PubBug 
     assert.equal(ch1Only.chapters.length, 1);
     assert.equal(ch1Only.chapters[0].totalFlags, 0);
 
-    // Check only Chapter 2: should catch the 3 of 8 (75.0%) arithmetic discrepancy
     const ch2Only = await runChecks(dir, {
       chapterId: initRes.manifest.chapters[1].id,
       pubbugBin: ENGINE_SEAM_PUBBUG,
@@ -384,10 +349,11 @@ test("importReplicationPlan converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yam
   }
 });
 
-test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery, and SSRF guard", async () => {
+test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery, and SSRF guard", { skip: LIVE_SKIP }, async () => {
+  assertLivePubBugAvailable();
   const wsDir = makeTempDir("thesis-wb-hub-");
+  const settingsPath = path.join(wsDir, ".e2e-settings.json");
   try {
-    // 1. DigitalCommons HTML metadata discovery (matches UNL Abbott 2010 page structure)
     const sampleHtml = `
       <html><head>
         <meta name="citation_title" content="Constructing a Creative Self-Efficacy Inventory: A Mixed Methods Inquiry" />
@@ -400,17 +366,16 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     );
     assert.match(found.title, /Creative Self-Efficacy Inventory/);
 
-    // 2. SSRF guard blocks localhost/loopback URL imports
     await assert.rejects(
       () => createProjectFromUrl({ workspaceDir: wsDir, inputUrl: "http://127.0.0.1:4321/secret.pdf" }),
       /Private\/local network URLs/i,
     );
 
-    // 3. Hub handler starts on Hub, lists bundled walkthroughs, and accepts dropped draft upload
     const handler = createWorkbenchHandler(null, {
       pubbugBin: ENGINE_SEAM_PUBBUG,
       workspaceDir: wsDir,
       startOnHub: true,
+      settingsPath,
     });
 
     const hubRes = await invokeHandler(handler, "GET", "/api/hub/projects");
@@ -419,7 +384,6 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.equal(hubJson.startOnHub, true);
     assert.ok(hubJson.projects.some((p) => /Explore an Example Dissertation/i.test(p.title)));
 
-    // Simulate drag-and-drop file upload over /api/hub/upload
     const draftBytes = Buffer.from(
       "Chapter 1: Pilot Study\n\nWe tested N = 120 students; 60 of 120 (50.0%) passed and t(118) = 3.10, p = 0.0024.\n",
       "utf8",
@@ -448,7 +412,6 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.equal(upJson.status.manifest.chapters.length, 1);
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "sources", "pilot-chapter.md")));
 
-    // 4. Guided AI Helper prompt + auto-apply bundle updates files, thesis.yaml, and VERIFICATION-APPENDIX.md
     const promptRes = await invokeHandler(
       handler,
       "GET",
@@ -505,17 +468,16 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "VERIFICATION-APPENDIX.md")));
     assert.match(applyJson.dossierMarkdown, /dis-pilot-rounding/);
 
-    // Traversal attack inside AI bundle must be rejected
     const badRes = await invokeHandler(handler, "POST", "/api/ai/apply", {
       bundle: { files: [{ path: "../escape.R", content: "bad" }] },
     });
     assert.equal(badRes.statusCode, 500);
     assert.match(badRes.body, /unsafe file path/i);
 
-    // Autonomous one-click Gemini runner (mocked official Gemini API) writes files & refreshes dossier without manual steps
     const autoRes = await runAutonomousGeminiAnalysis(upJson.activeDir, {
       pubbugBin: ENGINE_SEAM_PUBBUG,
       apiKeyOverride: "test-key",
+      settingsPath,
       fetchImpl: async (url, init) => {
         assert.match(String(url), /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-2\.5-flash:generateContent/);
         assert.equal(init.method, "POST");
@@ -563,7 +525,6 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "auto_check.R")));
     assert.match(autoRes.dossierMarkdown, /dis-auto-gemini/);
 
-    // Copy-Prompt client route + automatic .thesis-workbench/inbox/ drop-in sync
     const cpRes = await invokeHandler(handler, "GET", "/api/ai/client-prompt");
     assert.equal(cpRes.statusCode, 200);
     const cpJson = JSON.parse(cpRes.body);
@@ -596,7 +557,6 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.match(lastOutJson.content, /External client dropped analysis bundle/);
     assert.match(lastOutJson.content, /simulation\/external_client\.R/);
 
-    // Dismissing a completed/errored AI run clears both server memory and persisted ai-run.json
     const dismissRes = await invokeHandler(handler, "POST", "/api/ai/dismiss");
     assert.equal(dismissRes.statusCode, 200);
     assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench", "ai-run.json")), false);
@@ -604,7 +564,6 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.equal(afterDismissRes.statusCode, 200);
     assert.equal(JSON.parse(afterDismissRes.body).run, null);
 
-    // Clear project cache & delete local project cleanly (while blocking deletions outside workspaceDir)
     const clearRes = await invokeHandler(handler, "POST", "/api/clear-cache");
     assert.equal(clearRes.statusCode, 200);
     assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench")), false);
@@ -622,7 +581,8 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
   }
 });
 
-test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchestrator, gates, server, and exports", async () => {
+test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchestrator, gates, server, and exports", { skip: LIVE_SKIP }, async () => {
+  assertLivePubBugAvailable();
   const dir = makeTempDir("thesis-wb-peers-e2e-");
   try {
     fs.mkdirSync(path.join(dir, "chapters"), { recursive: true });
@@ -680,7 +640,6 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     });
     await saveManifest(dir, manifest);
 
-    // 1. Run job, verify chapter, then edit input script WITHOUT re-running => upstream_stale
     await runDeclaredJob(dir, "fit-m1", { approve: true });
     await verifyChapter(dir, manifest.chapters[0].id);
     const cleanStatus = await getProjectStatus(dir);
@@ -692,7 +651,6 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     assert.equal(staleStatus.chapters[0].status, "stale");
     assert.equal(staleStatus.summary.upstreamStaleBindings, 1);
 
-    // 3 + 4a. Server endpoints: preflight catches unseeded.R, 2x rehearsal proves determinism, check reports bindingCoverage
     const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
     const pfRes = await invokeHandler(handler, "GET", "/api/preflight");
     assert.equal(pfRes.statusCode, 200);
@@ -715,7 +673,6 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     assert.equal(checkReport.rollup.bindingCoverage.unboundCount, 1);
     assert.equal(checkReport.rollup.bindingCoverage.coverageRatio, 0.5);
 
-    // 2. Inbound AI bundle gate downgrades bare/untested disagreement to "open" & records ai_history
     const gatedApply = await invokeHandler(handler, "POST", "/api/ai/apply", {
       bundle: {
         schema: "THESIS_WORKBENCH_BUNDLE_V1",
@@ -743,7 +700,6 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     assert.equal(gatedJson.status.manifest.disagreements[0].status, "open");
     assert.ok(Array.isArray(gatedJson.status.manifest.ai_history));
 
-    // 5a/5b. Standards exports via /api/export
     const ccYml = await invokeHandler(handler, "GET", "/api/export?format=codecheck-yml");
     assert.equal(ccYml.statusCode, 200);
     assert.match(JSON.parse(ccYml.body).content, /codecheck\.org\.uk\/spec\/config\/2\.0/);

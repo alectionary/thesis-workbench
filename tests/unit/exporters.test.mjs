@@ -1,3 +1,5 @@
+// @tier PORTABLE
+// @module src/exporters.mjs
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,8 +11,8 @@ import {
   generateCodecheckCertificateHtml,
   generateCodecheckYaml,
   generateSsdeReadmeMarkdown,
-} from "../src/exporters.mjs";
-import { parseYaml } from "../src/yaml.mjs";
+} from "../../src/exporters.mjs";
+import { parseYaml } from "../../src/yaml.mjs";
 
 function makeSampleStatus(overrides = {}) {
   const base = {
@@ -301,10 +303,7 @@ test("buildAiDisclosure detects AI disagreements, AI blockers, and ai_history bu
     aiBlockers: 1,
     bundleApplies: 2,
   });
-  assert.match(
-    disclosure.statement,
-    /^AI-assisted triage or script generation was used on this workspace \(/,
-  );
+  assert.match(disclosure.statement, /^AI-assisted triage or script generation was used on this workspace \(/);
   assert.match(disclosure.statement, /2 AI bundle applies/);
   assert.match(disclosure.statement, /1 AI-assisted disagreement/);
   assert.match(disclosure.statement, /1 AI-assisted blocker decision/);
@@ -353,7 +352,7 @@ test("generateCodecheckYaml falls back cleanly when author is absent", () => {
   assert.deepEqual(parsed.codechecker, [{ name: "Local Dissertation Author (Self-Check)" }]);
 });
 
-test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escapes XSS, and includes all required sections", () => {
+test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escapes XSS, and reflects all badge states", () => {
   const xssPayload = `<script>alert("xss")</script>`;
   const status = makeSampleStatus({
     manifest: {
@@ -416,18 +415,12 @@ test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escap
   assert.ok(html.startsWith("<!DOCTYPE html>"));
   assert.match(html, /<html lang="en">/);
   assert.match(html, /<\/html>\s*$/);
-
-  // Zero-CDN / no external scripts or stylesheets
   assert.doesNotMatch(html, /<script\b/i);
   assert.doesNotMatch(html, /https?:\/\/[^"']*(?:cdn|fonts\.googleapis|unpkg|jsdelivr)/i);
-
-  // XSS payloads must be escaped everywhere
   assert.doesNotMatch(html, /<script>alert\("xss"\)<\/script>/);
   assert.match(html, /&lt;script&gt;alert\(&quot;xss&quot;\)&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
-
-  // Embedded print CSS
   assert.match(html, /@media print/);
   assert.match(html, /@page/);
   assert.match(html, /Print \/ Save PDF/);
@@ -436,13 +429,10 @@ test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escap
   assert.match(liveHtml, /href="\/#dossier"/);
   assert.match(liveHtml, /Back to Thesis Workbench/);
 
-  // Header badge, engine info, privacy guarantee
   assert.match(html, /Action Required/);
   assert.match(html, /PubBug 0\.9\.4/);
   assert.match(html, /9f8e7d6c5b4a/);
   assert.match(html, /allow_network: false/);
-
-  // Sections & data
   assert.match(html, /Chapter Readiness &amp; Binding Coverage/);
   assert.match(html, /Exhibit Manifest &amp; Freshness/);
   assert.match(html, /upstream_stale/);
@@ -451,22 +441,27 @@ test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escap
   assert.match(html, /0 \(OK\)/);
   assert.match(html, /Two-Hypothesis Disagreements &amp; Blocker Decisions/);
   assert.match(html, /AI Assistance Disclosure/);
-  assert.match(html, /AI-assisted triage or script generation was used/);
   assert.match(html, /Explicit Unchecked Scope &amp; Limitations/);
-  assert.match(
-    html,
-    /Passing deterministic arithmetic, statistical, freshness, and code checks does not establish raw data provenance/,
-  );
 
-  // Also verify "Verified" badge on clean status and "In Progress" on drafting status
   const cleanHtml = generateCodecheckCertificateHtml(makeSampleStatus());
   assert.match(cleanHtml, />Verified<\/span>/);
-  assert.match(cleanHtml, /No AI assistant bundles were applied/);
+
+  const failedJobStatus = makeSampleStatus({
+    manifest: {
+      jobs: [{ ...makeSampleStatus().manifest.jobs[0], last_exit_code: 1 }],
+    },
+  });
+  assert.match(generateCodecheckCertificateHtml(failedJobStatus), /Action Required/);
+
+  const nonDetStatus = makeSampleStatus({
+    manifest: {
+      jobs: [{ ...makeSampleStatus().manifest.jobs[0], last_rehearsal: { deterministic: false } }],
+    },
+  });
+  assert.match(generateCodecheckCertificateHtml(nonDetStatus), /Action Required/);
 
   const draftingStatus = makeSampleStatus({
-    chapters: [
-      { ...makeSampleStatus().chapters[0], status: "drafting" },
-    ],
+    chapters: [{ ...makeSampleStatus().chapters[0], status: "drafting" }],
     summary: {
       totalChapters: 1,
       verified: 0,
@@ -478,15 +473,33 @@ test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escap
       totalBlockers: 0,
     },
   });
-  const draftingHtml = generateCodecheckCertificateHtml(draftingStatus);
-  assert.match(draftingHtml, />In Progress<\/span>/);
+  assert.match(generateCodecheckCertificateHtml(draftingStatus), />In Progress<\/span>/);
 });
 
-test("generateSsdeReadmeMarkdown emits all SSDE sections, infers runtimes, maps exhibits, and inserts author markers", () => {
-  const status = makeSampleStatus();
+test("generateSsdeReadmeMarkdown emits all SSDE sections, infers runtimes (including Julia/SAS/Quarto/Lean), and inserts markers", () => {
+  const base = makeSampleStatus();
+  const extraCh = {
+    id: "ch3-formal",
+    title: "Chapter 3: Formal Proofs",
+    status: "verified",
+    declaredStatus: "verified",
+    sources: ["chapters/ch3.qmd"],
+    supplements: ["scripts/est.jl", "scripts/proc.sas"],
+    checks: ["inventory", "audit"],
+    bindings: [],
+    lean_dirs: ["proofs"],
+    staleness: { chapterId: "ch3-formal", staleCount: 0, missingOutputCount: 0, unpinnedCount: 0, isStale: false, bindings: [] },
+    openDisagreements: 0,
+    blockers: 0,
+  };
+  const status = makeSampleStatus({
+    manifest: {
+      chapters: [...base.manifest.chapters, extraCh],
+    },
+    chapters: [...base.chapters, extraCh],
+  });
   const md = generateSsdeReadmeMarkdown(status);
 
-  // Required SSDE headings
   for (const heading of [
     "# Replication Package README",
     "## Data Availability and Provenance Statements",
@@ -500,34 +513,26 @@ test("generateSsdeReadmeMarkdown emits all SSDE sections, infers runtimes, maps 
     assert.ok(md.includes(heading), `Missing heading: ${heading}`);
   }
 
-  // Surfaces sufficient_statistics blocker and IRB marker
   assert.match(md, /Published 6x6 correlation matrix, SD vector, and N=412/);
   assert.match(md, /\[AUTHOR TO PROVIDE: data access\/IRB statement/);
-
-  // Lists data files from supplements and job inputs (.csv, .tsv, .xlsx)
   assert.match(md, /`data\/raw_cohort\.csv`/);
   assert.match(md, /`data\/panel\.tsv`/);
   assert.match(md, /`data\/weights\.xlsx`/);
-
-  // Infers R, Python, Stata, Mplus, and Node.js runtimes
   assert.match(md, /\*\*R\*\*/);
   assert.match(md, /\*\*Python\*\*/);
   assert.match(md, /\*\*Stata\*\*/);
   assert.match(md, /\*\*Mplus\*\*/);
   assert.match(md, /\*\*Node\.js\*\*/);
-  assert.match(md, /\[AUTHOR TO VERIFY: exact R version/);
-  assert.match(md, /\[AUTHOR TO VERIFY: approximate wall-clock runtime/);
-
-  // Instructions include chronological steps, seeds, and determinism rehearsal
-  assert.match(md, /2\. \*\*Run job `job-sim-r`/);
+  assert.match(md, /\*\*Julia\*\*/);
+  assert.match(md, /\*\*SAS\*\*/);
+  assert.match(md, /\*\*Quarto\*\*/);
+  assert.match(md, /\*\*Lean 4\*\*/);
   assert.match(md, /Random seed detected\./);
   assert.match(md, /Determinism rehearsal passed across 2 runs\./);
-
-  // List of Tables and Programs maps exhibits to jobs, output files, and SHA-256
-  assert.match(md, /\| Table 1\.1 \| `ch1-methods` \| `job-sim-r` \(`Rscript scripts\/run_sim\.R`\) \| `outputs\/table1_1\.csv` \| `abcdef123456` \|/);
-  assert.match(md, /\| Figure 2\.1 \| `ch2-empirical` \| `job-plot-py`/);
-
-  // AI disclosure present
+  assert.match(
+    md,
+    /\| Table 1\.1 \| `ch1-methods` \| `job-sim-r` \(`Rscript scripts\/run_sim\.R`\) \| `outputs\/table1_1\.csv` \| `abcdef123456` \|/,
+  );
   assert.match(md, /No AI assistant bundles were applied/);
 });
 

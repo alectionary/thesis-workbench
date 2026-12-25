@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { exportDossier } from "./dossier.mjs";
 import { auditIncomingBundle, scanOutboundEgress } from "./gates.mjs";
 import { loadManifest, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
@@ -30,7 +30,7 @@ function resolveSafeTarget(projectDir, relPath) {
   const root = resolve(projectDir);
   const full = resolve(root, cleaned);
   const rel = relative(root, full);
-  if (!rel || rel.startsWith("..") || rel.includes("../") || rel.includes("..\\")) {
+  if (!rel || isAbsolute(rel) || rel.startsWith("..") || rel.includes("../") || rel.includes("..\\")) {
     throw new Error(`Refused unsafe file path outside dissertation folder: ${relPath}`);
   }
   const extMatch = rel.match(/(\.[^./\\]+)$/);
@@ -268,7 +268,7 @@ export function extractBundleFromText(rawText) {
 export async function applyBundle(
   projectDir,
   bundle,
-  { pubbugBin, backendName = "", rawResponseText = "" } = {},
+  { pubbugBin, adapter, backendName = "", rawResponseText = "" } = {},
 ) {
   if (!bundle || typeof bundle !== "object") {
     throw new Error("Invalid bundle payload");
@@ -425,7 +425,7 @@ export async function applyBundle(
   }
 
   // 6. Automatically re-run offline local PubBug checks and regenerate VERIFICATION-APPENDIX.md!
-  const report = await runChecks(rootDir, { pubbugBin, useCache: true });
+  const report = await runChecks(rootDir, { pubbugBin, adapter, useCache: true });
   const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
   const status = await getProjectStatus(rootDir);
 

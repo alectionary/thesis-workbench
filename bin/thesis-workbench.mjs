@@ -73,7 +73,7 @@ function printStatusTable(status) {
   }
 }
 
-export async function runCli(argv) {
+export async function runCli(argv, { adapter: injectedAdapter } = {}) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "--help" || cmd === "-h") {
     console.log(USAGE);
@@ -89,7 +89,7 @@ export async function runCli(argv) {
     const targetDir = resolve(dirFlag || pos[0] || process.cwd());
     const mode = getFlag(rest, "--mode") || "author_draft";
     const force = rest.includes("--force");
-    const adapter = new PubBugAdapter({ pubbugBin: pubbugBin || "auto" });
+    const adapter = injectedAdapter || new PubBugAdapter({ pubbugBin: pubbugBin || "auto" });
     const res = await initProject(targetDir, { mode, pubbugBin: pubbugBin || "auto", force, adapter });
     if (jsonMode) {
       console.log(JSON.stringify(res, null, 2));
@@ -114,7 +114,7 @@ export async function runCli(argv) {
     const targetDir = resolve(dirFlag || process.cwd());
     const chapterId = pos[0] || null;
     const useCache = !rest.includes("--no-cache");
-    const report = await runChecks(targetDir, { chapterId, useCache, pubbugBin });
+    const report = await runChecks(targetDir, { chapterId, useCache, pubbugBin, adapter: injectedAdapter });
     if (jsonMode) {
       console.log(JSON.stringify(report, null, 2));
     } else {
@@ -227,7 +227,7 @@ export async function runCli(argv) {
     const targetDir = resolve(dirFlag || process.cwd());
     const raw = await readFile(resolve(bundlePath), "utf8");
     const bundle = extractBundleFromText(raw);
-    const res = await applyBundle(targetDir, bundle, { pubbugBin });
+    const res = await applyBundle(targetDir, bundle, { pubbugBin, adapter: injectedAdapter });
     if (jsonMode) {
       console.log(JSON.stringify({ ok: res.ok, applied: res.applied, dossierPath: res.dossierPath }, null, 2));
     } else {
@@ -285,7 +285,7 @@ export async function runCli(argv) {
     const startOnHub = cmd === "app" || rest.includes("--hub");
     const port = Number(getFlag(rest, "--port") || 4321);
     const shouldOpen = rest.includes("--open");
-    const { url } = await startUiServer(targetDir, { port, pubbugBin, workspaceDir, startOnHub });
+    const { url } = await startUiServer(targetDir, { port, pubbugBin, adapter: injectedAdapter, workspaceDir, startOnHub });
     console.log("");
     console.log(`Thesis Workbench is running locally at:     ${url}`);
     console.log(`Mode:                                       ${startOnHub ? "Visual Start Hub (drag & drop PDF / paste URL)" : targetDir}`);

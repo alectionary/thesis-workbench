@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { initProject, loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME } from "./manifest.mjs";
 import { runChecks } from "./orchestrator.mjs";
@@ -105,6 +105,7 @@ export async function createProjectFromUpload({
   title,
   mode = "author_draft",
   pubbugBin = "auto",
+  adapter: injectedAdapter,
 }) {
   const safeBase = basename(String(filename || "dissertation.pdf")).replace(/[^a-zA-Z0-9._ -]/g, "_");
   const ext = extname(safeBase).toLowerCase();
@@ -124,21 +125,33 @@ export async function createProjectFromUpload({
   await mkdir(sourcesDir, { recursive: true });
   await writeFile(join(sourcesDir, safeBase), buffer);
 
-  const adapter = new PubBugAdapter({ pubbugBin });
+  const adapter = injectedAdapter || new PubBugAdapter({ pubbugBin });
   const { manifest } = await initProject(projectDir, { mode, pubbugBin, adapter });
   manifest.title = String(title || safeBase.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
   await saveManifest(projectDir, manifest);
 
-  const report = await runChecks(projectDir, { pubbugBin, useCache: false });
+  const report = await runChecks(projectDir, { pubbugBin, adapter, useCache: false });
   return { projectDir, manifest, report };
 }
 
 function isBlockedHost(hostname) {
-  const h = String(hostname || "").toLowerCase();
+  const raw = String(hostname || "").toLowerCase().trim();
+  const h = raw.replace(/^\[|\]$/g, "");
   if (!h) return true;
-  if (h === "localhost" || h === "::1" || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (
+    h === "localhost" ||
+    h === "0.0.0.0" ||
+    h === "::1" ||
+    h === "::" ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal")
+  ) {
+    return true;
+  }
   if (/^127\./.test(h) || /^10\./.test(h) || /^169\.254\./.test(h) || /^192\.168\./.test(h)) return true;
   if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+  if (/^::ffff:(?:127\.|10\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[0-1])\.|0\.0\.0\.0)/.test(h)) return true;
+  if (/^(?:fc|fd|fe80)[0-9a-f]*:/i.test(h)) return true;
   return false;
 }
 
@@ -178,6 +191,7 @@ export async function createProjectFromUrl({
   workspaceDir = getDefaultWorkspaceDir(),
   inputUrl,
   pubbugBin = "auto",
+  adapter,
   fetchImpl = globalThis.fetch,
 }) {
   let parsed;
@@ -225,6 +239,13 @@ export async function createProjectFromUrl({
 
   const ct = String(firstRes.headers.get("content-type") || "").toLowerCase();
   let pdfUrl = firstRes.url || parsed.href;
+  try {
+    if (isBlockedHost(new URL(pdfUrl).hostname)) {
+      throw new Error("Redirect target points to a blocked local address.");
+    }
+  } catch (err) {
+    if (err instanceof Error && /blocked local address/i.test(err.message)) throw err;
+  }
   let pdfBuffer = null;
   let discoveredTitle = "";
 
@@ -283,6 +304,7 @@ export async function createProjectFromUrl({
     title: discoveredTitle || fallbackName.replace(/\.pdf$/i, ""),
     mode: "external_replication",
     pubbugBin,
+    adapter,
   });
 
   return {
@@ -296,7 +318,7 @@ export async function deleteLocalProject({ workspaceDir = getDefaultWorkspaceDir
   const hub = resolve(workspaceDir);
   const abs = resolve(String(targetDir || ""));
   const rel = relative(hub, abs);
-  if (!rel || rel.startsWith("..") || rel.includes("../") || rel.includes("..\\")) {
+  if (!rel || isAbsolute(rel) || rel.startsWith("..") || rel.includes("../") || rel.includes("..\\")) {
     throw new Error("Only local projects inside your Thesis Workbench workspace can be deleted.");
   }
   await rm(abs, { recursive: true, force: true });

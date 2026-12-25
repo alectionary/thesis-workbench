@@ -1,3 +1,5 @@
+// @tier PORTABLE
+// @module src/preflight.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,7 +10,7 @@ import {
   rehearseJobDeterminism,
   scanProjectPreflight,
   scanScriptPreflight,
-} from "../src/preflight.mjs";
+} from "../../src/preflight.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -64,7 +66,6 @@ test("scanScriptPreflight detects R defects, normalizations, missing refs, and i
       assert.ok(typeof f.losslessFixHint === "string" && f.losslessFixHint.length > 0);
     }
 
-    // Seeded R script should not trigger unseeded_rng
     const seededR = ["set.seed(2026)", "draws <- rnorm(100)"].join("\n");
     const seededFindings = scanScriptPreflight("scripts/seeded.R", seededR);
     assert.equal(seededFindings.length, 0);
@@ -101,7 +102,6 @@ test("scanScriptPreflight detects Python absolute paths, unseeded vs seeded RNG,
     assert.equal(byRule.get("inline_package_install"), 1);
     assert.equal(byRule.get("unseeded_rng"), 1);
 
-    // Seeded via default_rng
     const pySeeded = [
       "import numpy as np",
       "rng = np.random.default_rng(42)",
@@ -109,13 +109,19 @@ test("scanScriptPreflight detects Python absolute paths, unseeded vs seeded RNG,
     ].join("\n");
     assert.equal(scanScriptPreflight("scripts/clean.py", pySeeded).length, 0);
 
-    // Pure helper module defining a stochastic function (seeded by callers) should not fire unseeded_rng
     const rHelper = [
       "draw_sizes <- function(J) {",
       "  round(20 + 2 * rnorm(J))",
       "}",
     ].join("\n");
     assert.equal(scanScriptPreflight("scripts/helper.R", rHelper, { projectDir: dir }).length, 0);
+
+    const pyHelper = [
+      "import numpy as np",
+      "def sample_batch(n):",
+      "    return np.random.normal(size=n)",
+    ].join("\n");
+    assert.equal(scanScriptPreflight("scripts/helper.py", pyHelper, { projectDir: dir }).length, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -133,7 +139,7 @@ test("scanScriptPreflight handles Stata sort vs sort, stable, version, comments,
       "   sort id",
       "   ssc install estout",
       "*/",
-      "// cd \"/tmp/ignored\"",
+      '// cd "/tmp/ignored"',
       'use "data/panel", clear',
       'do "scripts/missing_helper.do"',
       "sort id year",
@@ -175,7 +181,7 @@ test("scanScriptPreflight handles Stata sort vs sort, stable, version, comments,
   }
 });
 
-test("scanScriptPreflight supports JS, Julia, Mplus .inp and ignores unsupported extensions", () => {
+test("scanScriptPreflight supports JS, Julia nested comments, Mplus .inp and ignores unsupported extensions", () => {
   const jsFindings = scanScriptPreflight(
     "scripts/sim.mjs",
     ["// Math.random()", "/* Math.random() */", "const r = Math.random();"].join("\n"),
@@ -194,10 +200,15 @@ test("scanScriptPreflight supports JS, Julia, Mplus .inp and ignores unsupported
 
   const jlFindings = scanScriptPreflight(
     "scripts/est.jl",
-    ['Pkg.add("DataFrames")', "Random.seed!(42)"].join("\n"),
+    [
+      "#= block comment #= nested Pkg.add(\"Ignored\") =# still comment =#",
+      'Pkg.add("DataFrames")',
+      "Random.seed!(42)",
+    ].join("\n"),
   );
   assert.equal(jlFindings.length, 1);
   assert.equal(jlFindings[0].rule, "inline_package_install");
+  assert.equal(jlFindings[0].line, 2);
 
   assert.deepEqual(scanScriptPreflight("chapters/ch1.tex", "setwd('/abs')"), []);
 });
@@ -211,11 +222,7 @@ test("scanProjectPreflight aggregates scannedFiles and summary counters across s
       `x <- rnorm(10)\nsetwd("${syntheticUnixPath("Users", "tester", "proj")}")\n`,
       "utf8",
     );
-    fs.writeFileSync(
-      path.join(dir, "scripts", "b.do"),
-      "sort id\n",
-      "utf8",
-    );
+    fs.writeFileSync(path.join(dir, "scripts", "b.do"), "sort id\n", "utf8");
     fs.writeFileSync(path.join(dir, "notes.tex"), "Not a script", "utf8");
 
     const res = await scanProjectPreflight(dir, [
@@ -227,9 +234,9 @@ test("scanProjectPreflight aggregates scannedFiles and summary counters across s
 
     assert.deepEqual(res.scannedFiles, ["scripts/a.R", "scripts/b.do"]);
     assert.equal(res.summary.total, res.findings.length);
-    assert.equal(res.summary.p0, 1); // hardcoded_absolute_path
-    assert.equal(res.summary.p1, 2); // unseeded_rng + stata_unstable_sort
-    assert.equal(res.summary.p2, 1); // stata_missing_version
+    assert.equal(res.summary.p0, 1);
+    assert.equal(res.summary.p1, 2);
+    assert.equal(res.summary.p2, 1);
     assert.equal(res.summary.p3, 0);
     assert.equal(res.summary.defects, 3);
     assert.equal(res.summary.normalizations, 1);
@@ -275,12 +282,11 @@ test("buildCleanRehearsalEnv normalizes locale/TZ/Python hash seed and strips pr
     assert.equal(Object.hasOwn(clean, key), false, `${key} should be stripped`);
   }
 
-  // Must not mutate input object
   assert.equal(original.TZ, "America/New_York");
   assert.equal(original.HTTP_PROXY, "http://proxy:8080");
 });
 
-test("rehearseJobDeterminism refuses without explicit approve: true", async () => {
+test("rehearseJobDeterminism refuses without approval or empty command and handles failing/missing outputs", async () => {
   const dir = makeTempDir("thesis-wb-rehearse-deny-");
   try {
     await assert.rejects(
@@ -292,6 +298,34 @@ test("rehearseJobDeterminism refuses without explicit approve: true", async () =
         }),
       /Refusing to rehearse job "job-1" without explicit approval/,
     );
+
+    await assert.rejects(
+      () => rehearseJobDeterminism(dir, { id: "job-empty", command: [], outputs: [] }, { approve: true }),
+      /non-empty command array/i,
+    );
+
+    const noOutputs = await rehearseJobDeterminism(
+      dir,
+      { id: "job-no-out", command: [process.execPath, "-e", ""], outputs: [] },
+      { approve: true },
+    );
+    assert.equal(noOutputs.deterministic, false);
+
+    const missingOut = await rehearseJobDeterminism(
+      dir,
+      { id: "job-miss", command: [process.execPath, "-e", ""], outputs: ["never-written.csv"] },
+      { approve: true },
+    );
+    assert.equal(missingOut.deterministic, false);
+    assert.deepEqual(missingOut.run1.missingOutputs, ["never-written.csv"]);
+
+    const failing = await rehearseJobDeterminism(
+      dir,
+      { id: "job-fail", command: [process.execPath, "-e", "process.exit(3)"], outputs: ["a.csv"] },
+      { approve: true },
+    );
+    assert.equal(failing.deterministic, false);
+    assert.equal(failing.run1.exitCode, 3);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

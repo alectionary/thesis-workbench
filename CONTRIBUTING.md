@@ -20,19 +20,24 @@ git config core.hooksPath .githooks
 - Personal home-directory paths (`/Users/<name>/...`, `/home/<name>/...`)
 - Mac machine name tokens (`MacBook`, `iMac`, `Mac-mini`, `Macmini`)
 
-## Running Tests Against a PubBug Seam PR
+## Running Tests & Migration Tiers
 
-Standalone unit tests (no PubBug checkout required):
+Tests are stratified into 4 migration tiers documented in [`tests/MIGRATION-MAP.md`](tests/MIGRATION-MAP.md): `tests/unit/` (`PORTABLE`), `tests/contracts/` (`CONTRACT`), `tests/adapters/` (`ADAPTER-SEAM`), and `tests/e2e/` (`STANDALONE-HOST`).
+
+Standalone offline verification (no PubBug checkout required):
 
 ```sh
 npm run check
 npm run test:unit
+npm run test:contracts
+npm run test:adapters
+node --test tests/e2e/server-routes.test.mjs tests/e2e/cli-host.test.mjs
 ```
 
-Full end-to-end integration tests against any local PubBug checkout or seam PR branch:
+Full test suite including live PubBug contract parity and E2E integration against any local PubBug checkout or seam PR branch:
 
 ```sh
-PUBBUG_BIN=/path/to/pubbug/bin/pubbug.mjs npm test
+PUBBUG_REQUIRE_LIVE=1 PUBBUG_BIN=/path/to/pubbug/bin/pubbug.mjs npm test
 ```
 
 You can also trigger the `CI` workflow manually via `workflow_dispatch` with custom `pubbug_repo` and `pubbug_ref` inputs to validate any PubBug seam branch in GitHub Actions.
