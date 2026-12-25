@@ -187,6 +187,17 @@ function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
   }
 
   const totalFlags = chapterRuns.reduce((sum, r) => sum + (r.totalFlags || 0), 0);
+  const totalConsistentChecks = chapterRuns.reduce((sum, r) => sum + (r.consistentChecks || 0), 0);
+  const extractionWarnings = [];
+  const seenWarnings = new Set();
+  for (const run of chapterRuns) {
+    for (const w of run.extractionWarnings || []) {
+      const key = typeof w === "string" ? w : JSON.stringify(w);
+      if (seenWarnings.has(key)) continue;
+      seenWarnings.add(key);
+      extractionWarnings.push(w);
+    }
+  }
   const totalStaleBindings = chapterRuns.reduce(
     (sum, r) =>
       sum +
@@ -201,6 +212,8 @@ function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
     statementsTotal: statements.length,
     seedsTotal: seeds.length,
     totalFlags,
+    totalConsistentChecks,
+    extractionWarnings,
     totalStaleBindings,
     sampleAlerts,
     bindingCoverage,
@@ -248,11 +261,53 @@ export async function runChecks(
   const chapterRuns = [];
   const chapterSampleMap = new Map();
 
+  // Pre-compute staleness + cache keys so multiple uncached chapters sharing one
+  // monolithic PDF/source file run a SINGLE batched PubBug dissertation audit
+  // instead of re-parsing the entire PDF N times.
+  const preparedChapters = [];
+  const batchedSegmentsByAbs = new Map();
   for (const ch of targetChapters) {
     const baseStaleness = await evaluateChapterStaleness(rootDir, ch);
     const staleness = await attachUpstreamStaleness(rootDir, baseStaleness, manifest.jobs);
+    const isSkipped = ch.status === "planned" || (ch.sources.length === 0 && ch.supplements.length === 0);
+    const cacheKey = isSkipped
+      ? ""
+      : computeChapterCacheKey({
+          chapterId: ch.id,
+          sourcesSha256: staleness.sourcesCombinedSha256,
+          supplementsSha256: staleness.supplementsCombinedSha256,
+          checks: ch.checks,
+          engineHash: engineInfo.engineHash,
+          rootDocSha256: ch.segment_id ? rootDocSha256 : "",
+        });
+    const cacheFile = cacheKey ? join(stateDir, "cache", `${cacheKey}.json`) : "";
+    const isCached = Boolean(useCache && cacheFile && existsSync(cacheFile));
+    preparedChapters.push({ ch, staleness, isSkipped, cacheKey, cacheFile, isCached });
 
-    if (ch.status === "planned" || (ch.sources.length === 0 && ch.supplements.length === 0)) {
+    if (!isSkipped && !isCached && ch.segment_id && (ch.checks.includes("audit") || ch.checks.includes("inventory"))) {
+      for (const rel of ch.sources) {
+        const abs = resolve(rootDir, rel);
+        if (!existsSync(abs)) continue;
+        if (!batchedSegmentsByAbs.has(abs)) batchedSegmentsByAbs.set(abs, []);
+        batchedSegmentsByAbs.get(abs).push(ch.segment_id);
+      }
+    }
+  }
+
+  const batchedAuditReports = new Map();
+  const supportsChapterFilter = engineInfo.capabilities.includes("dissertation-chapter-filter");
+  for (const [abs, segIds] of batchedSegmentsByAbs.entries()) {
+    const uniqueSegIds = [...new Set(segIds)];
+    if (uniqueSegIds.length >= 2) {
+      const { report } = await adapter.dissertationAudit(abs, {
+        ...(supportsChapterFilter ? { chapterIds: uniqueSegIds } : {}),
+      });
+      batchedAuditReports.set(abs, report);
+    }
+  }
+
+  for (const { ch, staleness, isSkipped, cacheKey, cacheFile, isCached } of preparedChapters) {
+    if (isSkipped) {
       chapterRuns.push({
         chapterId: ch.id,
         title: ch.title,
@@ -262,6 +317,8 @@ export async function runChecks(
         cached: false,
         staleness,
         totalFlags: 0,
+        consistentChecks: 0,
+        extractionWarnings: [],
         findings: [],
         inventory: null,
       });
@@ -280,17 +337,7 @@ export async function runChecks(
       chapterSampleMap.set(ch.id, extractSampleSizesFromText(combinedText));
     }
 
-    const cacheKey = computeChapterCacheKey({
-      chapterId: ch.id,
-      sourcesSha256: staleness.sourcesCombinedSha256,
-      supplementsSha256: staleness.supplementsCombinedSha256,
-      checks: ch.checks,
-      engineHash: engineInfo.engineHash,
-      rootDocSha256: ch.segment_id ? rootDocSha256 : "",
-    });
-    const cacheFile = join(stateDir, "cache", `${cacheKey}.json`);
-
-    if (useCache && existsSync(cacheFile)) {
+    if (isCached) {
       const cachedRun = JSON.parse(await readFile(cacheFile, "utf8"));
       const baseFindings = (cachedRun.findings || []).filter(
         (f) => f.detector !== "workbench:staleness" && f.detector !== "workbench:upstream_staleness",
@@ -329,6 +376,7 @@ export async function runChecks(
     let chapterInventory = null;
     let totalFlags = 0;
     let consistentChecks = 0;
+    const extractionWarnings = [];
     const rawReports = {};
 
     // 1. Run PubBug dissertation audit + inventory on chapter sources
@@ -347,24 +395,68 @@ export async function runChecks(
       }
 
       const chapterFilter =
-        ch.segment_id && engineInfo.capabilities.includes("dissertation-chapter-filter")
+        ch.segment_id && supportsChapterFilter
           ? [ch.segment_id]
           : undefined;
 
       if (ch.checks.includes("audit") || ch.checks.includes("inventory")) {
-        const { report } = await adapter.dissertationAudit(abs, {
-          ...(chapterFilter ? { chapterIds: chapterFilter } : {}),
-        });
+        const batched = ch.segment_id ? batchedAuditReports.get(abs) : null;
+        const report = batched
+          ? batched
+          : (
+              await adapter.dissertationAudit(abs, {
+                ...(chapterFilter ? { chapterIds: chapterFilter } : {}),
+              })
+            ).report;
+
+        const matchingSegs =
+          batched && ch.segment_id
+            ? (report.chapters || []).filter((seg) => seg.chapter?.id === ch.segment_id)
+            : report.chapters || [];
+
         rawReports[rel] = {
           totals: report.totals,
           auditedAt: report.auditedAt,
-          filteredChapterIds: report.filteredChapterIds,
+          filteredChapterIds: ch.segment_id ? [ch.segment_id] : report.filteredChapterIds,
+          batched: Boolean(batched),
         };
         if (!chapterInventory && report.inventory) {
-          chapterInventory = report.inventory;
+          if (batched && ch.segment_id) {
+            const segItems = (report.inventory.items || []).filter((i) => i.chapterId === ch.segment_id);
+            const segStatements = (report.inventory.statements || []).filter((s) => s.chapterId === ch.segment_id);
+            const segSeeds = (report.inventory.seeds || []).filter((s) => s.chapterId === ch.segment_id);
+            chapterInventory = {
+              ...report.inventory,
+              items: segItems,
+              statements: segStatements,
+              seeds: segSeeds,
+              summary: {
+                ...(report.inventory.summary || {}),
+                totalExhibits: segItems.length,
+                statements: segStatements.length,
+                seedCount: segSeeds.length,
+              },
+            };
+          } else {
+            chapterInventory = report.inventory;
+          }
         }
-        consistentChecks += report.totals?.consistentChecks || 0;
-        for (const seg of report.chapters || []) {
+        if (Array.isArray(report.extractionWarnings)) {
+          for (const w of report.extractionWarnings) {
+            if (!batched || !w.chapterId || w.chapterId === ch.segment_id) {
+              extractionWarnings.push(w);
+            }
+          }
+        }
+        if (batched && ch.segment_id) {
+          for (const seg of matchingSegs) {
+            if (seg.skipped) continue;
+            consistentChecks += seg.consistentChecks || 0;
+          }
+        } else {
+          consistentChecks += report.totals?.consistentChecks || 0;
+        }
+        for (const seg of matchingSegs) {
           if (seg.skipped) continue;
           totalFlags += seg.totalFlags || 0;
           for (const loc of seg.findingLocators || []) {
@@ -504,6 +596,7 @@ export async function runChecks(
       bindingCoverage,
       totalFlags,
       consistentChecks,
+      extractionWarnings,
       findings,
       inventory: chapterInventory,
       rawReports,
@@ -535,6 +628,8 @@ export async function runChecks(
       statementsTotal: rollup.statementsTotal,
       seedsTotal: rollup.seedsTotal,
       totalFlags: rollup.totalFlags,
+      totalConsistentChecks: rollup.totalConsistentChecks,
+      extractionWarnings: rollup.extractionWarnings,
       totalStaleBindings: rollup.totalStaleBindings,
       sampleAlerts: rollup.sampleAlerts,
       bindingCoverage: rollup.bindingCoverage,

@@ -187,12 +187,28 @@ export function discoverPdfFromHtml(html, baseUrl) {
   return { pdfUrl: null, title };
 }
 
+function extractDispositionFilename(headerVal) {
+  const raw = String(headerVal || "");
+  if (!raw) return "";
+  const star = raw.match(/filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\s]+)/i);
+  if (star && star[1]) {
+    try {
+      return decodeURIComponent(star[1].replace(/^["']|["']$/g, ""));
+    } catch {
+      return star[1].replace(/^["']|["']$/g, "");
+    }
+  }
+  const plain = raw.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\s]+)/i);
+  return (plain?.[1] || plain?.[2] || "").trim();
+}
+
 export async function createProjectFromUrl({
   workspaceDir = getDefaultWorkspaceDir(),
   inputUrl,
   pubbugBin = "auto",
   adapter,
   fetchImpl = globalThis.fetch,
+  fetchTimeoutMs = 20_000,
 }) {
   let parsed;
   try {
@@ -217,16 +233,25 @@ export async function createProjectFromUrl({
     err.openUrl = openUrl;
     return err;
   };
+  const fetchWithTimeout = async (url, hostLabel) => {
+    const opts = { headers, redirect: "follow" };
+    if (Number.isFinite(fetchTimeoutMs) && fetchTimeoutMs > 0 && typeof AbortSignal?.timeout === "function") {
+      opts.signal = AbortSignal.timeout(fetchTimeoutMs);
+    }
+    try {
+      return await fetchImpl(url, opts);
+    } catch (err) {
+      const isTimeout = err && (err.name === "TimeoutError" || err.name === "AbortError" || /timed?\s*out/i.test(String(err.message || "")));
+      throw makeBrowserErr(
+        isTimeout
+          ? `Timed out waiting for ${hostLabel} (${Math.round(fetchTimeoutMs / 1000)}s). Open the page in your browser, save the PDF, and drop it here.`
+          : `Could not reach ${hostLabel} directly. Open the page in your browser, save the PDF, and drop it here.`,
+        parsed.href,
+      );
+    }
+  };
 
-  let firstRes;
-  try {
-    firstRes = await fetchImpl(parsed.href, { headers, redirect: "follow" });
-  } catch {
-    throw makeBrowserErr(
-      `Could not reach ${parsed.hostname} directly. Open the page in your browser, save the PDF, and drop it here.`,
-      parsed.href,
-    );
-  }
+  const firstRes = await fetchWithTimeout(parsed.href, parsed.hostname);
   if (!firstRes.ok) {
     const isCf = Boolean(firstRes.headers.get("cf-mitigated")) || firstRes.status === 403 || firstRes.status === 401;
     throw makeBrowserErr(
@@ -238,6 +263,7 @@ export async function createProjectFromUrl({
   }
 
   const ct = String(firstRes.headers.get("content-type") || "").toLowerCase();
+  const cdName = extractDispositionFilename(firstRes.headers.get("content-disposition"));
   let pdfUrl = firstRes.url || parsed.href;
   try {
     if (isBlockedHost(new URL(pdfUrl).hostname)) {
@@ -248,9 +274,48 @@ export async function createProjectFromUrl({
   }
   let pdfBuffer = null;
   let discoveredTitle = "";
+  let dispositionName = cdName;
 
-  if (ct.includes("application/pdf") || pdfUrl.toLowerCase().endsWith(".pdf")) {
-    pdfBuffer = Buffer.from(await firstRes.arrayBuffer());
+  const isBinaryCandidate =
+    ct.includes("application/pdf") ||
+    ct.includes("application/octet-stream") ||
+    pdfUrl.toLowerCase().endsWith(".pdf") ||
+    cdName.toLowerCase().endsWith(".pdf");
+
+  if (isBinaryCandidate && typeof firstRes.arrayBuffer === "function") {
+    const rawBuf = Buffer.from(await firstRes.arrayBuffer());
+    const looksPdf = rawBuf.subarray(0, 16).toString("latin1").includes("%PDF-");
+    if (looksPdf || ct.includes("application/pdf") || pdfUrl.toLowerCase().endsWith(".pdf") || cdName.toLowerCase().endsWith(".pdf")) {
+      pdfBuffer = rawBuf;
+    } else {
+      // Octet-stream turned out to be HTML; fall back to HTML PDF-link discovery
+      const html = rawBuf.toString("utf8");
+      const found = discoverPdfFromHtml(html, pdfUrl);
+      discoveredTitle = found.title;
+      if (!found.pdfUrl) {
+        throw makeBrowserErr(
+          `No direct PDF link found on ${parsed.hostname}. Open the page in your browser, save the PDF, and drop it here.`,
+          parsed.href,
+        );
+      }
+      const targetParsed = new URL(found.pdfUrl);
+      if (isBlockedHost(targetParsed.hostname)) {
+        throw new Error("Resolved PDF link points to a blocked local address.");
+      }
+      const pdfRes = await fetchWithTimeout(targetParsed.href, targetParsed.hostname);
+      if (!pdfRes.ok) {
+        const isCf = Boolean(pdfRes.headers.get("cf-mitigated")) || pdfRes.status === 403 || pdfRes.status === 401;
+        throw makeBrowserErr(
+          isCf
+            ? `${targetParsed.hostname} requires a human browser check before downloading PDFs. Click below to open the page, save the PDF, and drop it here.`
+            : `Server returned HTTP ${pdfRes.status}. Open the page in your browser, save the PDF, and drop it here.`,
+          parsed.href,
+        );
+      }
+      pdfUrl = pdfRes.url || targetParsed.href;
+      dispositionName = extractDispositionFilename(pdfRes.headers.get("content-disposition")) || dispositionName;
+      pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
+    }
   } else {
     const html = await firstRes.text();
     const found = discoverPdfFromHtml(html, pdfUrl);
@@ -265,15 +330,7 @@ export async function createProjectFromUrl({
     if (isBlockedHost(targetParsed.hostname)) {
       throw new Error("Resolved PDF link points to a blocked local address.");
     }
-    let pdfRes;
-    try {
-      pdfRes = await fetchImpl(targetParsed.href, { headers, redirect: "follow" });
-    } catch {
-      throw makeBrowserErr(
-        `Could not reach ${targetParsed.hostname} directly. Open the page in your browser, save the PDF, and drop it here.`,
-        parsed.href,
-      );
-    }
+    const pdfRes = await fetchWithTimeout(targetParsed.href, targetParsed.hostname);
     if (!pdfRes.ok) {
       const isCf = Boolean(pdfRes.headers.get("cf-mitigated")) || pdfRes.status === 403 || pdfRes.status === 401;
       throw makeBrowserErr(
@@ -284,6 +341,7 @@ export async function createProjectFromUrl({
       );
     }
     pdfUrl = pdfRes.url || targetParsed.href;
+    dispositionName = extractDispositionFilename(pdfRes.headers.get("content-disposition")) || dispositionName;
     pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
   }
 
@@ -296,7 +354,7 @@ export async function createProjectFromUrl({
     );
   }
 
-  const fallbackName = `${slugifyName(discoveredTitle || basename(new URL(pdfUrl).pathname) || "dissertation")}.pdf`;
+  const fallbackName = `${slugifyName(discoveredTitle || dispositionName || basename(new URL(pdfUrl).pathname) || "dissertation")}.pdf`;
   const result = await createProjectFromUpload({
     workspaceDir,
     filename: fallbackName,

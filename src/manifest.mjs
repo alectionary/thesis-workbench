@@ -294,6 +294,9 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
   );
   const rootDoc = pickRootDocument(scanned.docs);
 
+  const defaultChapterStatus = mode === "external_replication" ? "ready" : "drafting";
+  let detectedAuthor = "";
+
   let chapters = [];
   if (chapterFiles.length >= 2) {
     chapters = chapterFiles.map((rel, idx) => {
@@ -301,7 +304,7 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
       return {
         id: slugify(stem, `ch-${idx + 1}`),
         title: stem.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-        status: "drafting",
+        status: defaultChapterStatus,
         sources: [rel],
         supplements: [],
         checks: ["inventory", "audit"],
@@ -317,13 +320,18 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
         activeAdapter = new PubBugAdapter({ pubbugBin });
       }
       const inv = await activeAdapter.dissertationInventory(resolve(rootDir, rootDoc));
+      if (typeof inv?.author === "string" && inv.author.trim()) {
+        detectedAuthor = inv.author.trim();
+      } else if (typeof inv?.metadata?.author === "string" && inv.metadata.author.trim()) {
+        detectedAuthor = inv.metadata.author.trim();
+      }
       const discovered = (inv.chapters || []).filter((c) => !c.skipProseAudit);
       if (discovered.length > 0) {
         chapters = discovered.map((seg, idx) => ({
           id: slugify(seg.id || `${seg.kind}-${seg.number}`, `ch-${idx + 1}`),
           segment_id: seg.id,
           title: seg.title || seg.id,
-          status: "drafting",
+          status: defaultChapterStatus,
           sources: [rootDoc],
           supplements: [],
           checks: ["inventory", "audit"],
@@ -338,11 +346,12 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
 
   if (chapters.length === 0) {
     const fallbackDocs = rootDoc ? [rootDoc] : scanned.docs.slice(0, 1);
+    const hasAnyFiles = fallbackDocs.length > 0 || scanned.supplements.length > 0;
     chapters = [
       {
         id: "ch-1",
         title: fallbackDocs[0] ? basename(fallbackDocs[0]) : "Chapter 1",
-        status: fallbackDocs.length > 0 ? "drafting" : "planned",
+        status: hasAnyFiles ? defaultChapterStatus : mode === "external_replication" ? "ready" : "planned",
         sources: fallbackDocs,
         supplements: scanned.supplements.slice(0, 20),
         checks: fallbackDocs.length > 0 ? ["inventory", "audit", ...(scanned.supplements.length > 0 ? ["verify"] : [])] : ["inventory"],
@@ -367,7 +376,7 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
     schema_version: 1,
     mode,
     title: basename(rootDir).replace(/[-_]+/g, " "),
-    author: "",
+    author: detectedAuthor,
     root_document: rootDoc,
     engine: {
       pubbug_bin: pubbugBin,

@@ -217,5 +217,47 @@ test("createProjectFromUrl handles direct PDF, HTML discovery, and browser-downl
         }),
       (err) => err.needsBrowserDownload === true && /web page instead of a PDF/i.test(err.message),
     );
+
+    // 5. Bitstream URL served as application/octet-stream with Content-Disposition filename="*.pdf"
+    const octetStream = await createProjectFromUrl({
+      workspaceDir: wsDir,
+      inputUrl: "https://cdr.example.edu/downloads/s7526d687",
+      adapter,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        url: "https://cdr.example.edu/downloads/s7526d687",
+        headers: new Headers({
+          "content-type": "application/octet-stream",
+          "content-disposition": 'attachment; filename="quinn-2014.pdf"',
+        }),
+        async arrayBuffer() {
+          return pdfBytes;
+        },
+      }),
+    });
+    assert.equal(octetStream.manifest.mode, "external_replication");
+    assert.equal(octetStream.manifest.chapters[0].status, "ready");
+    assert.ok(octetStream.manifest.root_document.includes("quinn-2014.pdf"));
+
+    // 6. Slow/hanging repository hits AbortSignal timeout and returns clean browser-download guidance
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "https://slow-repo.example.edu/handle/1808/33532",
+          adapter,
+          fetchTimeoutMs: 25,
+          fetchImpl: async (_url, opts) =>
+            new Promise((_resolve, reject) => {
+              opts?.signal?.addEventListener("abort", () => {
+                const err = new Error("The operation was aborted due to timeout");
+                err.name = "TimeoutError";
+                reject(err);
+              });
+            }),
+        }),
+      (err) => err.needsBrowserDownload === true && /Timed out waiting for slow-repo\.example\.edu/i.test(err.message),
+    );
   });
 });

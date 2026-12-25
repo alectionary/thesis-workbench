@@ -1203,8 +1203,11 @@
 
       const runsById = new Map((lastCheck?.chapters || []).map((c) => [c.chapterId, c]));
       const totalFindings = (lastCheck?.chapters || []).reduce((s, c) => s + (c.findings?.length || 0), 0);
+      const totalConsistent = (lastCheck?.chapters || []).reduce((s, c) => s + (c.consistentChecks || 0), 0);
+      const extractionWarnings = lastCheck?.rollup?.extractionWarnings || [];
       const sampleAlerts = lastCheck?.rollup?.sampleAlerts || [];
       const totalIssues = totalFindings + sampleAlerts.length;
+      const zeroAutoCoverage = Boolean(lastCheck && totalIssues === 0 && totalConsistent === 0);
       const totalStale = chapters.reduce(
         (s, c) => s + (c.staleness?.staleCount || 0) + (c.staleness?.bindings || []).filter((b) => b.state === "upstream_stale").length,
         0,
@@ -1212,7 +1215,7 @@
 
       document.getElementById("summary-strip").innerHTML = `
         <span><strong class="${summary.verified === summary.totalChapters ? "ok" : ""}">${summary.verified}/${summary.totalChapters}</strong> Verified</span>
-        <span><strong class="${totalIssues > 0 ? "bad" : "ok"}">${lastCheck ? totalIssues : "—"}</strong> Flags</span>
+        <span><strong class="${totalIssues > 0 ? "bad" : (zeroAutoCoverage || extractionWarnings.length > 0) ? "warn" : "ok"}">${lastCheck ? totalIssues : "—"}</strong> Flags${lastCheck && totalIssues === 0 ? (totalConsistent > 0 ? ` (${totalConsistent} checks passed)` : " (0 checks ran)") : ""}</span>
         <span><strong class="${totalStale > 0 ? "bad" : "ok"}">${totalStale}</strong> Outdated</span>
         <span><strong class="${summary.openDisagreements > 0 ? "warn" : "ok"}">${summary.openDisagreements}</strong> Needs Review</span>
       `;

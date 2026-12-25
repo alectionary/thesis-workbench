@@ -54,6 +54,16 @@ test("monolithic initProject + segment_id chapter filtering honors dissertation-
     await runChecks(dir, { chapterId: initRes.manifest.chapters[0].id, adapter: legacyAdapter, useCache: false });
     const legacyCall = legacyAdapter.calls.find((c) => c.method === "dissertationAudit");
     assert.equal(legacyCall.options.chapterIds, undefined);
+
+    // Full multi-chapter run on a monolithic document batches into ONE dissertationAudit call (not N calls!)
+    const batchAdapter = new FakePubBugAdapter({ engineHash: "cccc3333dddd4444" });
+    const fullRun = await runChecks(dir, { adapter: batchAdapter, useCache: false });
+    const batchAuditCalls = batchAdapter.calls.filter((c) => c.method === "dissertationAudit");
+    assert.equal(batchAuditCalls.length, 1, "Expected 1 batched dissertationAudit call for monolithic PDF chapters");
+    assert.equal(fullRun.chapters.length, 2);
+    assert.equal(fullRun.chapters[0].totalFlags, 0);
+    assert.ok(fullRun.chapters[1].totalFlags >= 1);
+    assert.equal(typeof fullRun.rollup.totalConsistentChecks, "number");
   });
 });
 
