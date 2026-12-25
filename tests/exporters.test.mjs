@@ -430,6 +430,11 @@ test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escap
   // Embedded print CSS
   assert.match(html, /@media print/);
   assert.match(html, /@page/);
+  assert.match(html, /Print \/ Save PDF/);
+
+  const liveHtml = generateCodecheckCertificateHtml(status, { showBackLink: true });
+  assert.match(liveHtml, /href="\/#dossier"/);
+  assert.match(liveHtml, /Back to Thesis Workbench/);
 
   // Header badge, engine info, privacy guarantee
   assert.match(html, /Action Required/);

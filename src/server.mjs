@@ -541,7 +541,9 @@ export function createWorkbenchHandler(
           filename = "codecheck.yml";
           contentType = "text/yaml; charset=utf-8";
         } else if (format === "codecheck-html") {
-          content = generateCodecheckCertificateHtml(status);
+          content = generateCodecheckCertificateHtml(status, {
+            showBackLink: url.searchParams.get("raw") === "1",
+          });
           filename = "VERIFICATION-CERTIFICATE.html";
           contentType = "text/html; charset=utf-8";
         } else if (format === "ssde-readme") {

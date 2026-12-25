@@ -1542,8 +1542,15 @@
     (async () => {
       const hubInfo = await api("/api/hub/projects");
       await loadState();
-      if (hubInfo.startOnHub) showHub(true);
-      else await loadDossier();
+      const hashTab = location.hash.replace(/^#/, "");
+      const validHashTab = ["chapters", "staleness", "issues", "dossier"].includes(hashTab) ? hashTab : "";
+      if (hubInfo.startOnHub && (!validHashTab || currentState?.noProject)) {
+        showHub(true);
+      } else {
+        showHub(false);
+        if (validHashTab) activateTab(validHashTab);
+        await loadDossier();
+      }
       await pollAiStatus();
       // Light 3s background watch so files dropped into .thesis-workbench/inbox/ auto-refresh the page
       if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 3000);

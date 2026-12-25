@@ -378,7 +378,7 @@ export function generateCodecheckYaml(status, { projectDir = "" } = {}) {
   return stringifyYaml(codecheckDoc);
 }
 
-export function generateCodecheckCertificateHtml(status) {
+export function generateCodecheckCertificateHtml(status, { showBackLink = false } = {}) {
   const norm = normalizeStatus(status);
   const { manifest, chapters, jobs, disagreements, blockers, lastCheck, summary, totalFlags } = norm;
   const aiDisclosure = buildAiDisclosure(status);
@@ -575,6 +575,32 @@ export function generateCodecheckCertificateHtml(status) {
     font-size: 14px;
     line-height: 1.5;
   }
+  .cert-toolbar {
+    max-width: 980px;
+    margin: 0 auto 14px auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .cert-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  }
+  .cert-btn:hover { background: var(--surface); }
+  .cert-btn.primary { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+  .cert-btn.primary:hover { background: #1d4ed8; }
   .certificate {
     max-width: 980px;
     margin: 0 auto;
@@ -730,6 +756,7 @@ export function generateCodecheckCertificateHtml(status) {
     margin: 0.55in;
   }
   @media print {
+    .cert-toolbar { display: none !important; }
     body {
       background: #ffffff;
       padding: 0;
@@ -750,6 +777,10 @@ export function generateCodecheckCertificateHtml(status) {
 </style>
 </head>
 <body>
+<div class="cert-toolbar">
+  <div>${showBackLink ? `<a class="cert-btn" href="/#dossier">&larr; Back to Thesis Workbench</a>` : ""}</div>
+  <button class="cert-btn primary" type="button" onclick="window.print()">Print / Save PDF</button>
+</div>
 <main class="certificate">
   <header class="cert-header">
     <div>
