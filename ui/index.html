@@ -315,6 +315,26 @@
     .ai-progress-bar.error .ai-log-feed { border-color: rgba(252, 165, 165, 0.7); }
     .ai-log-line { display: flex; gap: 10px; }
     .ai-log-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); flex-shrink: 0; }
+    .ai-banner-actions { display: none; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ai-banner-actions.visible { display: flex; }
+    .pill.ai { background: #eef2ff; color: #4338ca; }
+    .ai-summary-card {
+      margin-top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid #6366f1;
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      display: none;
+    }
+    .ai-summary-card.visible { display: block; }
+    .ai-summary-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .ai-summary-body { font-size: 13.5px; line-height: 1.55; color: var(--text); margin: 0 0 12px; }
+    .ai-summary-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .spinner {
       width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
       border: 2.5px solid rgba(37, 99, 235, 0.25);
@@ -377,6 +397,12 @@
         </div>
       </div>
       <div class="ai-log-feed" id="ai-log-feed"></div>
+      <div class="ai-banner-actions" id="ai-banner-actions">
+        <button class="btn secondary small" type="button" onclick="activateTab('issues')">View Findings</button>
+        <button class="btn secondary small" type="button" onclick="activateTab('staleness')">Scripts &amp; Tables</button>
+        <button class="btn secondary small" type="button" onclick="activateTab('dossier')">Defense Appendix</button>
+        <button class="btn secondary small" type="button" onclick="openLastAiOutput()">Full AI Output</button>
+      </div>
     </div>
   </div>
 
@@ -424,6 +450,7 @@
 
     <section class="panel active" id="panel-chapters">
       <div class="grid" id="chapters-grid"></div>
+      <div class="ai-summary-card" id="ai-summary-card"></div>
     </section>
 
     <section class="panel" id="panel-staleness">
@@ -940,6 +967,9 @@
         detail.textContent = run.error || run.message || "";
       }
 
+      const bannerActions = document.getElementById("ai-banner-actions");
+      if (bannerActions) bannerActions.classList.toggle("visible", Boolean(run && run.state === "done"));
+
       const feed = document.getElementById("ai-log-feed");
       const logs = Array.isArray(run.logs) ? run.logs : [];
       if (logs.length > 0) {
@@ -955,6 +985,19 @@
         feed.scrollTop = feed.scrollHeight;
       } else {
         feed.style.display = "none";
+      }
+    }
+
+    async function openLastAiOutput() {
+      try {
+        const data = await api("/api/ai/last-output");
+        openModal(
+          "Full AI Analysis Output",
+          "Saved locally inside .thesis-check/",
+          `<pre style="margin:0; box-shadow:none;">${esc(data.content || "No AI output yet.")}</pre>`,
+        );
+      } catch (e) {
+        setToast(e.message);
       }
     }
 
@@ -1172,6 +1215,43 @@
         `;
       }).join("");
 
+      // 1b. Latest AI Analysis summary card on Chapters page (visible whenever AI has updated this project)
+      const aiHist = Array.isArray(manifest.ai_history) ? manifest.ai_history : [];
+      const aiCard = document.getElementById("ai-summary-card");
+      if (aiHist.length > 0) {
+        const latest = aiHist[aiHist.length - 1];
+        const aiDisCount = (manifest.disagreements || []).filter((d) => d.source_detector === "ai-helper").length;
+        const aiBlkCount = (manifest.blockers || []).filter((b) => b.decision?.by === "ai-harness").length;
+        const listedFiles = Array.isArray(latest.files) && latest.files.length > 0
+          ? latest.files
+          : (manifest.jobs || [])
+              .flatMap((j) => (j.inputs || []).filter((p) => /\.(py|r|do|jl|csv)$/i.test(p)))
+              .filter((p) => !/table32\.csv|fit_models\.R$/i.test(p));
+        const uniqueFiles = [...new Set(listedFiles)];
+        const when = latest.applied_at ? latest.applied_at.replace("T", " ").slice(0, 16) + " UTC" : "";
+        aiCard.classList.add("visible");
+        aiCard.innerHTML = `
+          <div class="ai-summary-head">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong>Latest AI Analysis</strong>
+              <span class="pill ai">${esc(latest.backend || "AI")}</span>
+              ${when ? `<span class="meta">${esc(when)}</span>` : ""}
+            </div>
+            <button class="btn secondary small" type="button" onclick="openLastAiOutput()">View Full Output</button>
+          </div>
+          <p class="ai-summary-body">${esc(latest.summary || "Updated findings, scripts, and Defense Appendix.")}</p>
+          <div class="ai-summary-chips">
+            <button class="btn secondary small" type="button" onclick="activateTab('issues')">${aiDisCount > 0 ? `${aiDisCount} AI Finding${aiDisCount === 1 ? "" : "s"}` : "View Issues & Triage"} →</button>
+            <button class="btn secondary small" type="button" onclick="activateTab('staleness')">Scripts &amp; Tables${aiBlkCount > 0 ? "" : ""} →</button>
+            <button class="btn secondary small" type="button" onclick="activateTab('dossier')">Defense Appendix →</button>
+            ${uniqueFiles.map((f) => `<button class="btn ghost small" type="button" onclick='previewFile(${JSON.stringify(f)}, ${JSON.stringify(f)})'>Preview <code>${esc(f)}</code></button>`).join("")}
+          </div>
+        `;
+      } else {
+        aiCard.classList.remove("visible");
+        aiCard.innerHTML = "";
+      }
+
       // 2. Staleness & Jobs
       const bindings = chapters.flatMap((ch) => ch.staleness.bindings.map((b) => ({ chapterId: ch.id, ...b })));
       document.getElementById("staleness-body").innerHTML = bindings.length
@@ -1191,6 +1271,7 @@
       document.getElementById("jobs-body").innerHTML = jobs.length
         ? jobs.map((j) => {
             const cmd = (j.command || []).join(" ");
+            const scriptFile = (j.inputs || []).find((f) => /\.(py|r|do|jl|mjs|js|inp)$/i.test(f)) || "";
             const detPill = j.last_rehearsal
               ? j.last_rehearsal.deterministic
                 ? ` <span class="pill deterministic">2x deterministic</span>`
@@ -1203,7 +1284,10 @@
                 <td>${j.design_count !== undefined ? `<strong>${esc(j.run_count ?? 0)}/${esc(j.design_count)}</strong>` : "—"}</td>
                 <td><code>${esc(cmd)}</code></td>
                 <td class="meta">${j.last_run_at ? `${esc(j.last_run_at.slice(0, 10))} (exit ${esc(j.last_exit_code)})` : "Not run"}${detPill}</td>
-                <td style="white-space:nowrap;">${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button> <button class="btn secondary small" onclick='rehearseApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Rehearse (2x)</button>` : ""}</td>
+                <td style="white-space:nowrap;">
+                  ${scriptFile ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(scriptFile)}, ${JSON.stringify(j.id)})'>Preview</button> ` : ""}
+                  ${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button> <button class="btn secondary small" onclick='rehearseApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Rehearse (2x)</button>` : ""}
+                </td>
               </tr>
             `;
           }).join("")
@@ -1252,6 +1336,7 @@
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <strong>${esc(d.exhibit || d.id)}</strong>
                     <span class="pill ${esc(d.status)}">${esc(d.status)}</span>
+                    ${d.source_detector === "ai-helper" ? `<span class="pill ai">AI finding</span>` : ""}
                   </div>
                   <div style="display:flex; gap:8px; align-items:center;">
                     <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
@@ -1301,7 +1386,7 @@
       document.getElementById("blockers-body").innerHTML = blockers.length
         ? blockers.map((b) => `
             <tr>
-              <td><code>${esc(b.id)}</code></td>
+              <td><code>${esc(b.id)}</code>${b.decision?.by === "ai-harness" ? ` <span class="pill ai">AI</span>` : ""}</td>
               <td><code>${esc(b.chapter)}</code></td>
               <td><span class="pill drafting">${esc(b.kind)}</span></td>
               <td>${esc(b.source_path || b.reason || "—")}${b.fallback ? ` → <strong>${esc(b.fallback)}</strong>` : ""}</td>

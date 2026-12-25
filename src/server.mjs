@@ -158,7 +158,11 @@ export function createWorkbenchHandler(
         try {
           const raw = await readFile(srcPath, "utf8");
           const bundle = extractBundleFromText(raw);
-          const applied = await applyBundle(dir, bundle, { pubbugBin });
+          const applied = await applyBundle(dir, bundle, {
+            pubbugBin,
+            backendName: "External AI Client (Auto-Synced)",
+            rawResponseText: raw,
+          });
           await rename(srcPath, join(processedDir, `${Date.now()}-${fname}`));
           const now = Date.now();
           activeAiRun = {
@@ -171,6 +175,7 @@ export function createWorkbenchHandler(
             finishedAt: now,
             message: `Auto-imported ${fname}: ${applied.applied.summary}`,
             summary: applied.applied.summary,
+            applied: applied.applied,
             logs: [
               { t: 0, text: `Detected ${fname} in .thesis-check/inbox/` },
               { t: 0, text: `Applied updates, ran offline PubBug checks & refreshed report: ${applied.applied.summary}` },
@@ -614,6 +619,68 @@ export function createWorkbenchHandler(
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/ai/last-output") {
+        if (!rootDir) {
+          sendJson(res, 400, { error: "Open a dissertation project first." });
+          return;
+        }
+        const outPath = join(rootDir, ".thesis-check", "ai-last-output.md");
+        if (existsSync(outPath)) {
+          const content = await readFile(outPath, "utf8");
+          sendJson(res, 200, { exists: true, content });
+          return;
+        }
+        // Synthesize a clean readable summary from manifest.ai_history + ai-run.json for runs applied earlier
+        const { manifest } = await loadManifest(rootDir);
+        const persistedRun = await loadPersistedAiRun(rootDir);
+        const history = Array.isArray(manifest.ai_history) ? manifest.ai_history : [];
+        const latest = history[history.length - 1] || null;
+        if (!latest && !persistedRun) {
+          sendJson(res, 200, { exists: false, content: "No AI analysis has been applied to this project yet." });
+          return;
+        }
+        const aiDis = (manifest.disagreements || []).filter((d) => d.source_detector === "ai-helper");
+        const aiBlk = (manifest.blockers || []).filter((b) => b.decision?.by === "ai-harness");
+        const lines = [
+          "# Latest AI Analysis",
+          "",
+          ...(latest?.applied_at ? [`- **Applied at:** ${latest.applied_at}`] : []),
+          ...(latest?.backend || persistedRun?.backendName
+            ? [`- **Assistant:** ${latest?.backend || persistedRun?.backendName}`]
+            : []),
+          `- **Summary:** ${latest?.summary || persistedRun?.summary || persistedRun?.message || ""}`,
+          "",
+        ];
+        if (aiDis.length > 0) {
+          lines.push("## AI-Added Findings & Disagreements", "");
+          for (const d of aiDis) {
+            lines.push(`### ${d.exhibit || d.id} (\`${d.status}\`)`);
+            lines.push(`- **Printed:** ${d.reported}`);
+            lines.push(`- **Computed:** ${d.computed}`);
+            if (d.resolution) lines.push(`- **Verdict:** ${d.resolution}`);
+            lines.push("");
+          }
+        }
+        if (aiBlk.length > 0) {
+          lines.push("## Blocker Decisions", "");
+          for (const b of aiBlk) {
+            lines.push(`- **${b.id}** (\`${b.kind}\`): ${b.decision?.summary || b.source_path}`);
+          }
+          lines.push("");
+        }
+        if (Array.isArray(persistedRun?.logs) && persistedRun.logs.length > 0) {
+          lines.push("## Run Activity Log", "");
+          for (const item of persistedRun.logs) {
+            const m = Math.floor((item.t || 0) / 60);
+            const s = String((item.t || 0) % 60).padStart(2, "0");
+            lines.push(`- \`${m}:${s}\` ${item.text}`);
+          }
+          lines.push("");
+        }
+        sendJson(res, 200, { exists: true, content: lines.join("\n") });
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/ai/client-prompt") {
         if (!rootDir) {
           sendJson(res, 400, { error: "Open a dissertation project first." });
@@ -706,6 +773,7 @@ export function createWorkbenchHandler(
               activeAiRun.state = "done";
               activeAiRun.backendName = result.backendName || label;
               activeAiRun.summary = result.applied?.summary || "Updated report.";
+              activeAiRun.applied = result.applied || null;
               appendLog(`Done: ${activeAiRun.summary}`);
               activeAiRun.finishedAt = Date.now();
               persistAiRun(runDir, activeAiRun);
@@ -739,7 +807,10 @@ export function createWorkbenchHandler(
       if (req.method === "POST" && url.pathname === "/api/ai/apply") {
         const body = await readJsonBody(req);
         const bundle = body.bundle || extractBundleFromText(body.rawText || "");
-        const result = await applyBundle(rootDir, bundle, { pubbugBin });
+        const result = await applyBundle(rootDir, bundle, {
+          pubbugBin,
+          rawResponseText: body.rawText || "",
+        });
         sendJson(res, 200, result);
         return;
       }

@@ -265,7 +265,11 @@ export function extractBundleFromText(rawText) {
   );
 }
 
-export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
+export async function applyBundle(
+  projectDir,
+  bundle,
+  { pubbugBin, backendName = "", rawResponseText = "" } = {},
+) {
   if (!bundle || typeof bundle !== "object") {
     throw new Error("Invalid bundle payload");
   }
@@ -381,12 +385,44 @@ export async function applyBundle(projectDir, bundle, { pubbugBin } = {}) {
   if (!Array.isArray(manifest.ai_history)) manifest.ai_history = [];
   manifest.ai_history.push({
     applied_at: gateResult.aiDisclosure.appliedAt,
+    ...(backendName ? { backend: String(backendName) } : {}),
     summary: applied.summary,
     files_written: applied.filesWritten.length,
+    files: applied.filesWritten,
+    jobs: applied.jobsUpdated,
+    disagreements: applied.disagreementsUpdated,
+    blockers: applied.blockersUpdated,
     downgraded_count: applied.downgradedDisagreements.length,
   });
 
   await saveManifest(rootDir, manifest);
+
+  // Persist a clean readable record of the latest AI analysis inside .thesis-check/
+  try {
+    const outLines = [
+      `# Latest AI Analysis`,
+      "",
+      `- **Applied at:** ${gateResult.aiDisclosure.appliedAt}`,
+      ...(backendName ? [`- **Assistant:** ${backendName}`] : []),
+      `- **Summary:** ${applied.summary}`,
+      ...(applied.filesWritten.length ? [`- **Files written:** ${applied.filesWritten.join(", ")}`] : []),
+      ...(applied.jobsUpdated.length ? [`- **Compute scripts registered:** ${applied.jobsUpdated.join(", ")}`] : []),
+      ...(applied.disagreementsUpdated.length ? [`- **Disagreements updated:** ${applied.disagreementsUpdated.join(", ")}`] : []),
+      ...(applied.blockersUpdated.length ? [`- **Blockers updated:** ${applied.blockersUpdated.join(", ")}`] : []),
+      ...(applied.gateWarnings.length ? ["", "## Safety & Rubric Gate Notes", ...applied.gateWarnings.map((w) => `- ${w}`)] : []),
+      "",
+      "## Full AI Output",
+      "",
+      rawResponseText && String(rawResponseText).trim()
+        ? String(rawResponseText).trim()
+        : "```json\n" + JSON.stringify(gatedBundle, null, 2) + "\n```",
+      "",
+    ];
+    await mkdir(resolve(rootDir, ".thesis-check"), { recursive: true });
+    await writeFile(resolve(rootDir, ".thesis-check", "ai-last-output.md"), outLines.join("\n"), "utf8");
+  } catch {
+    // non-fatal
+  }
 
   // 6. Automatically re-run offline local PubBug checks and regenerate VERIFICATION-APPENDIX.md!
   const report = await runChecks(rootDir, { pubbugBin, useCache: true });

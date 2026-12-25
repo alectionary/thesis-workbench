@@ -543,7 +543,11 @@ export async function runAutonomousAnalysis(
   onProgress?.("Applying updates, running offline PubBug checks & refreshing report...");
   await saveSettings({ preferredHarness: chosen }, settingsPath).catch(() => {});
   const bundle = extractBundleFromText(rawResponseText);
-  const applied = await applyBundle(root, bundle, { pubbugBin });
+  const applied = await applyBundle(root, bundle, {
+    pubbugBin,
+    backendName: usedName,
+    rawResponseText,
+  });
   return {
     ...applied,
     backend: chosen,
