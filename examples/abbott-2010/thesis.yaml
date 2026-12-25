@@ -195,6 +195,9 @@ disagreements:
     resolution: Explained by software loglikelihood constant convention and raw-data FIML vs. matrix-ML; exact rival parsimony ordering replicates.
 ai_history:
   - applied_at: "2026-12-24T23:56:40.981Z"
+    backend: Google Antigravity (Gemini)
     summary: "Audited Abbott (2010) Chapters 3-4, Appendix J evidence screenshots, and precomputed 9-model refit outputs; verified Satorra-Bentler formulas and rival AIC parsimony ordering, identified an additional p. 131 CFI prose typo in evidence/general_factor.png, and bundled a self-contained Python verification job."
     files_written: 1
-    downgraded_count: 2
+    files: [simulation/verify_printed_checks.py]
+    disagreements: [dis-refined-mlr-fit, dis-general-neg-chisq, dis-general-cfi-prose-typo, dis-aic-constant-offset]
+    downgraded_count: 0
