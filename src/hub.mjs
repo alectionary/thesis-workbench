@@ -117,6 +117,14 @@ export async function createProjectFromUpload({
   if (!buffer || buffer.length === 0) {
     throw new Error("Uploaded file is empty.");
   }
+  if (ext === ".pdf") {
+    const head = Buffer.from(buffer).subarray(0, 1024).toString("latin1");
+    if (!head.includes("%PDF-")) {
+      throw new Error(
+        "This file is not a valid PDF (it may be an HTML download page or corrupted file). Open the link in your browser, save the actual PDF, and drop it here.",
+      );
+    }
+  }
 
   await mkdir(workspaceDir, { recursive: true });
   const slug = slugifyName(title || safeBase, "dissertation");

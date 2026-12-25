@@ -34,6 +34,22 @@ test("createProjectFromUpload validates extensions/buffers, handles slug collisi
       /empty/i,
     );
 
+    await assert.rejects(
+      () =>
+        createProjectFromUpload({
+          workspaceDir: wsDir,
+          filename: "stirling-html-error.pdf",
+          buffer: Buffer.from("<!DOCTYPE html><html><body>Access denied</body></html>", "utf8"),
+          adapter,
+        }),
+      /not a valid PDF/i,
+    );
+    assert.equal(
+      existsSync(join(wsDir, "stirling-html-error")),
+      false,
+      "Invalid PDF upload must not leave behind a broken project directory",
+    );
+
     const buf = Buffer.from("# Chapter 1\n\nWe observed 10 of 20 (50.0%).\n", "utf8");
     const first = await createProjectFromUpload({
       workspaceDir: wsDir,
