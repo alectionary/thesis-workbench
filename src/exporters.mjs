@@ -38,7 +38,7 @@ const SCRIPT_FILE_EXTENSIONS = new Set([
 
 const FORMAT_DEFAULTS = {
   "codecheck-yml": "codecheck.yml",
-  "codecheck-html": "DEFENSE-CERTIFICATE.html",
+  "codecheck-html": "VERIFICATION-CERTIFICATE.html",
   "ssde-readme": "REPLICATION-README.md",
 };
 
@@ -548,7 +548,7 @@ export function generateCodecheckCertificateHtml(status) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Defense Verification Certificate — ${escapeHtml(manifest.title || "Untitled Dissertation")}</title>
+<title>Verification Certificate — ${escapeHtml(manifest.title || "Untitled Dissertation")}</title>
 <style>
   :root {
     --ink: #111827;
@@ -753,7 +753,7 @@ export function generateCodecheckCertificateHtml(status) {
 <main class="certificate">
   <header class="cert-header">
     <div>
-      <p class="eyebrow">Thesis Workbench · CODECHECK-Aligned Defense Verification Certificate</p>
+      <p class="eyebrow">Thesis Workbench · CODECHECK-Aligned Verification Certificate</p>
       <h1>${escapeHtml(manifest.title || "Untitled Dissertation")}</h1>
       <div class="muted">${manifest.author ? `Author: <strong>${escapeHtml(manifest.author)}</strong>` : "Author: <em>Not specified in thesis.yaml</em>"}</div>
     </div>
@@ -1110,7 +1110,7 @@ export function generateSsdeReadmeMarkdown(status) {
     }
   }
   lines.push(
-    `${step++}. **Verify exhibit hashes and manuscript consistency:** Run \`thesis-check check\` offline to verify all bound exhibit SHA-256 hashes and deterministic PubBug checks.`,
+    `${step++}. **Verify exhibit hashes and manuscript consistency:** Run \`thesis-workbench check\` offline to verify all bound exhibit SHA-256 hashes and deterministic PubBug checks.`,
   );
   lines.push("");
 

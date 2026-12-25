@@ -7,7 +7,7 @@ OUT_DIR="${1:-$HOME/Applications}"
 APP_DIR="$OUT_DIR/Thesis Workbench.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
-CLI_SCRIPT="$REPO_ROOT/bin/thesis-check.mjs"
+CLI_SCRIPT="$REPO_ROOT/bin/thesis-workbench.mjs"
 
 mkdir -p "$MACOS_DIR"
 

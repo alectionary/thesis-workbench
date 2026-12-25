@@ -20,7 +20,7 @@ import {
   getDefaultWorkspaceDir,
   listHubProjects,
 } from "./hub.mjs";
-import { loadManifest, MANIFEST_FILENAME, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
+import { loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import {
   getProjectStatus,
   rehearseDeclaredJob,
@@ -139,7 +139,7 @@ export function createWorkbenchHandler(
 
   async function processInboxIfPresent(dir) {
     if (!dir || processingInbox) return null;
-    const inboxDir = join(dir, ".thesis-check", "inbox");
+    const inboxDir = join(dir, STATE_DIRNAME, "inbox");
     if (!existsSync(inboxDir)) return null;
     processingInbox = true;
     try {
@@ -177,7 +177,7 @@ export function createWorkbenchHandler(
             summary: applied.applied.summary,
             applied: applied.applied,
             logs: [
-              { t: 0, text: `Detected ${fname} in .thesis-check/inbox/` },
+              { t: 0, text: `Detected ${fname} in ${STATE_DIRNAME}/inbox/` },
               { t: 0, text: `Applied updates, ran offline PubBug checks & refreshed report: ${applied.applied.summary}` },
             ],
             error: "",
@@ -215,7 +215,7 @@ export function createWorkbenchHandler(
   async function persistAiRun(dir, runObj) {
     if (!dir || !runObj) return;
     try {
-      const stateDir = join(dir, ".thesis-check");
+      const stateDir = join(dir, STATE_DIRNAME);
       await mkdir(stateDir, { recursive: true });
       await writeFile(join(stateDir, "ai-run.json"), JSON.stringify(runObj, null, 2), "utf8");
     } catch {
@@ -226,7 +226,7 @@ export function createWorkbenchHandler(
   async function clearPersistedAiRun(dir) {
     if (!dir) return;
     try {
-      await rm(join(dir, ".thesis-check", "ai-run.json"), { force: true });
+      await rm(join(dir, STATE_DIRNAME, "ai-run.json"), { force: true });
     } catch {
       // non-fatal
     }
@@ -235,7 +235,7 @@ export function createWorkbenchHandler(
   async function loadPersistedAiRun(dir) {
     if (!dir) return null;
     try {
-      const raw = await readFile(join(dir, ".thesis-check", "ai-run.json"), "utf8");
+      const raw = await readFile(join(dir, STATE_DIRNAME, "ai-run.json"), "utf8");
       const parsed = JSON.parse(raw);
       if (parsed && parsed.state === "running") {
         // Server restarted while a previous run was active; mark cleanly instead of hanging forever
@@ -542,7 +542,7 @@ export function createWorkbenchHandler(
           contentType = "text/yaml; charset=utf-8";
         } else if (format === "codecheck-html") {
           content = generateCodecheckCertificateHtml(status);
-          filename = "DEFENSE-CERTIFICATE.html";
+          filename = "VERIFICATION-CERTIFICATE.html";
           contentType = "text/html; charset=utf-8";
         } else if (format === "ssde-readme") {
           content = generateSsdeReadmeMarkdown(status);
@@ -624,7 +624,7 @@ export function createWorkbenchHandler(
           sendJson(res, 400, { error: "Open a dissertation project first." });
           return;
         }
-        const outPath = join(rootDir, ".thesis-check", "ai-last-output.md");
+        const outPath = join(rootDir, STATE_DIRNAME, "ai-last-output.md");
         if (existsSync(outPath)) {
           const content = await readFile(outPath, "utf8");
           sendJson(res, 200, { exists: true, content });
@@ -687,10 +687,10 @@ export function createWorkbenchHandler(
           return;
         }
         const status = await getProjectStatus(rootDir);
-        await mkdir(join(rootDir, ".thesis-check", "inbox"), { recursive: true });
+        await mkdir(join(rootDir, STATE_DIRNAME, "inbox"), { recursive: true });
         sendJson(res, 200, {
           prompt: buildClientCopyPrompt(rootDir, status),
-          inboxDir: join(rootDir, ".thesis-check", "inbox"),
+          inboxDir: join(rootDir, STATE_DIRNAME, "inbox"),
           projectDir: rootDir,
         });
         return;

@@ -54,7 +54,7 @@ Install-Repo "thesis-workbench" $workbenchDir
 
 # Create clean Windows launcher that opens built-in Microsoft Edge in standalone desktop --app mode
 $psLauncher = Join-Path $installRoot "Launch-ThesisWorkbench.ps1"
-$cliPath = Join-Path $workbenchDir "bin\thesis-check.mjs"
+$cliPath = Join-Path $workbenchDir "bin\thesis-workbench.mjs"
 
 @"
 `$ErrorActionPreference = "SilentlyContinue"

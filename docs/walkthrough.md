@@ -16,7 +16,7 @@ flowchart LR
     B --> D["1. Chapter Readiness Board"]
     B --> E["2. Exhibit Freshness &amp; Compute Jobs"]
     B --> F["3. Two-Hypothesis Disagreement &amp; Blocker Log"]
-    B --> G["4. Committee Verification Appendix (.md)"]
+    B --> G["4. Verification Report (.md / HTML / CODECHECK)"]
 ```
 
 ---
@@ -32,8 +32,8 @@ The repository includes a realistic synthetic psychometric dissertation in [`exa
 Launch the workbench on the demo:
 
 ```bash
-node bin/thesis-check.mjs check --dir examples/psychometric-dissertation
-node bin/thesis-check.mjs ui --dir examples/psychometric-dissertation
+node bin/thesis-workbench.mjs check --dir examples/psychometric-dissertation
+node bin/thesis-workbench.mjs ui --dir examples/psychometric-dissertation
 ```
 
 Then open `http://127.0.0.1:4321` in your browser.
@@ -54,8 +54,8 @@ Then open `http://127.0.0.1:4321` in your browser.
 
 ![Staleness and Compute Tab](images/02-staleness.svg)
 
-- **Exhibit-to-Output Bindings:** Every table or figure linked to a CSV/output file in `thesis.yaml` is hashed. If you rerun an R/Mplus/Python script and `outputs/sim_fit_summary.csv` changes, `Table 3.2` immediately flips to **`STALE`** before you accidentally submit outdated numbers to your committee.
-- **Declared Compute Jobs:** Tracks simulation grid completeness (`24 of 24`) and requires explicit `--approve` from your terminal (`thesis-check run sim-grid --approve`) so untrusted or expensive scripts are never run silently.
+- **Exhibit-to-Output Bindings:** Every table or figure linked to a CSV/output file in `thesis.yaml` is hashed. If you rerun an R/Mplus/Python script and `outputs/sim_fit_summary.csv` changes, `Table 3.2` immediately flips to **`STALE`** before you accidentally share outdated numbers.
+- **Declared Compute Jobs:** Tracks simulation grid completeness (`24 of 24`) and requires explicit `--approve` from your terminal (`thesis-workbench run sim-grid --approve`) so untrusted or expensive scripts are never run silently.
 
 ---
 
@@ -71,9 +71,9 @@ Then open `http://127.0.0.1:4321` in your browser.
 
 ---
 
-## Step 4 — Export the Committee & Defense Verification Appendix
+## Step 4 — Export the Verification Report
 
-![Defense Dossier Tab](images/04-dossier.svg)
+![Verification Report Tab](images/04-dossier.svg)
 
-- Click **Copy Markdown** or **Download `VERIFICATION-APPENDIX.md`** (or run `thesis-check export`) to produce a transparent appendix for your advisor, committee, or replication reviewer.
+- Click **Copy** or **Download `VERIFICATION-APPENDIX.md`** (or run `thesis-workbench export`) to produce a transparent verification report for yourself, a collaborator, an advisor, or a reviewer.
 - Records exact PubBug version and `engineHash`, chapter-by-chapter coverage, pinned exhibit SHA-256 digests, resolved/open disagreements, blocker decisions, and a mandatory **Explicit Unchecked Scope & Limitations** section.

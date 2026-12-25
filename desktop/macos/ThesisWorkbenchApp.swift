@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             return infoPath
         }
         let homeScript = (NSHomeDirectory() as NSString)
-            .appendingPathComponent("ThesisWorkbench/thesis-workbench/bin/thesis-check.mjs")
+            .appendingPathComponent("ThesisWorkbench/thesis-workbench/bin/thesis-workbench.mjs")
         return homeScript
     }
 

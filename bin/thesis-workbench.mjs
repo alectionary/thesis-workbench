@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { applyBundle, extractBundleFromText } from "../src/ai-helper.mjs";
 import { exportDossier } from "../src/dossier.mjs";
 import { exportStandardArtifact } from "../src/exporters.mjs";
-import { importVibeMathStudy, initProject } from "../src/manifest.mjs";
+import { importReplicationPlan, initProject } from "../src/manifest.mjs";
 import {
   getProjectStatus,
   rehearseDeclaredJob,
@@ -18,21 +18,21 @@ import { PubBugAdapter } from "../src/pubbug-adapter.mjs";
 import { startUiServer } from "../src/server.mjs";
 
 const USAGE = [
-  "thesis-check — Local-first dissertation verification workbench (powered by PubBug)",
+  "thesis-workbench — Local-first dissertation verification workbench (powered by PubBug)",
   "",
   "Usage:",
-  "  thesis-check init [dir] [--mode author_draft|external_replication] [--pubbug <path>] [--force]",
-  "  thesis-check status [dir] [--json]",
-  "  thesis-check check [chapter-id] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
-  "  thesis-check verify-chapter <chapter-id> [--dir <dir>] [--json]",
-  "  thesis-check run <job-id> [--dir <dir>] --approve [--json]",
-  "  thesis-check rehearse <job-id> [--dir <dir>] --approve [--json]",
-  "  thesis-check preflight [--dir <dir>] [--json]",
-  "  thesis-check apply <bundle.json> [--dir <dir>] [--pubbug <path>] [--json]",
-  "  thesis-check export [--dir <dir>] [--format markdown|codecheck-yml|codecheck-html|ssde-readme] [--out <file>]",
-  "  thesis-check import-vibemath <study-dir> [--out <dir>]",
-  "  thesis-check app [--port <4321>] [--workspace <dir>] [--open]",
-  "  thesis-check ui [--dir <dir>] [--port <4321>] [--hub] [--open]",
+  "  thesis-workbench init [dir] [--mode author_draft|external_replication] [--pubbug <path>] [--force]",
+  "  thesis-workbench status [dir] [--json]",
+  "  thesis-workbench check [chapter-id] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
+  "  thesis-workbench verify-chapter <chapter-id> [--dir <dir>] [--json]",
+  "  thesis-workbench run <job-id> [--dir <dir>] --approve [--json]",
+  "  thesis-workbench rehearse <job-id> [--dir <dir>] --approve [--json]",
+  "  thesis-workbench preflight [--dir <dir>] [--json]",
+  "  thesis-workbench apply <bundle.json> [--dir <dir>] [--pubbug <path>] [--json]",
+  "  thesis-workbench export [--dir <dir>] [--format markdown|codecheck-yml|codecheck-html|ssde-readme] [--out <file>]",
+  "  thesis-workbench import-plan <study-dir> [--out <dir>]",
+  "  thesis-workbench app [--port <4321>] [--workspace <dir>] [--open]",
+  "  thesis-workbench ui [--dir <dir>] [--port <4321>] [--hub] [--open]",
 ].join("\n");
 
 const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--format", "--port", "--workspace"]);
@@ -149,7 +149,7 @@ export async function runCli(argv) {
   if (cmd === "verify-chapter") {
     const chapterId = pos[0];
     if (!chapterId) {
-      console.error("Usage: thesis-check verify-chapter <chapter-id> [--dir <dir>]");
+      console.error("Usage: thesis-workbench verify-chapter <chapter-id> [--dir <dir>]");
       return 1;
     }
     const targetDir = resolve(dirFlag || process.cwd());
@@ -167,7 +167,7 @@ export async function runCli(argv) {
   if (cmd === "run") {
     const jobId = pos[0];
     if (!jobId) {
-      console.error("Usage: thesis-check run <job-id> [--dir <dir>] --approve");
+      console.error("Usage: thesis-workbench run <job-id> [--dir <dir>] --approve");
       return 1;
     }
     const targetDir = resolve(dirFlag || process.cwd());
@@ -186,7 +186,7 @@ export async function runCli(argv) {
   if (cmd === "rehearse") {
     const jobId = pos[0];
     if (!jobId) {
-      console.error("Usage: thesis-check rehearse <job-id> [--dir <dir>] --approve");
+      console.error("Usage: thesis-workbench rehearse <job-id> [--dir <dir>] --approve");
       return 1;
     }
     const targetDir = resolve(dirFlag || process.cwd());
@@ -221,7 +221,7 @@ export async function runCli(argv) {
   if (cmd === "apply") {
     const bundlePath = pos[0];
     if (!bundlePath) {
-      console.error("Usage: thesis-check apply <bundle.json> [--dir <dir>]");
+      console.error("Usage: thesis-workbench apply <bundle.json> [--dir <dir>]");
       return 1;
     }
     const targetDir = resolve(dirFlag || process.cwd());
@@ -249,7 +249,7 @@ export async function runCli(argv) {
       if (jsonMode) {
         console.log(JSON.stringify({ format: "markdown", outPath: res.outPath, bytes: Buffer.byteLength(res.markdown) }, null, 2));
       } else {
-        console.log(`Wrote verification dossier to ${res.outPath}`);
+        console.log(`Wrote verification report to ${res.outPath}`);
       }
       return 0;
     }
@@ -262,18 +262,18 @@ export async function runCli(argv) {
     return 0;
   }
 
-  if (cmd === "import-vibemath") {
+  if (cmd === "import-plan") {
     const studyDir = pos[0];
     if (!studyDir) {
-      console.error("Usage: thesis-check import-vibemath <study-dir> [--out <dir>]");
+      console.error("Usage: thesis-workbench import-plan <study-dir> [--out <dir>]");
       return 1;
     }
     const outDir = getFlag(rest, "--out");
-    const res = await importVibeMathStudy(studyDir, { outDir });
+    const res = await importReplicationPlan(studyDir, { outDir });
     if (jsonMode) {
       console.log(JSON.stringify(res, null, 2));
     } else {
-      console.log(`Imported vibe-math study into ${res.manifestPath} (${res.manifest.chapters.length} part(s))`);
+      console.log(`Imported replication plan into ${res.manifestPath} (${res.manifest.chapters.length} part(s))`);
     }
     return 0;
   }
@@ -315,7 +315,7 @@ export async function runCli(argv) {
   return 1;
 }
 
-if (import.meta.url === new URL(process.argv[1], "file://").href || process.argv[1]?.endsWith("thesis-check.mjs")) {
+if (import.meta.url === new URL(process.argv[1], "file://").href || process.argv[1]?.endsWith("thesis-workbench.mjs")) {
   runCli(process.argv.slice(2))
     .then((code) => {
       if (typeof code === "number") process.exitCode = code;

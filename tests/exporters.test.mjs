@@ -566,7 +566,7 @@ test("exportStandardArtifact writes all three formats with default and custom pa
 
     const htmlRes = await exportStandardArtifact(tempDir, { format: "codecheck-html", status });
     assert.equal(htmlRes.format, "codecheck-html");
-    assert.equal(htmlRes.outPath, join(tempDir, "DEFENSE-CERTIFICATE.html"));
+    assert.equal(htmlRes.outPath, join(tempDir, "VERIFICATION-CERTIFICATE.html"));
     assert.equal(htmlRes.bytes, Buffer.byteLength(htmlRes.content, "utf8"));
     const htmlDisk = await readFile(htmlRes.outPath, "utf8");
     assert.equal(htmlDisk, htmlRes.content);

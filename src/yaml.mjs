@@ -1,5 +1,5 @@
 // Zero-dependency YAML 1.2 subset parser and serializer for thesis.yaml
-// and vibe-math REPLICATION-PLAN.yaml / DISAGREEMENTS.yaml manifests.
+// and REPLICATION-PLAN.yaml / DISAGREEMENTS.yaml manifests.
 
 function stripInlineComment(line) {
   let inSingle = false;

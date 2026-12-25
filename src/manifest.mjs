@@ -23,7 +23,8 @@ export const VALID_DISAGREEMENT_STATUSES = new Set([
 
 const DOC_EXTENSIONS = new Set([".tex", ".pdf", ".docx", ".qmd", ".rmd", ".md", ".txt"]);
 const SUPPLEMENT_EXTENSIONS = new Set([".csv", ".tsv", ".xlsx", ".r", ".py", ".ipynb", ".inp", ".out", ".sas", ".do", ".jl", ".bib"]);
-const SKIP_DIRS = new Set([".git", ".thesis-check", "node_modules", ".next", ".lake", "dist", "build"]);
+export const STATE_DIRNAME = ".thesis-workbench";
+const SKIP_DIRS = new Set([".git", ".thesis-workbench", ".thesis-check", "node_modules", ".next", ".lake", "dist", "build"]);
 
 function normalizeRel(projectDir, filePath) {
   return relative(projectDir, filePath).split("\\").join("/");
@@ -200,7 +201,7 @@ export function validateManifest(manifest) {
 export async function loadManifest(projectDir) {
   const manifestPath = join(resolve(projectDir), MANIFEST_FILENAME);
   if (!existsSync(manifestPath)) {
-    throw new Error(`No ${MANIFEST_FILENAME} found in ${resolve(projectDir)}. Run "thesis-check init" first.`);
+    throw new Error(`No ${MANIFEST_FILENAME} found in ${resolve(projectDir)}. Run "thesis-workbench init" first.`);
   }
   const raw = parseYaml(await readFile(manifestPath, "utf8"));
   return { manifestPath, manifest: normalizeManifest(raw) };
@@ -350,12 +351,12 @@ export async function initProject(projectDir, { mode = "author_draft", pubbugBin
     disagreements: [],
   });
 
-  await mkdir(join(rootDir, ".thesis-check", "cache"), { recursive: true });
+  await mkdir(join(rootDir, STATE_DIRNAME, "cache"), { recursive: true });
   await saveManifest(rootDir, manifest);
   return { manifestPath, manifest };
 }
 
-export async function importVibeMathStudy(studyDir, { outDir } = {}) {
+export async function importReplicationPlan(studyDir, { outDir } = {}) {
   const srcRoot = resolve(studyDir);
   const planPath = join(srcRoot, "REPLICATION-PLAN.yaml");
   if (!existsSync(planPath)) {
@@ -414,7 +415,7 @@ export async function importVibeMathStudy(studyDir, { outDir } = {}) {
     exhibit: String(d.location || d.exhibit || ""),
     reported: String(d.source_value || d.reported || ""),
     computed: String(d.our_value || d.computed || ""),
-    source_detector: "vibe-math",
+    source_detector: "replication-plan",
     status: d.conclusion === "explained" ? "explained" : "open",
     hypotheses: Array.isArray(d.hypotheses) ? d.hypotheses : [],
     resolution: String(d.conclusion || ""),

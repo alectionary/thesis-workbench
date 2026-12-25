@@ -6,7 +6,7 @@
   <title>Thesis Workbench — Local-First Dissertation Verification &amp; Replication</title>
   <meta name="description" content="A local-first dissertation verification and replication workbench powered by local PubBug. Keep unpublished drafts on 127.0.0.1 while checking chapters, exhibit staleness, and statistical claims." />
   <meta property="og:title" content="Thesis Workbench — Local-First Dissertation Verification" />
-  <meta property="og:description" content="Verify chapters, track exhibit staleness, triage disagreements, and export a Committee Verification Appendix — 100% locally with zero uploads." />
+  <meta property="og:description" content="Verify chapters, track exhibit staleness, triage disagreements, and export a Verification Report — 100% locally with zero uploads." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://thesisworkbench.org/" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23111827'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='-apple-system,sans-serif' font-weight='700' font-size='14'>TW</text></svg>" />
@@ -523,14 +523,14 @@
     <section class="hero">
       <div class="container">
         <div class="eyebrow">Open Source · MIT License · Powered by Local PubBug</div>
-        <h1>Verify your dissertation locally before your committee sees it.</h1>
+        <h1>Verify your dissertation locally before you share it.</h1>
         <p class="lead">
-          <strong>Thesis Workbench</strong> (<code>thesis-check</code>) is a local-first dissertation verification and replication workbench.
-          Track per-chapter SHA-256 freshness, catch stale tables when scripts change, triage disagreements with two-hypothesis discipline, and export a Committee Verification Appendix — without your unpublished draft ever leaving your machine.
+          <strong>Thesis Workbench</strong> (<code>thesis-workbench</code>) is a local-first dissertation verification and replication workbench.
+          Track per-chapter SHA-256 freshness, catch stale tables when scripts change, triage disagreements with two-hypothesis discipline, and export a shareable Verification Report — without your unpublished draft ever leaving your machine.
         </p>
         <div class="hero-actions">
           <a class="btn" href="#install">One-Line Install (Mac &amp; Windows)</a>
-          <a class="btn secondary" href="#walkthrough">Explore Abbott (2010) Case Study</a>
+          <a class="btn secondary" href="#walkthrough">Explore an Example Dissertation</a>
           <a class="btn secondary" href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">View Repository</a>
         </div>
         <div class="privacy-strip">
@@ -575,8 +575,8 @@
               Fetch a public thesis PDF locally once (such as DigitalCommons@UNL) and run all checks completely offline.
             </div>
             <div class="install-note">
-              <strong>3. Explore Bundled Walkthrough</strong>
-              Launch the complete 9-model Abbott (2010) <code>lavaan</code> refit with inline CSV previews and triage cards in one click.
+              <strong>3. Explore an Example Dissertation</strong>
+              Launch the complete 9-model psychometrics <code>lavaan</code> refit with inline CSV previews and triage cards in one click.
             </div>
           </div>
         </div>
@@ -589,19 +589,19 @@
         <div class="section-head">
           <div class="section-label">Local 4-Tab Workspace</div>
           <h2>Built for multi-month dissertations, not one-off uploads</h2>
-          <p>Switch between the bundled <strong>Abbott (2010)</strong> psychometrics replication and the <strong>In-Progress Draft</strong> demo to inspect all four tabs of the loopback UI.</p>
+          <p>Switch between the bundled <strong>Example Dissertation</strong> psychometrics walkthrough and the <strong>In-Progress Draft</strong> demo to inspect all four tabs of the loopback UI.</p>
         </div>
 
         <div class="preview-shell">
           <div class="preview-bar">
             <div class="preview-tabs" role="tablist" aria-label="Workspace tabs">
               <button class="preview-tab active" type="button" data-tab="01">1. Chapters &amp; Scope</button>
-              <button class="preview-tab" type="button" data-tab="02">2. Staleness &amp; Compute</button>
-              <button class="preview-tab" type="button" data-tab="03">3. Issues &amp; Blockers</button>
-              <button class="preview-tab" type="button" data-tab="04">4. Defense Dossier</button>
+              <button class="preview-tab" type="button" data-tab="02">2. Data &amp; Tables</button>
+              <button class="preview-tab" type="button" data-tab="03">3. Issues &amp; Triage</button>
+              <button class="preview-tab" type="button" data-tab="04">4. Verification Report</button>
             </div>
             <div class="seg-group" aria-label="Dataset selector">
-              <button class="seg-btn active" type="button" data-dataset="abbott">Abbott (2010)</button>
+              <button class="seg-btn active" type="button" data-dataset="abbott">Example Dissertation</button>
               <button class="seg-btn" type="button" data-dataset="draft">In-Progress Draft</button>
             </div>
           </div>
@@ -656,12 +656,12 @@
       </div>
     </section>
 
-    <!-- Abbott (2010) Case Study -->
+    <!-- Example Dissertation Walkthrough -->
     <section id="walkthrough">
       <div class="container">
         <div class="section-head">
-          <div class="section-label">Bundled Case Study</div>
-          <h2>Replicating Abbott (2010) from sufficient statistics</h2>
+          <div class="section-label">Explore an Example Dissertation</div>
+          <h2>Replicating a psychometric dissertation from sufficient statistics</h2>
           <p>
             Refitting all 9 Appendix J CFA models from Table 3.2&rsquo;s <code>37 &times; 37</code> correlation matrix and SDs (<code>N = 296</code>, KMO = <code>0.925</code>) shows how Thesis Workbench separates exact matches, estimator boundaries, printed discrepancies, and transparent self-corrections.
           </p>
@@ -671,7 +671,7 @@
           <table>
             <thead>
               <tr>
-                <th>Claim in Abbott (2010)</th>
+                <th>Claim in Example Dissertation</th>
                 <th>Printed</th>
                 <th>Refit (<code>lavaan</code> / <code>OpenMx</code>)</th>
                 <th>Verdict</th>
@@ -713,7 +713,7 @@
         </div>
 
         <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;">
-          <a class="btn small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Abbott (2010) Full Walkthrough &rarr;</a>
+          <a class="btn small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Explore the Full Walkthrough &rarr;</a>
           <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/walkthrough.md" target="_blank" rel="noopener">In-Progress Draft Walkthrough</a>
           <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">MIT Peer Projects</a>
         </div>
@@ -747,7 +747,7 @@
               <li>Living <code>thesis.yaml</code> manifest &amp; per-chapter SHA-256 verification cache</li>
               <li>Exhibit-to-output staleness binding &amp; cross-chapter <code>N</code> rollup</li>
               <li>Approved compute jobs, blocker decisions &amp; two-hypothesis disagreement ledger</li>
-              <li>Loopback <code>127.0.0.1</code> 4-tab UI, <code>vibe-math</code> importer &amp; Committee Dossier export</li>
+              <li>Loopback <code>127.0.0.1</code> 4-tab UI, replication-plan importer &amp; Verification Report export</li>
             </ul>
           </div>
         </div>
@@ -809,7 +809,7 @@
         "01": "<strong>Chapters &amp; Scope:</strong> Tracks every chapter&rsquo;s verification status, cross-chapter sample-size (<code>N</code>) consistency, and honest scope accounting for qualitative chapters.",
         "02": "<strong>Staleness &amp; Compute:</strong> Cryptographically binds manuscript tables and figures to generating CSV outputs and approved compute jobs, flagging stale chapters immediately.",
         "03": "<strong>Issues &amp; Blockers:</strong> Separates benign estimator boundaries from genuine printed discrepancies, logs software fallbacks, and records transparent self-corrections.",
-        "04": "<strong>Defense Dossier:</strong> Exports a clean, committee-ready <code>VERIFICATION-APPENDIX.md</code> summarizing verified chapters, pinned hashes, and resolved triage items."
+        "04": "<strong>Verification Report:</strong> Exports a clean, shareable <code>VERIFICATION-APPENDIX.md</code> (plus CODECHECK and SSDE artifacts) summarizing verified chapters, pinned hashes, and resolved triage items."
       };
 
       const FILES = {

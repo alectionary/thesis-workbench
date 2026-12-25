@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { exportDossier } from "./dossier.mjs";
 import { auditIncomingBundle, scanOutboundEgress } from "./gates.mjs";
-import { loadManifest, saveManifest, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
+import { loadManifest, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import { getProjectStatus, runChecks } from "./orchestrator.mjs";
 
 const ALLOWED_BUNDLE_FILE_EXTS = new Set([
@@ -91,7 +91,7 @@ export function buildAiHelperPrompt({
         ].join("\n")
       : "Describe the numeric mismatch here: [PASTE PRINTED VS COMPUTED NUMBERS]";
     taskInstructions = [
-      "TASK: Help me triage this dissertation disagreement using the Two-Hypothesis Rule. First test whether an estimator boundary, scaling factor, rounding rule, or formula choice on our side (Hypothesis 1: ours) explains the difference before considering an author transcription issue (Hypothesis 2: draft). Return an updated disagreement entry so Thesis Workbench refreshes the dashboard and Defense Dossier automatically.",
+      "TASK: Help me triage this dissertation disagreement using the Two-Hypothesis Rule. First test whether an estimator boundary, scaling factor, rounding rule, or formula choice on our side (Hypothesis 1: ours) explains the difference before considering an author transcription issue (Hypothesis 2: draft). Return an updated disagreement entry so Thesis Workbench refreshes the dashboard and Verification Report automatically.",
       `Project: ${manifest.title}`,
       disBlock,
     ].join("\n\n");
@@ -168,9 +168,9 @@ export function buildAiHelperPrompt({
       ? [
           "",
           "LOCAL AGENT AUTO-UPDATE STEPS (RUN AUTOMATICALLY WITHOUT MANUAL FORM FILLING):",
-          "1. Write the bundle JSON to `.thesis-check/agent-bundle.json` inside the dissertation project folder.",
-          "2. Run `thesis-check apply .thesis-check/agent-bundle.json` (this atomically saves files, updates `thesis.yaml`, re-runs offline local PubBug checks, and regenerates `VERIFICATION-APPENDIX.md`).",
-          "3. If a new R/Python compute script needs to run, show the exact command and ask the user for approval before running `thesis-check run <job-id> --approve`, then run `thesis-check check && thesis-check export` so the report refreshes automatically.",
+          "1. Write the bundle JSON to `.thesis-workbench/agent-bundle.json` inside the dissertation project folder.",
+          "2. Run `thesis-workbench apply .thesis-workbench/agent-bundle.json` (this atomically saves files, updates `thesis.yaml`, re-runs offline local PubBug checks, and regenerates `VERIFICATION-APPENDIX.md`).",
+          "3. If a new R/Python compute script needs to run, show the exact command and ask the user for approval before running `thesis-workbench run <job-id> --approve`, then run `thesis-workbench check && thesis-workbench export` so the report refreshes automatically.",
         ].join("\n")
       : [
           "",
@@ -397,7 +397,7 @@ export async function applyBundle(
 
   await saveManifest(rootDir, manifest);
 
-  // Persist a clean readable record of the latest AI analysis inside .thesis-check/
+  // Persist a clean readable record of the latest AI analysis inside .thesis-workbench/
   try {
     const outLines = [
       `# Latest AI Analysis`,
@@ -418,8 +418,8 @@ export async function applyBundle(
         : "```json\n" + JSON.stringify(gatedBundle, null, 2) + "\n```",
       "",
     ];
-    await mkdir(resolve(rootDir, ".thesis-check"), { recursive: true });
-    await writeFile(resolve(rootDir, ".thesis-check", "ai-last-output.md"), outLines.join("\n"), "utf8");
+    await mkdir(resolve(rootDir, STATE_DIRNAME), { recursive: true });
+    await writeFile(resolve(rootDir, STATE_DIRNAME, "ai-last-output.md"), outLines.join("\n"), "utf8");
   } catch {
     // non-fatal
   }

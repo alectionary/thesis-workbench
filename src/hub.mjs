@@ -3,7 +3,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { initProject, loadManifest, MANIFEST_FILENAME, saveManifest } from "./manifest.mjs";
+import { initProject, loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME } from "./manifest.mjs";
 import { runChecks } from "./orchestrator.mjs";
 import { PubBugAdapter } from "./pubbug-adapter.mjs";
 
@@ -42,7 +42,7 @@ export async function listHubProjects({ workspaceDir = getDefaultWorkspaceDir(),
   const projects = [];
   const seen = new Set();
 
-  const tryAdd = async (dir, kind, badge) => {
+  const tryAdd = async (dir, kind, badge, displayTitle = "") => {
     const abs = resolve(dir);
     if (seen.has(abs)) return;
     if (!existsSync(join(abs, MANIFEST_FILENAME))) return;
@@ -51,7 +51,8 @@ export async function listHubProjects({ workspaceDir = getDefaultWorkspaceDir(),
       const { manifest } = await loadManifest(abs);
       projects.push({
         dir: abs,
-        title: manifest.title,
+        title: displayTitle || manifest.title,
+        manifestTitle: manifest.title,
         author: manifest.author || "",
         mode: manifest.mode,
         chapterCount: manifest.chapters.length,
@@ -69,12 +70,14 @@ export async function listHubProjects({ workspaceDir = getDefaultWorkspaceDir(),
   await tryAdd(
     join(PACKAGE_ROOT, "examples", "abbott-2010"),
     "example",
-    "Full R lavaan 9-model refit + page crops",
+    "Sample psychometric dissertation · 9 CFA models, CSV previews, page crops & triage",
+    "Explore an Example Dissertation",
   );
   await tryAdd(
     join(PACKAGE_ROOT, "examples", "psychometric-dissertation"),
     "example",
-    "Tier-1 $0 automatic Statcheck & staleness demo",
+    "Offline statistical & table-staleness demo · try Check All for $0",
+    "Explore an In-Progress Draft Example",
   );
 
   // Currently opened project if outside defaults
@@ -315,9 +318,11 @@ export async function clearAllLocalProjects({ workspaceDir = getDefaultWorkspace
 
 export async function clearProjectCache(projectDir) {
   const abs = resolve(projectDir);
-  const cacheDir = join(abs, ".thesis-check");
-  if (existsSync(cacheDir)) {
-    await rm(cacheDir, { recursive: true, force: true });
+  for (const dirName of [STATE_DIRNAME, ".thesis-check"]) {
+    const cacheDir = join(abs, dirName);
+    if (existsSync(cacheDir)) {
+      await rm(cacheDir, { recursive: true, force: true });
+    }
   }
   return { cleared: abs };
 }

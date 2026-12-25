@@ -1,8 +1,8 @@
-# Introduction & Walkthrough: Replicating Abbott (2010) With Thesis Workbench + PubBug
+# Introduction & Walkthrough: Exploring an Example Dissertation With Thesis Workbench + PubBug
 
-**Audience:** Graduate students verifying an in-progress dissertation or thesis, and professors teaching quantitative methods, psychometrics, or replication seminars.
-**Case Study:** Daniel H. Abbott (2010), *Constructing a Creative Self-Efficacy Inventory: A Mixed Methods Inquiry* (Ph.D. dissertation, University of Nebraska–Lincoln; [DigitalCommons@UNL](https://digitalcommons.unl.edu/cehsdiss/68/)).
-**Runnable Workspace:** [`examples/abbott-2010`](../examples/abbott-2010) (adapted from [`alectionary/vibe-math/formalization/abbott-ctse`](https://github.com/alectionary/vibe-math/tree/master/formalization/abbott-ctse)).
+**Audience:** Graduate students verifying an in-progress dissertation or thesis, and researchers learning quantitative verification workflows.
+**Example Dissertation:** *Constructing a Creative Self-Efficacy Inventory: A Mixed Methods Inquiry* (Ph.D. dissertation, University of Nebraska–Lincoln, 2010; [DigitalCommons@UNL](https://digitalcommons.unl.edu/cehsdiss/68/)).
+**Runnable Workspace:** [`examples/abbott-2010`](../examples/abbott-2010).
 
 ---
 
@@ -16,7 +16,7 @@ When you write a psychometric dissertation—or assign students to replicate a p
 
 **Thesis Workbench** solves both by wrapping **local PubBug** as a zero-upload forensic engine:
 - **PubBug** handles the deterministic statistical and forensic checks locally (`Statcheck`, `GRIM`, `SEM/matrix` sufficient-statistics reanalysis, `MCSE` comparison, figure digitization, Lean 4 proof checks, and PDF hyperlink audits).
-- **Thesis Workbench** wraps your dissertation folder in a living manifest (`thesis.yaml`), runs PubBug incrementally per chapter, caches results by SHA-256 hash, flags stale tables the moment a CSV changes, logs software/data blockers and two-hypothesis disagreements, and exports a clean **Committee / Replication Verification Appendix**.
+- **Thesis Workbench** wraps your dissertation folder in a living manifest (`thesis.yaml`), runs PubBug incrementally per chapter, caches results by SHA-256 hash, flags stale tables the moment a CSV changes, logs software/data blockers and two-hypothesis disagreements, and exports a clean **Verification Report**.
 
 ### Why Abbott (2010) Is the Ideal Walkthrough Target
 Abbott (2010) is a classic mixed-methods psychometrics dissertation:
@@ -35,13 +35,13 @@ From the root of `thesis-workbench` (with a local checkout of `alectionary/pubbu
 
 ```bash
 # 1. Inspect chapter statuses, exhibit hashes, blockers, and disagreements
-node bin/thesis-check.mjs status --dir examples/abbott-2010
+node bin/thesis-workbench.mjs status --dir examples/abbott-2010
 
 # 2. Run local PubBug checks per chapter + cross-chapter sample-size rollup
-node bin/thesis-check.mjs check --dir examples/abbott-2010
+node bin/thesis-workbench.mjs check --dir examples/abbott-2010
 
 # 3. Launch the 100% local loopback UI (never uploads anything)
-node bin/thesis-check.mjs ui --dir examples/abbott-2010
+node bin/thesis-workbench.mjs ui --dir examples/abbott-2010
 ```
 
 Open **`http://127.0.0.1:4321`**. Notice the blue privacy banner at the top confirming `127.0.0.1`, `allow_network: false`, and your local PubBug engine version + capability pills (`dissertation-chapter-filter`, `matrix`, `digitize`, `reanalyze`, `lean-audit`, `pdf-links`).
@@ -68,7 +68,7 @@ Every quantitative exhibit in `thesis.yaml` is cryptographically bound to its ge
 - `Table 3.2 Matrix Diagnostics (KMO & Eigenvalues)` → `outputs/matrix_checks.csv`
 - `Satorra-Bentler Scaled Difference Checks` → `outputs/satorra_printed.csv`
 
-When all files match their pinned SHA-256 hashes, every row shows **`IN_SYNC`**. If a student edits `fit_models.R` and reruns it (`thesis-check run fit-models-r --approve`), any changed CSV automatically flips its chapter to **`STALE`** until the manuscript table is updated and re-pinned with `thesis-check verify-chapter`.
+When all files match their pinned SHA-256 hashes, every row shows **`IN_SYNC`**. If a student edits `fit_models.R` and reruns it (`thesis-workbench run fit-models-r --approve`), any changed CSV automatically flips its chapter to **`STALE`** until the manuscript table is updated and re-pinned with `thesis-workbench verify-chapter`.
 
 ---
 
@@ -118,17 +118,17 @@ Notice the three disagreements recorded in Tab 3—each teaches a different, ess
 
 ---
 
-### Step 7 — Export the Verification & Reproducibility Appendix (Tab 4)
+### Step 7 — Export the Verification Report (Tab 4)
 
-![Abbott 2010 Defense Dossier](images/abbott-04-dossier.svg)
+![Example Dissertation Verification Report](images/abbott-04-dossier.svg)
 
 Click **Download `VERIFICATION-APPENDIX.md`** or run:
 
 ```bash
-node bin/thesis-check.mjs export --dir examples/abbott-2010 --out VERIFICATION-APPENDIX.md
+node bin/thesis-workbench.mjs export --dir examples/abbott-2010 --out VERIFICATION-APPENDIX.md
 ```
 
-This outputs a committee-ready or seminar-ready appendix listing:
+This outputs a shareable verification report listing:
 - Exact local PubBug version and `engineHash`
 - Chapter-by-chapter status and pinned output SHA-256 digests
 - All compute jobs (`9 of 9` Appendix J models)
@@ -141,9 +141,9 @@ This outputs a committee-ready or seminar-ready appendix listing:
 
 If you teach a graduate SEM, psychometrics, or quantitative methods seminar, you can assign this as a structured lab:
 
-1. **Assign a dissertation or published CFA/SEM paper** with a printed correlation/covariance matrix (or let students run `thesis-check init` on their own thesis draft).
+1. **Assign a dissertation or published CFA/SEM paper** with a printed correlation/covariance matrix (or let students run `thesis-workbench init` on their own thesis draft).
 2. **Require three artifacts for full credit:**
    - `thesis.yaml` with **complete scope accounting** (including non-quantitative phases and software blockers),
-   - A clean `thesis-check check` run via local PubBug (plus any R/`lavaan` refit CSVs bound in `bindings:`), and
+   - A clean `thesis-workbench check` run via local PubBug (plus any R/`lavaan` refit CSVs bound in `bindings:`), and
    - `VERIFICATION-APPENDIX.md` documenting at least **two competing hypotheses** (testing the student’s own code/assumptions first!) for every numeric disagreement.
 3. **Grade on epistemic calibration, not "bugs found":** A clean replication or a well-documented benign estimator boundary (like MLR vs. ML on Abbott 2010) earns full marks—just as much as catching a real typo.

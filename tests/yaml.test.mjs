@@ -41,7 +41,7 @@ test("parseYaml and stringifyYaml round-trip a full thesis.yaml manifest", () =>
   assert.deepEqual(parsed, sample);
 });
 
-test("parseYaml handles comments, inline arrays, booleans, numbers, and vibe-math plans", () => {
+test("parseYaml handles comments, inline arrays, booleans, numbers, and replication plans", () => {
   const raw = `
 # Replication plan header
 schema_version: 1

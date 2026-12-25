@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { computeChapterCacheKey, evaluateChapterStaleness } from "../src/hash-graph.mjs";
 import {
-  importVibeMathStudy,
+  importReplicationPlan,
   normalizeManifest,
   validateManifest,
 } from "../src/manifest.mjs";
@@ -94,7 +94,7 @@ test("computeChapterCacheKey changes when PubBug engineHash changes", () => {
   assert.notEqual(k1, k3, "Engine upgrade must invalidate cache");
 });
 
-test("importVibeMathStudy converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml to thesis.yaml", async () => {
+test("importReplicationPlan converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml to thesis.yaml", async () => {
   const dir = makeTempDir("thesis-wb-vm-unit-");
   try {
     fs.writeFileSync(
@@ -134,7 +134,7 @@ test("importVibeMathStudy converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml 
       "utf8",
     );
 
-    const imported = await importVibeMathStudy(dir);
+    const imported = await importReplicationPlan(dir);
     assert.equal(imported.manifest.mode, "external_replication");
     assert.equal(imported.manifest.chapters.length, 2);
     assert.equal(imported.manifest.chapters[0].status, "verified");

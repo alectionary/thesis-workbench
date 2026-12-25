@@ -10,7 +10,7 @@ import {
   sha256File,
 } from "./hash-graph.mjs";
 import { attachUpstreamStaleness, hashJobInputsAndCommand } from "./lineage.mjs";
-import { loadManifest, saveManifest, validateManifest } from "./manifest.mjs";
+import { loadManifest, saveManifest, STATE_DIRNAME, validateManifest } from "./manifest.mjs";
 import { rehearseJobDeterminism, scanProjectPreflight } from "./preflight.mjs";
 import { computeChapterBindingCoverage, computeProjectBindingCoverage } from "./provenance.mjs";
 import { PubBugAdapter } from "./pubbug-adapter.mjs";
@@ -33,7 +33,7 @@ function extractSampleSizesFromText(text) {
 }
 
 async function ensureStateDirs(projectDir) {
-  const base = join(resolve(projectDir), ".thesis-check");
+  const base = join(resolve(projectDir), STATE_DIRNAME);
   await mkdir(join(base, "cache"), { recursive: true });
   await mkdir(join(base, "inventories"), { recursive: true });
   await mkdir(join(base, "jobs"), { recursive: true });
@@ -61,7 +61,7 @@ export async function getProjectStatus(projectDir) {
   const validation = validateManifest(manifest);
 
   // Load last rollup report if available
-  const lastReportPath = join(rootDir, ".thesis-check", "last-check.json");
+  const lastReportPath = join(rootDir, STATE_DIRNAME, "last-check.json");
   let lastCheck = null;
   if (existsSync(lastReportPath)) {
     try {

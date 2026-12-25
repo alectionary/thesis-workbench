@@ -400,7 +400,7 @@
       <div class="ai-banner-actions" id="ai-banner-actions">
         <button class="btn secondary small" type="button" onclick="activateTab('issues')">View Findings</button>
         <button class="btn secondary small" type="button" onclick="activateTab('staleness')">Scripts &amp; Tables</button>
-        <button class="btn secondary small" type="button" onclick="activateTab('dossier')">Defense Appendix</button>
+        <button class="btn secondary small" type="button" onclick="activateTab('dossier')">Verification Report</button>
         <button class="btn secondary small" type="button" onclick="openLastAiOutput()">Full AI Output</button>
       </div>
     </div>
@@ -443,7 +443,7 @@
         <button class="tab active" data-tab="chapters">1. Chapters <span class="badge" id="cnt-chapters">0</span></button>
         <button class="tab" data-tab="staleness">2. Data &amp; Tables <span class="badge" id="cnt-stale">0</span></button>
         <button class="tab" data-tab="issues">3. Issues &amp; Triage <span class="badge" id="cnt-issues">0</span></button>
-        <button class="tab" data-tab="dossier">4. Defense Appendix</button>
+        <button class="tab" data-tab="dossier">4. Verification Report</button>
       </div>
       <div class="summary-strip" id="summary-strip"></div>
     </div>
@@ -573,7 +573,7 @@
 
     <section class="panel" id="panel-dossier">
       <div class="section-header">
-        <h3>Verification Appendix &amp; Standards Exports</h3>
+        <h3>Verification Report &amp; Exports</h3>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn secondary small" id="btn-copy-dossier">Copy</button>
           <button class="btn secondary small" id="btn-export-cert">Certificate (HTML)</button>
@@ -602,7 +602,7 @@
         <div class="proj-row" id="btn-copy-client-prompt" style="margin-bottom:14px; border-style:dashed;">
           <div>
             <strong>Copy Prompt for Your Open AI Client</strong>
-            <span class="meta">Paste into Antigravity, Claude, or Codex — auto-syncs back here when saved to <code>.thesis-check/inbox/</code></span>
+            <span class="meta">Paste into Antigravity, Claude, or Codex — auto-syncs back here when saved to <code>.thesis-workbench/inbox/</code></span>
           </div>
           <span class="btn secondary small" id="copy-client-label">Copy</span>
         </div>
@@ -993,7 +993,7 @@
         const data = await api("/api/ai/last-output");
         openModal(
           "Full AI Analysis Output",
-          "Saved locally inside .thesis-check/",
+          "Saved locally inside .thesis-workbench/",
           `<pre style="margin:0; box-shadow:none;">${esc(data.content || "No AI output yet.")}</pre>`,
         );
       } catch (e) {
@@ -1007,7 +1007,7 @@
         try { await navigator.clipboard.writeText(data.prompt); } catch {}
         const lbl = document.getElementById("copy-client-label");
         lbl.textContent = "Copied!";
-        setToast("Copied prompt — watching .thesis-check/inbox/ for auto-sync...");
+        setToast("Copied prompt — watching .thesis-workbench/inbox/ for auto-sync...");
         setTimeout(() => { lbl.textContent = "Copy"; }, 2200);
         // Keep a light background poll watching for the external client's output
         if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 2500);
@@ -1239,11 +1239,11 @@
             </div>
             <button class="btn secondary small" type="button" onclick="openLastAiOutput()">View Full Output</button>
           </div>
-          <p class="ai-summary-body">${esc(latest.summary || "Updated findings, scripts, and Defense Appendix.")}</p>
+          <p class="ai-summary-body">${esc(latest.summary || "Updated findings, scripts, and Verification Report.")}</p>
           <div class="ai-summary-chips">
             <button class="btn secondary small" type="button" onclick="activateTab('issues')">${aiDisCount > 0 ? `${aiDisCount} AI Finding${aiDisCount === 1 ? "" : "s"}` : "View Issues & Triage"} →</button>
             <button class="btn secondary small" type="button" onclick="activateTab('staleness')">Scripts &amp; Tables${aiBlkCount > 0 ? "" : ""} →</button>
-            <button class="btn secondary small" type="button" onclick="activateTab('dossier')">Defense Appendix →</button>
+            <button class="btn secondary small" type="button" onclick="activateTab('dossier')">Verification Report →</button>
             ${uniqueFiles.map((f) => `<button class="btn ghost small" type="button" onclick='previewFile(${JSON.stringify(f)}, ${JSON.stringify(f)})'>Preview <code>${esc(f)}</code></button>`).join("")}
           </div>
         `;
@@ -1545,7 +1545,7 @@
       if (hubInfo.startOnHub) showHub(true);
       else await loadDossier();
       await pollAiStatus();
-      // Light 3s background watch so files dropped into .thesis-check/inbox/ auto-refresh the page
+      // Light 3s background watch so files dropped into .thesis-workbench/inbox/ auto-refresh the page
       if (!aiPollTimer) aiPollTimer = setInterval(pollAiStatus, 3000);
     })();
   </script>

@@ -16,7 +16,7 @@ export async function generateDossierMarkdown(projectDir) {
   lines.push(`- **Workflow Mode:** \`${manifest.mode}\``);
   lines.push(`- **Generated At:** ${new Date().toISOString()}`);
   lines.push(
-    `- **Verification Engine:** ${lastCheck?.engine ? `PubBug ${lastCheck.engine.pubbugVersion} (\`engine ${lastCheck.engine.engineHash}\`)` : "Not yet run (run \`thesis-check check\`)"}`,
+    `- **Verification Engine:** ${lastCheck?.engine ? `PubBug ${lastCheck.engine.pubbugVersion} (\`engine ${lastCheck.engine.engineHash}\`)` : "Not yet run (run \`thesis-workbench check\`)"}`,
   );
   lines.push(
     `- **Privacy Boundary:** 100% local execution (\`allow_network: false\`); unpublished text never transmitted to \`pubbug.org\`.`,

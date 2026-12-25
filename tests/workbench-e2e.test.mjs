@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { exportDossier } from "../src/dossier.mjs";
 import { runAutonomousGeminiAnalysis } from "../src/ai-runner.mjs";
 import { createProjectFromUrl, discoverPdfFromHtml } from "../src/hub.mjs";
-import { importVibeMathStudy, initProject, loadManifest, saveManifest } from "../src/manifest.mjs";
+import { importReplicationPlan, initProject, loadManifest, saveManifest } from "../src/manifest.mjs";
 import {
   getProjectStatus,
   runChecks,
@@ -329,7 +329,7 @@ test("monolithic dissertation init + per-chapter --chapter filtering via PubBug 
   }
 });
 
-test("importVibeMathStudy converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml to thesis.yaml", async () => {
+test("importReplicationPlan converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml to thesis.yaml", async () => {
   const dir = makeTempDir("thesis-wb-vm-");
   try {
     fs.writeFileSync(
@@ -369,7 +369,7 @@ test("importVibeMathStudy converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yaml 
       "utf8",
     );
 
-    const imported = await importVibeMathStudy(dir);
+    const imported = await importReplicationPlan(dir);
     assert.equal(imported.manifest.mode, "external_replication");
     assert.equal(imported.manifest.chapters.length, 2);
     assert.equal(imported.manifest.chapters[0].status, "verified");
@@ -416,7 +416,7 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.equal(hubRes.statusCode, 200);
     const hubJson = JSON.parse(hubRes.body);
     assert.equal(hubJson.startOnHub, true);
-    assert.ok(hubJson.projects.some((p) => /Abbott \(2010\)/i.test(p.title)));
+    assert.ok(hubJson.projects.some((p) => /Explore an Example Dissertation/i.test(p.title)));
 
     // Simulate drag-and-drop file upload over /api/hub/upload
     const draftBytes = Buffer.from(
@@ -456,7 +456,7 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.equal(promptRes.statusCode, 200);
     const promptJson = JSON.parse(promptRes.body);
     assert.match(promptJson.prompt, /THESIS_WORKBENCH_BUNDLE_V1/);
-    assert.match(promptJson.prompt, /thesis-check apply/);
+    assert.match(promptJson.prompt, /thesis-workbench apply/);
     assert.match(promptJson.prompt, /Hypothesis 1/);
 
     const geminiReply = [
@@ -562,11 +562,11 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "auto_check.R")));
     assert.match(autoRes.dossierMarkdown, /dis-auto-gemini/);
 
-    // Copy-Prompt client route + automatic .thesis-check/inbox/ drop-in sync
+    // Copy-Prompt client route + automatic .thesis-workbench/inbox/ drop-in sync
     const cpRes = await invokeHandler(handler, "GET", "/api/ai/client-prompt");
     assert.equal(cpRes.statusCode, 200);
     const cpJson = JSON.parse(cpRes.body);
-    assert.match(cpJson.prompt, /\.thesis-check\/inbox\/analysis-bundle\.json/);
+    assert.match(cpJson.prompt, /\.thesis-workbench\/inbox\/analysis-bundle\.json/);
     assert.ok(fs.existsSync(cpJson.inboxDir));
 
     fs.writeFileSync(
@@ -585,8 +585,8 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.match(stJson.run.summary, /External client dropped analysis bundle/);
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "external_client.R")));
     assert.equal(fs.existsSync(path.join(cpJson.inboxDir, "analysis-bundle.json")), false);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-check", "ai-run.json")), true);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-check", "ai-last-output.md")), true);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench", "ai-run.json")), true);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench", "ai-last-output.md")), true);
 
     const lastOutRes = await invokeHandler(handler, "GET", "/api/ai/last-output");
     assert.equal(lastOutRes.statusCode, 200);
@@ -598,7 +598,7 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     // Dismissing a completed/errored AI run clears both server memory and persisted ai-run.json
     const dismissRes = await invokeHandler(handler, "POST", "/api/ai/dismiss");
     assert.equal(dismissRes.statusCode, 200);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-check", "ai-run.json")), false);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench", "ai-run.json")), false);
     const afterDismissRes = await invokeHandler(handler, "GET", "/api/ai/run-status");
     assert.equal(afterDismissRes.statusCode, 200);
     assert.equal(JSON.parse(afterDismissRes.body).run, null);
@@ -606,7 +606,7 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     // Clear project cache & delete local project cleanly (while blocking deletions outside workspaceDir)
     const clearRes = await invokeHandler(handler, "POST", "/api/clear-cache");
     assert.equal(clearRes.statusCode, 200);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-check")), false);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench")), false);
 
     const badDelRes = await invokeHandler(handler, "POST", "/api/hub/delete", {
       dir: path.join(REPO_ROOT, "examples", "abbott-2010"),
@@ -750,7 +750,7 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     const ccHtml = await invokeHandler(handler, "GET", "/api/export?format=codecheck-html&raw=1");
     assert.equal(ccHtml.statusCode, 200);
     assert.match(ccHtml.headers["Content-Type"], /text\/html/);
-    assert.match(ccHtml.body, /Defense Verification Certificate/i);
+    assert.match(ccHtml.body, /Verification Certificate/i);
 
     const ssde = await invokeHandler(handler, "GET", "/api/export?format=ssde-readme");
     assert.equal(ssde.statusCode, 200);

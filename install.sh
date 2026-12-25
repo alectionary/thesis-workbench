@@ -63,5 +63,5 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 else
   echo ""
   echo "Done! Launching Thesis Workbench locally at http://127.0.0.1:4321 ..."
-  node "$WORKBENCH_DIR/bin/thesis-check.mjs" app --port 4321 --open
+  node "$WORKBENCH_DIR/bin/thesis-workbench.mjs" app --port 4321 --open
 fi
