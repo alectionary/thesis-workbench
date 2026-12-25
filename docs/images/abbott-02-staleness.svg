@@ -1,126 +1,122 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="691" viewBox="0 0 1200 691">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="554" viewBox="0 0 1200 554">
   <style>
-    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    text { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
   </style>
-  <rect width="1200" height="691" fill="#f5f7fb"/>
-  <!-- Header -->
-  <rect x="0" y="0" width="1200" height="68" fill="#ffffff"/>
-  <line x1="0" y1="68" x2="1200" y2="68" stroke="#dfe5ef"/>
-  <rect x="36" y="16" width="36" height="36" rx="9" fill="#1d4ed8"/>
-  <text x="54" y="39" text-anchor="middle" font-size="14" font-weight="800" fill="#ffffff">TW</text>
-  <text x="84" y="32" font-size="16" font-weight="700" fill="#0f172a">Abbott (2010) — Constructing a Creative Self-Efficacy Inventory (UNL)</text>
-  <text x="84" y="50" font-size="12" fill="#526074">Mode: external_replication · Author: Daniel H. Abbott (2010) · Verified: 2/3</text>
-  <rect x="1010" y="18" width="154" height="32" rx="8" fill="#1d4ed8"/>
-  <text x="1087" y="39" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Check All Chapters</text>
+  <rect width="1200" height="554" fill="#fafafa"/>
 
-  <!-- Privacy banner -->
-  <rect x="36" y="80" width="1128" height="30" rx="8" fill="#eff6ff" stroke="#bfdbfe"/>
-  <text x="50" y="99" font-size="12" fill="#1e3a8a"><tspan font-weight="700">100% Local Verification Boundary:</tspan> Running on 127.0.0.1 · allow_network: false · PubBug 0.1.0 (8deb222739bac359) · 10 capabilities</text>
+  <!-- Minimal Header -->
+  <rect x="0" y="0" width="1200" height="58" fill="#ffffff"/>
+  <line x1="0" y1="58" x2="1200" y2="58" stroke="#e4e4e7"/>
+  <rect x="28" y="14" width="30" height="30" rx="8" fill="#111827"/>
+  <text x="43" y="34" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">TW</text>
+  <text x="70" y="34" font-size="14.5" font-weight="650" fill="#09090b">Abbott (2010) — Constructing a Creative Self-Effica…</text>
 
-  <!-- KPI cards -->
+  <!-- Runs on your laptop pill -->
+  <circle cx="578" cy="29" r="3.5" fill="#22c55e"/>
+  <text x="588" y="33" font-size="12" fill="#71717a">Runs on your laptop</text>
+
+  <!-- Header buttons -->
+  <text x="838" y="33" font-size="12.5" font-weight="500" fill="#71717a">Clear Cache</text>
+  <rect x="918" y="15" width="60" height="28" rx="7" fill="#ffffff" stroke="#e4e4e7"/>
+  <text x="948" y="33" text-anchor="middle" font-size="12.5" font-weight="600" fill="#09090b">Switch</text>
+  <rect x="986" y="15" width="76" height="28" rx="7" fill="#ffffff" stroke="#e4e4e7"/>
+  <text x="1024" y="33" text-anchor="middle" font-size="12.5" font-weight="600" fill="#09090b">Check All</text>
+  <rect x="1070" y="15" width="94" height="28" rx="7" fill="#2563eb"/>
+  <text x="1117" y="33" text-anchor="middle" font-size="12.5" font-weight="600" fill="#ffffff">Run with AI</text>
+
+  <!-- Subbar Tabs + Inline Summary -->
+  <line x1="36" y1="114" x2="1164" y2="114" stroke="#e4e4e7"/>
   
-        <rect x="36" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
-        <text x="50" y="143" font-size="10.5" font-weight="700" fill="#526074">CHAPTERS VERIFIED</text>
-        <text x="50" y="172" font-size="22" font-weight="800" fill="#0f172a">2 / 3</text>
-        <text x="50" y="189" font-size="11" fill="#526074">0 planned · 0 stale</text>
-      
-        <rect x="264" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
-        <text x="278" y="143" font-size="10.5" font-weight="700" fill="#526074">DETERMINISTIC FLAGS</text>
-        <text x="278" y="172" font-size="22" font-weight="800" fill="#15803d">0</text>
-        <text x="278" y="189" font-size="11" fill="#526074">0 cross-chapter N alert</text>
-      
-        <rect x="492" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
-        <text x="506" y="143" font-size="10.5" font-weight="700" fill="#526074">STALE EXHIBITS</text>
-        <text x="506" y="172" font-size="22" font-weight="800" fill="#15803d">0</text>
-        <text x="506" y="189" font-size="11" fill="#526074">Bound tables out of sync</text>
-      
-        <rect x="720" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
-        <text x="734" y="143" font-size="10.5" font-weight="700" fill="#526074">OPEN DISAGREEMENTS</text>
-        <text x="734" y="172" font-size="22" font-weight="800" fill="#b45309">1</text>
-        <text x="734" y="189" font-size="11" fill="#526074">2 blocker logged</text>
-      
-        <rect x="948" y="122" width="216" height="76" rx="10" fill="#ffffff" stroke="#dfe5ef"/>
-        <text x="962" y="143" font-size="10.5" font-weight="700" fill="#526074">INDEXED EXHIBITS</text>
-        <text x="962" y="172" font-size="22" font-weight="800" fill="#0f172a">0</text>
-        <text x="962" y="189" font-size="11" fill="#526074">2 statements · 0 seeds</text>
-      
-
-  <!-- Tabs -->
-  <line x1="36" y1="239" x2="1164" y2="239" stroke="#dfe5ef"/>
-  
-        <text x="46" y="226" font-size="13" font-weight="600" fill="#526074">1. Chapters</text>
+        <text x="44" y="100" font-size="13.5" font-weight="600" fill="#71717a">1. Chapters</text>
+        <rect x="132.5" y="86" width="22" height="18" rx="9" fill="#f4f4f5"/>
+               <text x="143.5" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="#52525b">3</text>
         
       
-        <text x="169.8" y="226" font-size="13" font-weight="700" fill="#1d4ed8">2. Staleness &amp; Compute</text>
-        <rect x="159.8" y="236" width="197.6" height="3" rx="1.5" fill="#1d4ed8"/>
+        <text x="181.6" y="100" font-size="13.5" font-weight="600" fill="#09090b">2. Data &amp; Tables</text>
+        <rect x="307.6" y="86" width="22" height="18" rx="9" fill="#f4f4f5"/>
+               <text x="318.6" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="#52525b">0</text>
+        <rect x="173.6" y="112" width="163.6" height="2.5" rx="1.25" fill="#2563eb"/>
       
-        <text x="379.4" y="226" font-size="13" font-weight="600" fill="#526074">3. Issues, Disagreements &amp; Blockers</text>
+        <text x="357.2" y="100" font-size="13.5" font-weight="600" fill="#71717a">3. Issues &amp; Triage</text>
+        <rect x="498.2" y="86" width="22" height="18" rx="9" fill="#fee2e2"/>
+               <text x="509.2" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">2</text>
         
       
-        <text x="690.4" y="226" font-size="13" font-weight="600" fill="#526074">4. Defense Dossier</text>
+        <text x="548" y="100" font-size="13.5" font-weight="600" fill="#71717a">4. Verification Report</text>
+        
         
       
+  <text x="820" y="100" font-size="12.5" fill="#71717a"><tspan font-weight="700" fill="#09090b">2/3</tspan> Verified</text><text x="912" y="100" font-size="12.5" fill="#71717a"><tspan font-weight="700" fill="#15803d">0</tspan> Flags</text><text x="1004" y="100" font-size="12.5" fill="#71717a"><tspan font-weight="700" fill="#15803d">0</tspan> Outdated</text><text x="1096" y="100" font-size="12.5" fill="#71717a"><tspan font-weight="700" fill="#b45309">2</tspan> Review</text>
 
   <!-- Body -->
   
-    <text x="36" y="274" font-size="15" font-weight="700" fill="#0f172a">Exhibit-to-Output Freshness Bindings</text>
-    <rect x="36" y="286" width="1128" height="234" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
-    <rect x="36" y="286" width="1128" height="32" rx="12" fill="#f1f5f9"/>
-    <text x="52" y="307" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
-    <text x="236" y="307" font-size="11" font-weight="700" fill="#526074">EXHIBIT</text>
-    <text x="498" y="307" font-size="11" font-weight="700" fill="#526074">STATE</text>
-    <text x="590" y="307" font-size="11" font-weight="700" fill="#526074">OUTPUT FILES</text>
-    <text x="860" y="307" font-size="11" font-weight="700" fill="#526074">PINNED VS CURRENT SHA-256</text>
+    <text x="36" y="150" font-size="15" font-weight="650" fill="#09090b">Tables &amp; Data Files</text>
+    <text x="1164" y="150" text-anchor="end" font-size="12.5" fill="#71717a">Alerts you automatically if a data file changes after you verified a chapter.</text>
+    <rect x="36" y="162" width="1128" height="216" rx="12" fill="#ffffff" stroke="#e4e4e7"/>
+    <rect x="36" y="162" width="1128" height="32" rx="12" fill="#f4f4f5"/>
+    <text x="52" y="182" font-size="11" font-weight="650" fill="#71717a">CHAPTER</text>
+    <text x="220" y="182" font-size="11" font-weight="650" fill="#71717a">TABLE / FIGURE</text>
+    <text x="498" y="182" font-size="11" font-weight="650" fill="#71717a">STATUS</text>
+    <text x="630" y="182" font-size="11" font-weight="650" fill="#71717a">DATA FILE</text>
+    <text x="890" y="182" font-size="11" font-weight="650" fill="#71717a">VERSION</text>
     
-        <text x="52" y="342" font-size="12" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="236" y="342" font-size="12.5" font-weight="700" fill="#0f172a">Appendix J Nine-Model Compari…</text>
-        <rect x="492" y="327" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="531" y="342" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="590" y="342" font-size="11.5" class="mono" fill="#0f172a">outputs/comparison.csv</text>
-        <text x="860" y="338" font-size="11" class="mono" fill="#526074">Pinned: 173c644cf29c7…</text>
-        <text x="860" y="354" font-size="11" class="mono" fill="#15803d">Current: 173c644cf29c7…</text>
+        <text x="52" y="216" font-size="12" class="mono" fill="#09090b">ch3-cfa-models</text>
+        <text x="220" y="216" font-size="12.5" font-weight="600" fill="#09090b">Appendix J Nine-Model Comparison</text>
+        <rect x="498" y="201" width="88" height="22" rx="11" fill="#dcfce7"/>
+        <text x="542" y="216" text-anchor="middle" font-size="11" font-weight="600" fill="#15803d">Up to date</text>
+        <text x="630" y="216" font-size="12" class="mono" fill="#09090b">outputs/comparison.csv</text>
+        <text x="890" y="216" font-size="11.5" class="mono" fill="#71717a">173c644c</text>
+        <rect x="1080" y="200" width="68" height="24" rx="6" fill="#ffffff" stroke="#e4e4e7"/>
+        <text x="1114" y="216" text-anchor="middle" font-size="11.5" font-weight="600" fill="#09090b">Preview</text>
       
-        <text x="52" y="390" font-size="12" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="236" y="390" font-size="12.5" font-weight="700" fill="#0f172a">Table 3.2 Matrix Diagnostics …</text>
-        <rect x="492" y="375" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="531" y="390" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="590" y="390" font-size="11.5" class="mono" fill="#0f172a">outputs/matrix_checks.csv</text>
-        <text x="860" y="386" font-size="11" class="mono" fill="#526074">Pinned: 8ddbd6302e603…</text>
-        <text x="860" y="402" font-size="11" class="mono" fill="#15803d">Current: 8ddbd6302e603…</text>
+        <text x="52" y="260" font-size="12" class="mono" fill="#09090b">ch3-cfa-models</text>
+        <text x="220" y="260" font-size="12.5" font-weight="600" fill="#09090b">Table 3.2 Matrix Diagnostics (KMO…</text>
+        <rect x="498" y="245" width="88" height="22" rx="11" fill="#dcfce7"/>
+        <text x="542" y="260" text-anchor="middle" font-size="11" font-weight="600" fill="#15803d">Up to date</text>
+        <text x="630" y="260" font-size="12" class="mono" fill="#09090b">outputs/matrix_checks.csv</text>
+        <text x="890" y="260" font-size="11.5" class="mono" fill="#71717a">8ddbd630</text>
+        <rect x="1080" y="244" width="68" height="24" rx="6" fill="#ffffff" stroke="#e4e4e7"/>
+        <text x="1114" y="260" text-anchor="middle" font-size="11.5" font-weight="600" fill="#09090b">Preview</text>
       
-        <text x="52" y="438" font-size="12" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="236" y="438" font-size="12.5" font-weight="700" fill="#0f172a">Satorra-Bentler Scaled Differ…</text>
-        <rect x="492" y="423" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="531" y="438" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="590" y="438" font-size="11.5" class="mono" fill="#0f172a">outputs/satorra_printed.csv</text>
-        <text x="860" y="434" font-size="11" class="mono" fill="#526074">Pinned: a2021e06de1f9…</text>
-        <text x="860" y="450" font-size="11" class="mono" fill="#15803d">Current: a2021e06de1f9…</text>
+        <text x="52" y="304" font-size="12" class="mono" fill="#09090b">ch3-cfa-models</text>
+        <text x="220" y="304" font-size="12.5" font-weight="600" fill="#09090b">Satorra-Bentler Scaled Difference…</text>
+        <rect x="498" y="289" width="88" height="22" rx="11" fill="#dcfce7"/>
+        <text x="542" y="304" text-anchor="middle" font-size="11" font-weight="600" fill="#15803d">Up to date</text>
+        <text x="630" y="304" font-size="12" class="mono" fill="#09090b">outputs/satorra_printed.csv</text>
+        <text x="890" y="304" font-size="11.5" class="mono" fill="#71717a">a2021e06</text>
+        <rect x="1080" y="288" width="68" height="24" rx="6" fill="#ffffff" stroke="#e4e4e7"/>
+        <text x="1114" y="304" text-anchor="middle" font-size="11.5" font-weight="600" fill="#09090b">Preview</text>
       
-        <text x="52" y="486" font-size="12" class="mono" fill="#0f172a">ch4-rivals-validity</text>
-        <text x="236" y="486" font-size="12.5" font-weight="700" fill="#0f172a">Rival Model AIC Parsimony Ran…</text>
-        <rect x="492" y="471" width="78" height="22" rx="11" fill="#dcfce7"/>
-        <text x="531" y="486" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">IN_SYNC</text>
-        <text x="590" y="486" font-size="11.5" class="mono" fill="#0f172a">outputs/comparison.csv</text>
-        <text x="860" y="482" font-size="11" class="mono" fill="#526074">Pinned: 173c644cf29c7…</text>
-        <text x="860" y="498" font-size="11" class="mono" fill="#15803d">Current: 173c644cf29c7…</text>
+        <text x="52" y="348" font-size="12" class="mono" fill="#09090b">ch4-rivals-validity</text>
+        <text x="220" y="348" font-size="12.5" font-weight="600" fill="#09090b">Rival Model AIC Parsimony Ranking</text>
+        <rect x="498" y="333" width="88" height="22" rx="11" fill="#dcfce7"/>
+        <text x="542" y="348" text-anchor="middle" font-size="11" font-weight="600" fill="#15803d">Up to date</text>
+        <text x="630" y="348" font-size="12" class="mono" fill="#09090b">outputs/comparison.csv</text>
+        <text x="890" y="348" font-size="11.5" class="mono" fill="#71717a">173c644c</text>
+        <rect x="1080" y="332" width="68" height="24" rx="6" fill="#ffffff" stroke="#e4e4e7"/>
+        <text x="1114" y="348" text-anchor="middle" font-size="11.5" font-weight="600" fill="#09090b">Preview</text>
       
 
-    <text x="36" y="564" font-size="15" font-weight="700" fill="#0f172a">Declared Compute &amp; Simulation Jobs</text>
-    <rect x="36" y="576" width="1128" height="92" rx="12" fill="#ffffff" stroke="#dfe5ef"/>
-    <rect x="36" y="576" width="1128" height="32" rx="12" fill="#f1f5f9"/>
-    <text x="52" y="597" font-size="11" font-weight="700" fill="#526074">JOB ID</text>
-    <text x="236" y="597" font-size="11" font-weight="700" fill="#526074">CHAPTER</text>
-    <text x="450" y="597" font-size="11" font-weight="700" fill="#526074">COVERAGE</text>
-    <text x="590" y="597" font-size="11" font-weight="700" fill="#526074">COMMAND</text>
-    <text x="920" y="597" font-size="11" font-weight="700" fill="#526074">STATUS</text>
+    <text x="36" y="416" font-size="15" font-weight="650" fill="#09090b">Analysis Scripts</text>
+    <rect x="36" y="430" width="1128" height="88" rx="12" fill="#ffffff" stroke="#e4e4e7"/>
+    <rect x="36" y="430" width="1128" height="32" rx="12" fill="#f4f4f5"/>
+    <text x="52" y="450" font-size="11" font-weight="650" fill="#71717a">SCRIPT</text>
+    <text x="220" y="450" font-size="11" font-weight="650" fill="#71717a">CHAPTER</text>
+    <text x="410" y="450" font-size="11" font-weight="650" fill="#71717a">MODELS</text>
+    <text x="500" y="450" font-size="11" font-weight="650" fill="#71717a">COMMAND</text>
+    <text x="860" y="450" font-size="11" font-weight="650" fill="#71717a">LAST RUN</text>
     
-        <text x="52" y="628" font-size="12.5" class="mono" fill="#0f172a">fit-models-r</text>
-        <text x="236" y="628" font-size="12.5" class="mono" fill="#0f172a">ch3-cfa-models</text>
-        <text x="450" y="628" font-size="13" font-weight="700" fill="#15803d">9 of 9</text>
-        <text x="590" y="628" font-size="12" class="mono" fill="#0f172a">Rscript simulation/fit_models.R out</text>
-        <text x="920" y="628" font-size="12" fill="#526074">Run with --approve</text>
+        <text x="52" y="488" font-size="12" class="mono" fill="#09090b">verify-printed-py</text>
+        <text x="220" y="488" font-size="12" class="mono" fill="#09090b">ch3-cfa-models</text>
+        <text x="410" y="488" font-size="12.5" font-weight="650" fill="#15803d">9/9</text>
+        <text x="500" y="488" font-size="11.5" class="mono" fill="#09090b">python3 simulation/verify_printed_checks.…</text>
+        <text x="860" y="488" font-size="12" fill="#71717a">2026-12-25 (OK)</text>
+        <rect x="1010" y="472" width="64" height="24" rx="6" fill="#ffffff" stroke="#e4e4e7"/>
+        <text x="1042" y="488" text-anchor="middle" font-size="11.5" font-weight="600" fill="#09090b">Preview</text>
+        <rect x="1082" y="472" width="64" height="24" rx="6" fill="#ffffff" stroke="#e4e4e7"/>
+        <text x="1114" y="488" text-anchor="middle" font-size="11.5" font-weight="600" fill="#09090b">Run</text>
       
   
 </svg>
