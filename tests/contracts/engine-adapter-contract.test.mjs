@@ -253,6 +253,14 @@ function registerEngineContractSuite(suiteName, createAdapter, { skipReason = nu
     }
 
     await withTempDir("thesis-wb-contract-pr162-", async (dir) => {
+      // 0. Live CLI offline-lock enforcement: remote command must fail closed under PUBBUG_OFFLINE_ONLY=1
+      if (typeof adapter.runCli === "function") {
+        await assert.rejects(
+          () => adapter.runCli(["audit", "10.1000/test"]),
+          /PUBBUG_OFFLINE_ONLY=1 blocked remote network request/i,
+        );
+      }
+
       // 1. Julia (.jl) pre-split leakage audit via verifyPath
       const jlPath = join(dir, "analysis.jl");
       writeFileSync(

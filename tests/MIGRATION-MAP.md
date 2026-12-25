@@ -2,7 +2,7 @@
 
 This test suite is organized into **4 explicit migration tiers** so that every test protects `thesis-workbench` against regressions today *and* gives an unambiguous signal if/when `thesis-workbench` is migrated into production [`dnncha/pubbug`](https://github.com/dnncha/pubbug).
 
-Both `thesis-workbench` and production `pubbug` use Node's built-in `node:test` + `node:assert/strict` runner (Node `>= 22`).
+Both `thesis-workbench` and production `pubbug` use Node's built-in `node:test` + `node:assert/strict` runner (Node `>= 22`, invoked via `scripts/run-tests.mjs` so directory expansion works identically on Node 22 LTS, Node 24+, macOS, Linux, and Windows).
 
 ---
 
@@ -76,10 +76,10 @@ The following non-breaking optional parameters decouple core logic from host/sub
 
 ---
 
-## 4. Known Production `pubbug` Alignment Notes
+## 4. Production `pubbug` Alignment Status
 
-Items to coordinate with the `pubbug` maintainer when migrating:
+All three upstream seam items discovered during stratification are implemented in [`dnncha/pubbug` PR #162](https://github.com/dnncha/pubbug/pull/162) and automatically verified via capability-gated contract tests in `tests/contracts/engine-adapter-contract.test.mjs`:
 
-1. **`PUBBUG_OFFLINE_ONLY=1` enforcement in `pubbug/bin/pubbug.mjs`:** `thesis-workbench` sets `PUBBUG_OFFLINE_ONLY=1` and strips `PUBBUG_API_URL`/`PAPERCVE_API_URL`. All currently invoked subcommands (`version`, `dissertation`, `verify`) execute offline, but `pubbug/bin/pubbug.mjs` should also honor `PUBBUG_OFFLINE_ONLY=1` as a hard guard blocking any future remote `fetch()` fallback.
-2. **Julia (`.jl`) supplement coverage in `pubbug/src/lib/local-dossier.ts`:** `thesis-workbench` classifies `.jl` as a supplement and runs `verifyPath`, while `LOCAL_DOSSIER_EXTENSIONS` currently omits `.jl`.
-3. **Two-Hypothesis side naming (`draft` vs `source`) and draft ergonomics:** `thesis-workbench` supports both `author_draft` (ergonomic manual triage in UI, strict rubric on AI bundles) and `external_replication` (strict Two-Hypothesis validation everywhere, normalizing `source` → `draft`). Preserve both modes on migration.
+1. **`PUBBUG_OFFLINE_ONLY=1` enforcement in `pubbug/bin/pubbug.mjs`:** Fails closed on remote CLI commands (`audit`, `lookup`, `screen-citations`, `code-audit <url>`, `ideas`, `compute`) and advertises `"offline-lock"` in `version --json` `capabilities`.
+2. **Julia (`.jl`) supplement & code auditing in `pubbug/src/lib/local-dossier.ts` & `julia-code-audit.ts`:** Adds `".jl"` to `LOCAL_DOSSIER_EXTENSIONS` and runs static leakage/reproducibility checks via `pubbug verify <file.jl> --ci`.
+3. **Two-Hypothesis `author_draft` vs `external_replication` modes in `dissertation-inventory.ts` & `bin/dissertation.mjs`:** Adds `--mode author_draft|external_replication` and normalizes workbench `hypotheses` records (`ours`/`check` + `draft`/`source`) while preserving strict gating on closed, AI-assisted, and `external_replication` entries.
