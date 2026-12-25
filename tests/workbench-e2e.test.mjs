@@ -22,9 +22,10 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 function resolveTestPubBugBin() {
   const candidates = [
     process.env.PUBBUG_BIN,
+    path.resolve(REPO_ROOT, "..", "pubbug", "bin", "pubbug.mjs"),
+    path.resolve(REPO_ROOT, "..", "dnncha-pubbug", "bin", "pubbug.mjs"),
     path.resolve(REPO_ROOT, "..", "alectionary-pubbug-fork-main", "bin", "pubbug.mjs"),
     path.resolve(REPO_ROOT, "..", "alectionary-pubbug-engine-seam", "bin", "pubbug.mjs"),
-    path.resolve(REPO_ROOT, "..", "pubbug", "bin", "pubbug.mjs"),
     path.resolve(REPO_ROOT, "..", "alectionary-pubbug", "bin", "pubbug.mjs"),
   ].filter(Boolean);
   for (const c of candidates) {

@@ -27,21 +27,24 @@ $projectsDir = Join-Path $installRoot "projects"
 
 New-Item -ItemType Directory -Force -Path $projectsDir | Out-Null
 
-function Install-Repo($repoName, $destDir) {
+function Install-Repo($repoSlug, $destDir) {
+    $repoName = ($repoSlug -split "/")[-1]
     $gitCmd = Get-Command git -ErrorAction SilentlyContinue
     if ((Test-Path (Join-Path $destDir ".git")) -and $gitCmd) {
-        Write-Host "Updating $repoName..."
-        & git -C $destDir pull --ff-only | Out-Null
+        Write-Host "Updating $repoSlug..."
+        & git -C $destDir remote set-url origin "https://github.com/$repoSlug.git" | Out-Null
+        & git -C $destDir fetch --depth 1 origin main | Out-Null
+        & git -C $destDir pull --ff-only origin main | Out-Null
         return
     }
     if ($gitCmd) {
-        Write-Host "Downloading $repoName..."
+        Write-Host "Downloading $repoSlug..."
         if (Test-Path $destDir) { Remove-Item -Recurse -Force $destDir }
-        & git clone --depth 1 "https://github.com/alectionary/$repoName.git" $destDir | Out-Null
+        & git clone --depth 1 "https://github.com/$repoSlug.git" $destDir | Out-Null
     } else {
-        Write-Host "Downloading $repoName ZIP (git not required)..."
+        Write-Host "Downloading $repoSlug ZIP (git not required)..."
         $zipPath = Join-Path $env:TEMP "$repoName-main.zip"
-        Invoke-WebRequest -Uri "https://github.com/alectionary/$repoName/archive/refs/heads/main.zip" -OutFile $zipPath
+        Invoke-WebRequest -Uri "https://github.com/$repoSlug/archive/refs/heads/main.zip" -OutFile $zipPath
         if (Test-Path $destDir) { Remove-Item -Recurse -Force $destDir }
         Expand-Archive -Path $zipPath -DestinationPath $installRoot -Force
         Move-Item -Path (Join-Path $installRoot "$repoName-main") -Destination $destDir
@@ -49,8 +52,13 @@ function Install-Repo($repoName, $destDir) {
     }
 }
 
-Install-Repo "pubbug" $pubbugDir
-Install-Repo "thesis-workbench" $workbenchDir
+Install-Repo "dnncha/pubbug" $pubbugDir
+Install-Repo "alectionary/thesis-workbench" $workbenchDir
+
+if (-not (Test-Path (Join-Path $pubbugDir "node_modules\typescript"))) {
+    Write-Host "Installing PubBug engine dependencies..."
+    & npm --prefix $pubbugDir install --no-audit --no-fund | Out-Null
+}
 
 # Create clean Windows launcher that opens built-in Microsoft Edge in standalone desktop --app mode
 $psLauncher = Join-Path $installRoot "Launch-ThesisWorkbench.ps1"

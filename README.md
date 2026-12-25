@@ -75,7 +75,7 @@ node /path/to/thesis-workbench/bin/thesis-workbench.mjs import-plan /path/to/stu
 
 ## How It Works
 
-- **PubBug (Statistical Engine):** Runs automatic checks on test statistics, p-values, percentages, tables, spreadsheets, correlation matrices, and analysis scripts right on your machine.
+- **[PubBug](https://github.com/dnncha/pubbug/) (Statistical Engine):** Runs automatic checks on test statistics, p-values, percentages, tables, spreadsheets, correlation matrices, and analysis scripts right on your machine.
 - **Thesis Workbench (Workspace & UI):** Organizes chapters, tracks when script changes make a table outdated, connects to your AI assistant for deeper investigation, and exports clean Verification Reports.
 
 ## License

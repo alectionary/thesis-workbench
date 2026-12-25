@@ -30,29 +30,37 @@ fi
 mkdir -p "$INSTALL_ROOT/projects"
 
 download_repo() {
-  local repo="$1"
+  local repo_slug="$1"
   local dest="$2"
+  local repo_name="${repo_slug##*/}"
   if [[ -d "$dest/.git" ]] && command -v git >/dev/null 2>&1; then
-    echo "Updating $repo..."
-    git -C "$dest" pull --ff-only >/dev/null 2>&1 || true
+    echo "Updating $repo_slug..."
+    git -C "$dest" remote set-url origin "https://github.com/$repo_slug.git" >/dev/null 2>&1 || true
+    git -C "$dest" fetch --depth 1 origin main >/dev/null 2>&1 || true
+    git -C "$dest" pull --ff-only origin main >/dev/null 2>&1 || true
   elif command -v git >/dev/null 2>&1; then
-    echo "Downloading $repo..."
+    echo "Downloading $repo_slug..."
     rm -rf "$dest"
-    git clone --depth 1 "https://github.com/alectionary/$repo.git" "$dest" >/dev/null
+    git clone --depth 1 "https://github.com/$repo_slug.git" "$dest" >/dev/null
   else
-    echo "Downloading $repo archive (git not required)..."
+    echo "Downloading $repo_slug archive (git not required)..."
     local tmpzip
-    tmpzip="$(mktemp -t "${repo}.XXXXXX.zip")"
-    curl -fsSL "https://github.com/alectionary/$repo/archive/refs/heads/main.zip" -o "$tmpzip"
+    tmpzip="$(mktemp -t "${repo_name}.XXXXXX.zip")"
+    curl -fsSL "https://github.com/$repo_slug/archive/refs/heads/main.zip" -o "$tmpzip"
     rm -rf "$dest"
     unzip -q "$tmpzip" -d "$INSTALL_ROOT"
-    mv "$INSTALL_ROOT/${repo}-main" "$dest"
+    mv "$INSTALL_ROOT/${repo_name}-main" "$dest"
     rm -f "$tmpzip"
   fi
 }
 
-download_repo "pubbug" "$PUBBUG_DIR"
-download_repo "thesis-workbench" "$WORKBENCH_DIR"
+download_repo "dnncha/pubbug" "$PUBBUG_DIR"
+download_repo "alectionary/thesis-workbench" "$WORKBENCH_DIR"
+
+if [[ ! -d "$PUBBUG_DIR/node_modules/typescript" ]]; then
+  echo "Installing PubBug engine dependencies..."
+  npm --prefix "$PUBBUG_DIR" install --no-audit --no-fund >/dev/null
+fi
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
   bash "$WORKBENCH_DIR/desktop/macos/build-mac-app.sh" "$HOME/Applications"

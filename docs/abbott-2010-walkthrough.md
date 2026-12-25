@@ -31,7 +31,7 @@ Abbott (2010) is a classic mixed-methods psychometrics dissertation:
 
 ### Step 1 — Run the Local Check & Launch the Workbench (30 Seconds)
 
-From the root of `thesis-workbench` (with a local checkout of `alectionary/pubbug` beside it, or `PUBBUG_BIN` set):
+From the root of `thesis-workbench` (with a local checkout of [`dnncha/pubbug`](https://github.com/dnncha/pubbug/) beside it, or `PUBBUG_BIN` set):
 
 ```bash
 # 1. Inspect chapter statuses, exhibit hashes, blockers, and disagreements
