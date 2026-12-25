@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Thesis Workbench — Local-First Dissertation Verification &amp; Replication</title>
-  <meta name="description" content="A local-first dissertation verification and replication workbench powered by local PubBug. Keep unpublished drafts on 127.0.0.1 while checking chapters, exhibit staleness, and statistical claims." />
-  <meta property="og:title" content="Thesis Workbench — Local-First Dissertation Verification" />
-  <meta property="og:description" content="Verify chapters, track exhibit staleness, triage disagreements, and export a Verification Report — with core deterministic checks running locally on 127.0.0.1." />
+  <title>Thesis Workbench — Check Your Dissertation Before You Submit</title>
+  <meta name="description" content="Verify every chapter of your dissertation in one place. Check statistics and tables automatically, spot outdated tables when scripts change, and run deeper checks with your AI assistant." />
+  <meta property="og:title" content="Thesis Workbench — Check Your Dissertation Before You Submit" />
+  <meta property="og:description" content="Check statistics, catch outdated tables, investigate discrepancies with one-click AI analysis, and export a clean Verification Report." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://thesisworkbench.org/" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23111827'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='-apple-system,sans-serif' font-weight='700' font-size='14'>TW</text></svg>" />
@@ -506,13 +506,13 @@
           <span class="logo">TW</span>
           <span>Thesis Workbench</span>
         </a>
-        <span class="offline-pill"><span class="offline-dot"></span>Local-First · 127.0.0.1</span>
+        <span class="offline-pill"><span class="offline-dot"></span>Free · Mac &amp; Windows</span>
       </div>
       <nav class="nav-links" aria-label="Primary">
         <a class="hide-sm" href="#install">Install</a>
-        <a class="hide-sm" href="#preview">UI Preview</a>
+        <a class="hide-sm" href="#preview">Preview</a>
         <a class="hide-sm" href="#walkthrough">Example</a>
-        <a class="hide-sm" href="#architecture">Architecture</a>
+        <a class="hide-sm" href="#architecture">How It Works</a>
         <a class="btn small" href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">GitHub &rarr;</a>
       </nav>
     </div>
@@ -522,11 +522,10 @@
     <!-- Hero -->
     <section class="hero">
       <div class="container">
-        <div class="eyebrow">Open Source · MIT License · Powered by Local PubBug</div>
-        <h1>Verify your dissertation locally before you share it.</h1>
+        <div class="eyebrow">Free &amp; Open Source · Mac &amp; Windows</div>
+        <h1>Catch errors in your dissertation before anyone else does.</h1>
         <p class="lead">
-          <strong>Thesis Workbench</strong> (<code>thesis-workbench</code>) is a local-first dissertation verification and replication workbench.
-          Track per-chapter SHA-256 freshness, catch stale tables when scripts change, triage disagreements with two-hypothesis discipline, and export a shareable Verification Report — with core deterministic checks running locally on your machine.
+          Thesis Workbench helps you verify every chapter of your dissertation in one place. Check statistics and tables automatically, get alerted when an analysis script changes an output table, run deeper checks with your AI assistant in one click, and export a clean Verification Report.
         </p>
         <div class="hero-actions">
           <a class="btn" href="#install">One-Line Install (Mac &amp; Windows)</a>
@@ -534,10 +533,10 @@
           <a class="btn secondary" href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">View Repository</a>
         </div>
         <div class="privacy-strip">
-          <span><span class="offline-dot"></span><strong>Privacy Guarantee:</strong></span>
-          <span><code>allow_network: false</code></span>
-          <span>Binds strictly to <code>127.0.0.1</code></span>
-          <span><strong>$0</strong> &mdash; No AI subscription required</span>
+          <span><span class="offline-dot"></span><strong>Runs on your laptop</strong></span>
+          <span>Built-in statistical checks</span>
+          <span>One-click AI analysis (Gemini, Claude, Codex)</span>
+          <span>Free &amp; open source</span>
         </div>
       </div>
     </section>
@@ -547,8 +546,8 @@
       <div class="container">
         <div class="section-head centered">
           <div class="section-label">Quick Install</div>
-          <h2>Zero command line after one paste</h2>
-          <p>Prerequisite: <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js 22+</a> (free installer). Git is optional. Installs local PubBug + Thesis Workbench and creates a double-clickable desktop app.</p>
+          <h2>One command to install, then just click the app</h2>
+          <p>Requires <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js 22+</a> (free download). Installs Thesis Workbench on your laptop and creates a double-clickable desktop app.</p>
         </div>
 
         <div class="install-card">
@@ -567,16 +566,16 @@
 
           <div class="install-notes">
             <div class="install-note">
-              <strong>1. Drag &amp; Drop Any Draft</strong>
-              Drop a dissertation <code>.pdf</code>, <code>.docx</code>, <code>.tex</code>, or Markdown chapter straight from Finder or File Explorer.
+              <strong>1. Drop Your Dissertation</strong>
+              Drag in a <code>.pdf</code>, Word <code>.docx</code>, LaTeX <code>.tex</code>, or Markdown chapter straight from Finder or File Explorer.
             </div>
             <div class="install-note">
-              <strong>2. Paste a Public Dissertation URL</strong>
-              Fetch a public thesis PDF locally once (such as DigitalCommons@UNL) and run all checks completely offline.
+              <strong>2. Check Automatically or With AI</strong>
+              Run instant statistical and table checks, then click <strong>Run with AI</strong> to investigate tricky numbers or draft verification scripts.
             </div>
             <div class="install-note">
               <strong>3. Explore an Example Dissertation</strong>
-              Launch the complete 9-model psychometrics <code>lavaan</code> refit with inline CSV previews and triage cards in one click.
+              Open the built-in psychometric example in one click to see factor model checks, page screenshots, and side-by-side notes in action.
             </div>
           </div>
         </div>
@@ -587,15 +586,15 @@
     <section id="preview">
       <div class="container">
         <div class="section-head">
-          <div class="section-label">Local 4-Tab Workspace</div>
+          <div class="section-label">4-Tab Workspace</div>
           <h2>Built for multi-month dissertations, not one-off uploads</h2>
-          <p>Switch between the bundled <strong>Example Dissertation</strong> psychometrics walkthrough and the <strong>In-Progress Draft</strong> demo to inspect all four tabs of the loopback UI.</p>
+          <p>Switch between the bundled <strong>Example Dissertation</strong> and the <strong>In-Progress Draft</strong> example to preview all four tabs.</p>
         </div>
 
         <div class="preview-shell">
           <div class="preview-bar">
             <div class="preview-tabs" role="tablist" aria-label="Workspace tabs">
-              <button class="preview-tab active" type="button" data-tab="01">1. Chapters &amp; Scope</button>
+              <button class="preview-tab active" type="button" data-tab="01">1. Chapters</button>
               <button class="preview-tab" type="button" data-tab="02">2. Data &amp; Tables</button>
               <button class="preview-tab" type="button" data-tab="03">3. Issues &amp; Triage</button>
               <button class="preview-tab" type="button" data-tab="04">4. Verification Report</button>
@@ -607,11 +606,11 @@
           </div>
 
           <div class="preview-stage">
-            <img id="preview-img" src="images/abbott-01-chapters.svg" alt="Thesis Workbench Chapters and Scope board" />
+            <img id="preview-img" src="images/abbott-01-chapters.svg" alt="Thesis Workbench Chapters board" />
           </div>
 
           <div class="preview-caption">
-            <div id="preview-desc"><strong>Chapters &amp; Scope:</strong> Tracks every chapter&rsquo;s verification status, cross-chapter sample-size (<code>N</code>) consistency, and honest scope accounting for qualitative chapters.</div>
+            <div id="preview-desc"><strong>Chapters:</strong> Tracks which chapters are verified, catches sample-size (<code>N</code>) mismatches across chapters, and accounts clearly for qualitative sections.</div>
             <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Read full walkthrough &rarr;</a>
           </div>
         </div>
@@ -622,35 +621,35 @@
     <section id="features">
       <div class="container">
         <div class="section-head">
-          <div class="section-label">Core Capabilities</div>
-          <h2>Deterministic checks with honest scientific triage</h2>
-          <p>Designed for graduate students verifying an in-progress thesis and faculty teaching quantitative methods or replication seminars.</p>
+          <div class="section-label">What It Helps You Do</div>
+          <h2>Fast automatic checks paired with one-click AI investigation</h2>
+          <p>Built for graduate students verifying their own thesis drafts or replicating published studies.</p>
         </div>
 
         <div class="grid">
           <div class="card">
-            <h3>Content-Addressed Chapter Caching</h3>
-            <p>Caches PubBug results per chapter keyed by <code>(chapter_hashes, pubbug_engine_hash)</code> so editing Chapter 4 never forces a full-dissertation re-audit.</p>
+            <h3>Fast Chapter-by-Chapter Checks</h3>
+            <p>Only re-checks chapters that actually changed, so revising Chapter 4 never forces you to re-run checks on the entire dissertation.</p>
           </div>
           <div class="card">
-            <h3>Exhibit-to-Output Staleness</h3>
-            <p>Pins manuscript tables and figures to generating CSV/script SHA-256 hashes. Re-running an R or Python job automatically flags stale exhibits until reconciled.</p>
+            <h3>Outdated Table Alerts</h3>
+            <p>Links each chapter table to the data file behind it. Re-run an R or Python script and immediately see which tables in your text need updating.</p>
           </div>
           <div class="card">
-            <h3>Two-Hypothesis Triage</h3>
-            <p>Every disagreement tests <strong>Hypothesis 1</strong> (our own estimator, transcription, or matrix-vs-raw-data boundary) before attributing an error to the manuscript.</p>
+            <h3>Fair, Two-Sided Discrepancy Checks</h3>
+            <p>When a number doesn&rsquo;t match, tests whether our own assumptions or software settings explain the difference before assuming an error in the text.</p>
           </div>
           <div class="card">
-            <h3>Sufficient-Statistics Rescues</h3>
-            <p>Missing raw data is not missing evidence. Refit CFA/SEM models directly from published correlation matrices and item SDs in <code>lavaan</code> or <code>OpenMx</code>.</p>
+            <h3>Verify Models Without Raw Data</h3>
+            <p>Don&rsquo;t have the original raw dataset? Refit factor models directly from printed correlation matrices and standard deviations in R.</p>
           </div>
           <div class="card">
-            <h3>Approved Compute Only</h3>
-            <p>Declared <code>jobs</code> in <code>thesis.yaml</code> never execute silently — scripts require explicit <code>--approve</code> and record reproducible run provenance.</p>
+            <h3>You Control Every Script</h3>
+            <p>Analysis scripts never run behind your back &mdash; you can preview the code, click <strong>Run</strong> when ready, and confirm results repeat cleanly.</p>
           </div>
           <div class="card">
-            <h3>Optional Local AI &amp; Guided Helper</h3>
-            <p>Core checks cost <strong>$0</strong> and run completely offline. Optionally auto-detects local CLI harnesses (Gemini CLI, Antigravity, Claude Code, Codex) or generates IRB-safe copy/paste prompts.</p>
+            <h3>One-Click AI Analysis</h3>
+            <p>Connect the AI assistant already on your computer (Gemini / Antigravity, Claude, or Codex) to check tables, write verification scripts, and update your report automatically.</p>
           </div>
         </div>
       </div>
@@ -661,9 +660,9 @@
       <div class="container">
         <div class="section-head">
           <div class="section-label">Explore an Example Dissertation</div>
-          <h2>Replicating a psychometric dissertation from sufficient statistics</h2>
+          <h2>See how a real psychometric dissertation checks out</h2>
           <p>
-            Refitting all 9 Appendix J CFA models from Table 3.2&rsquo;s <code>37 &times; 37</code> correlation matrix and SDs (<code>N = 296</code>, KMO = <code>0.925</code>) shows how Thesis Workbench separates exact matches, estimator boundaries, printed discrepancies, and transparent self-corrections.
+            Refitting all 9 Appendix J factor models from Table 3.2&rsquo;s printed correlation matrix and standard deviations (<code>N = 296</code>) shows how Thesis Workbench separates exact matches, expected software differences, genuine printed discrepancies, and clear notes.
           </p>
         </div>
 
@@ -671,10 +670,10 @@
           <table>
             <thead>
               <tr>
-                <th>Claim in Example Dissertation</th>
+                <th>Check in Example Dissertation</th>
                 <th>Printed</th>
                 <th>Refit (<code>lavaan</code> / <code>OpenMx</code>)</th>
-                <th>Verdict</th>
+                <th>Outcome</th>
               </tr>
             </thead>
             <tbody>
@@ -685,7 +684,7 @@
                 <td><span class="pill ok">Match</span></td>
               </tr>
               <tr>
-                <td>Refined model SRMR &amp; 5-model AIC parsimony ranking</td>
+                <td>Refined model SRMR &amp; 5-model AIC ranking</td>
                 <td>SRMR <code>.057</code> · AIC gap <code>235.09</code></td>
                 <td>SRMR <code>.0578</code> · Identical order (<code>234.12</code>)</td>
                 <td><span class="pill ok">Match</span></td>
@@ -694,19 +693,19 @@
                 <td>Refined model CFI &amp; RMSEA</td>
                 <td><code>.954</code> / <code>.046</code> (Mplus MLR, <em>c</em> = 1.463)</td>
                 <td><code>.939</code> / <code>.072</code> (Wishart ML)</td>
-                <td><span class="pill info">Explained Boundary</span></td>
+                <td><span class="pill info">Explained (Software Difference)</span></td>
               </tr>
               <tr>
                 <td>General-factor scaled difference (p. 131)</td>
                 <td>&chi;&sup2;(2) = <code>-21.803</code></td>
                 <td><code>+7.231</code> on <code>1 df</code> (documented formula)</td>
-                <td><span class="pill bad">Open Discrepancy</span></td>
+                <td><span class="pill bad">Needs Review</span></td>
               </tr>
               <tr>
                 <td>Initial vs. refined scaled difference (p. 130)</td>
                 <td>&chi;&sup2;(3) = <code>52.457</code></td>
                 <td><code>74.3889</code> via Satorra&ndash;Bentler (2001)</td>
-                <td><span class="pill warn">Self-Correction Logged</span></td>
+                <td><span class="pill warn">Note Corrected</span></td>
               </tr>
             </tbody>
           </table>
@@ -715,39 +714,39 @@
         <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;">
           <a class="btn small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Explore the Full Walkthrough &rarr;</a>
           <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/walkthrough.md" target="_blank" rel="noopener">In-Progress Draft Walkthrough</a>
-          <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">MIT Peer Projects</a>
+          <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">Related Open-Source Projects</a>
         </div>
       </div>
     </section>
 
-    <!-- Architecture Split -->
+    <!-- How It Works -->
     <section id="architecture">
       <div class="container">
         <div class="section-head">
-          <div class="section-label">Clean Architecture Seam</div>
-          <h2>One engine for math, one workbench for the thesis lifecycle</h2>
-          <p>Thesis Workbench never duplicates forensic detectors — it delegates all deterministic checks to local PubBug with remote endpoints stripped.</p>
+          <div class="section-label">How It Works</div>
+          <h2>Built-in statistical checks + a clean workspace for your dissertation</h2>
+          <p>Thesis Workbench pairs PubBug&rsquo;s automatic statistical checks with a chapter-by-chapter workspace and optional one-click AI analysis.</p>
         </div>
 
         <div class="split-grid">
           <div class="split-card">
-            <span class="pill info">Forensic Engine</span>
-            <h3>Local PubBug</h3>
+            <span class="pill info">Automatic Checker</span>
+            <h3>Built-in Statistical Checks</h3>
             <ul>
-              <li>Stateless deterministic detectors (<code>Statcheck</code>, <code>GRIM</code>, table &amp; spreadsheet checks)</li>
-              <li><code>dissertation inventory</code>, <code>audit --chapters</code>, <code>validate</code>, <code>verify --ci</code></li>
-              <li><code>matrix</code>, <code>reanalyze</code>, <code>digitize</code>, <code>revision</code>, <code>lean-audit</code>, <code>pdf-links</code></li>
-              <li>Runs strictly offline via <code>PUBBUG_BIN</code> with <code>allow_network: false</code></li>
+              <li>Checks test statistics, p-values, percentages, and sample sizes across chapters</li>
+              <li>Verifies spreadsheets, tables, and correlation matrices automatically</li>
+              <li>Scans analysis scripts for common portability and reproducibility issues</li>
+              <li>Runs right on your computer in seconds</li>
             </ul>
           </div>
           <div class="split-card">
-            <span class="pill ok">Orchestrator + UI</span>
+            <span class="pill ok">Workspace + AI</span>
             <h3>Thesis Workbench</h3>
             <ul>
-              <li>Living <code>thesis.yaml</code> manifest &amp; per-chapter SHA-256 verification cache</li>
-              <li>Exhibit-to-output staleness binding &amp; cross-chapter <code>N</code> rollup</li>
-              <li>Approved compute jobs, blocker decisions &amp; two-hypothesis disagreement ledger</li>
-              <li>Loopback <code>127.0.0.1</code> 4-tab UI, replication-plan importer &amp; Verification Report export</li>
+              <li>Tracks every chapter, data file, and analysis script in one clean dashboard</li>
+              <li>Flags outdated tables automatically whenever a script produces new numbers</li>
+              <li>Connects to your installed AI assistant (Gemini, Claude, Codex) in one click</li>
+              <li>Exports a clean Verification Report, Printable Certificate, or Replication README</li>
             </ul>
           </div>
         </div>
@@ -806,10 +805,10 @@
       });
 
       const CAPTIONS = {
-        "01": "<strong>Chapters &amp; Scope:</strong> Tracks every chapter&rsquo;s verification status, cross-chapter sample-size (<code>N</code>) consistency, and honest scope accounting for qualitative chapters.",
-        "02": "<strong>Staleness &amp; Compute:</strong> Cryptographically binds manuscript tables and figures to generating CSV outputs and approved compute jobs, flagging stale chapters immediately.",
-        "03": "<strong>Issues &amp; Blockers:</strong> Separates benign estimator boundaries from genuine printed discrepancies, logs software fallbacks, and records transparent self-corrections.",
-        "04": "<strong>Verification Report:</strong> Exports a clean, shareable <code>VERIFICATION-APPENDIX.md</code> (plus CODECHECK and SSDE artifacts) summarizing verified chapters, pinned hashes, and resolved triage items."
+        "01": "<strong>Chapters:</strong> Tracks which chapters are verified, catches sample-size (<code>N</code>) mismatches across chapters, and accounts clearly for qualitative sections.",
+        "02": "<strong>Data &amp; Tables:</strong> Links your tables and figures to the data files behind them and alerts you the moment a script changes an output table.",
+        "03": "<strong>Issues &amp; Triage:</strong> Separates expected software differences from real discrepancies, tracks page screenshots, and pairs automatic flags with AI investigation.",
+        "04": "<strong>Verification Report:</strong> Exports a clean, shareable report (Markdown, Printable Certificate, CODECHECK, or Replication README) summarizing everything checked."
       };
 
       const FILES = {

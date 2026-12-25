@@ -72,8 +72,8 @@
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .pill {
-      display: inline-block; padding: 2px 8px; border-radius: 999px;
-      font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap;
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap;
     }
     .pill.verified, .pill.in_sync, .pill.explained, .pill.fixed_in_prose, .pill.fixed_in_code, .pill.deterministic { background: var(--ok-bg); color: var(--ok); }
     .pill.stale, .pill.upstream_stale, .pill.open, .pill.missing_output, .pill.high, .pill.nondeterministic { background: var(--bad-bg); color: var(--bad); }
@@ -369,7 +369,7 @@
       <div class="brand-title">
         <h1 id="thesis-title">Thesis Workbench</h1>
       </div>
-      <span class="offline-pill"><span class="offline-dot"></span>Local · 127.0.0.1</span>
+      <span class="offline-pill"><span class="offline-dot"></span>Runs on your laptop</span>
     </div>
     <div class="header-actions">
       <span class="toast" id="toast"></span>
@@ -410,14 +410,14 @@
   <section class="hub-wrap" id="hub-view">
     <div class="hub-title">
       <h2>Check a dissertation on your laptop.</h2>
-      <p>Drop a PDF to check statistics, tables, and sample sizes offline — free, private, no AI subscription needed.</p>
+      <p>Drop a dissertation PDF to check statistics, tables, and sample sizes automatically — and run deeper checks with your AI assistant in one click.</p>
     </div>
 
     <div class="hub-status" id="hub-status"></div>
 
     <div class="drop-zone" id="drop-zone">
       <h3>Drop a dissertation PDF here</h3>
-      <div class="meta" style="margin-bottom:16px;">Or Word (.docx), LaTeX (.tex), or Markdown — core checks run locally on your machine.</div>
+      <div class="meta" style="margin-bottom:16px;">Or Word (.docx), LaTeX (.tex), or Markdown</div>
       <input type="file" id="file-input" accept=".pdf,.docx,.tex,.qmd,.rmd,.md,.txt" style="display:none;" />
       <button class="btn" type="button" id="btn-choose-file">Choose File</button>
     </div>
@@ -428,12 +428,12 @@
     </div>
 
     <div style="display:flex; justify-content:space-between; align-items:center; margin: 28px 0 10px;">
-      <div class="hub-section-label" style="margin:0;">Examples &amp; Your Local Dissertations</div>
+      <div class="hub-section-label" style="margin:0;">Start With an Example or Your Dissertations</div>
       <button class="btn ghost small" id="btn-clear-all-local" style="display:none; color:#dc2626;">Delete All Local Cases</button>
     </div>
     <div class="proj-list" id="hub-projects"></div>
 
-    <div class="hub-footer">Runs locally on 127.0.0.1 · Works on Mac &amp; Windows · Optional AI analysis runs only when you choose it</div>
+    <div class="hub-footer">Works on Mac &amp; Windows · Built-in statistical checks + one-click AI analysis</div>
   </section>
 
   <!-- MAIN WORKSPACE -->
@@ -455,34 +455,34 @@
 
     <section class="panel" id="panel-staleness">
       <div class="section-header">
-        <h3>Tables &amp; Output Freshness</h3>
-        <span class="meta">Flags any table whose CSV changed since last verification.</span>
+        <h3>Tables &amp; Data Files</h3>
+        <span class="meta">Alerts you automatically if a data file changes after you verified a chapter.</span>
       </div>
       <table>
         <thead>
-          <tr><th>Chapter</th><th>Exhibit</th><th>State</th><th>Output File</th><th>SHA-256</th><th></th></tr>
+          <tr><th>Chapter</th><th>Table / Figure</th><th>Status</th><th>Data File</th><th>Version</th><th></th></tr>
         </thead>
         <tbody id="staleness-body"></tbody>
       </table>
 
       <div class="section-header">
-        <h3>Refit &amp; Compute Scripts</h3>
+        <h3>Analysis Scripts</h3>
       </div>
       <table>
         <thead>
-          <tr><th>Job</th><th>Chapter</th><th>Models</th><th>Command</th><th>Last Run &amp; Determinism</th><th></th></tr>
+          <tr><th>Script</th><th>Chapter</th><th>Models</th><th>Command</th><th>Last Run</th><th></th></tr>
         </thead>
         <tbody id="jobs-body"></tbody>
       </table>
 
       <div id="preflight-section" style="display:none;">
         <div class="section-header">
-          <h3>Script Portability Preflight</h3>
+          <h3>Script Health Check</h3>
           <span class="meta" id="preflight-summary"></span>
         </div>
         <table>
           <thead>
-            <tr><th>Severity</th><th>File</th><th>Rule</th><th>Issue</th><th>Fix Hint</th></tr>
+            <tr><th>Priority</th><th>File</th><th>Check</th><th>Issue</th><th>Suggested Fix</th></tr>
           </thead>
           <tbody id="preflight-body"></tbody>
         </table>
@@ -491,26 +491,26 @@
 
     <section class="panel" id="panel-issues">
       <div class="triage-note">
-        <strong>Tool vs. You:</strong> PubBug flags numeric mismatches automatically, but <em>never</em> guesses who was wrong. Test <strong>Hypothesis 1 (our code/assumptions)</strong> before blaming the paper.
+        <strong>How to read findings:</strong> Automatic checks flag numeric mismatches and AI helps investigate why. Always test <strong>Hypothesis 1 (our own script or assumptions)</strong> before assuming the paper has an error.
       </div>
 
       <div class="section-header">
-        <h3>Disagreements &amp; Source Page Evidence</h3>
-        <button class="btn secondary small" id="btn-toggle-dis-form">+ Log Disagreement</button>
+        <h3>Discrepancies &amp; Page Evidence</h3>
+        <button class="btn secondary small" id="btn-toggle-dis-form">+ Add Note</button>
       </div>
 
       <div class="form-box" id="disagreement-form">
         <div class="form-grid">
-          <div><label>ID</label><input id="dis-id" type="text" placeholder="dis-ch3-fit" /></div>
+          <div><label>Short ID</label><input id="dis-id" type="text" placeholder="dis-ch3-fit" /></div>
           <div><label>Chapter</label><select id="dis-chapter"></select></div>
-          <div><label>Exhibit / Page</label><input id="dis-exhibit" type="text" placeholder="Table 3.2 / p. 130" /></div>
+          <div><label>Table / Page</label><input id="dis-exhibit" type="text" placeholder="Table 3.2 / p. 130" /></div>
           <div><label>Status</label>
             <select id="dis-status">
-              <option value="open">open</option>
-              <option value="explained">explained</option>
-              <option value="fixed_in_prose">fixed_in_prose</option>
-              <option value="fixed_in_code">fixed_in_code</option>
-              <option value="deferred">deferred</option>
+              <option value="open">Needs review</option>
+              <option value="explained">Explained (not an error)</option>
+              <option value="fixed_in_prose">Fixed in text</option>
+              <option value="fixed_in_code">Fixed in script</option>
+              <option value="deferred">Deferred</option>
             </select>
           </div>
           <div><label>Printed in Dissertation</label><input id="dis-reported" type="text" /></div>
@@ -518,7 +518,7 @@
           <div><label>Hypothesis 1 (Check Our Work First)</label><input id="dis-h1" type="text" /></div>
           <div><label>Hypothesis 2 (Check Dissertation)</label><input id="dis-h2" type="text" /></div>
         </div>
-        <div style="margin-bottom:10px;"><input id="dis-resolution" type="text" style="width:100%;" placeholder="Verdict / resolution notes" /></div>
+        <div style="margin-bottom:10px;"><input id="dis-resolution" type="text" style="width:100%;" placeholder="Plain-English conclusion" /></div>
         <div style="display:flex; gap:8px;">
           <button class="btn small" id="btn-save-dis">Save</button>
           <button class="btn secondary small" id="btn-cancel-dis">Cancel</button>
@@ -528,34 +528,34 @@
       <div class="dis-list" id="disagreements-body"></div>
 
       <div class="section-header">
-        <h3>Automatic PubBug Flags</h3>
+        <h3>Automatic Check Flags</h3>
       </div>
       <table>
         <thead>
-          <tr><th>Chapter</th><th>Severity</th><th>Detector</th><th>Finding</th><th>Excerpt</th><th></th></tr>
+          <tr><th>Chapter</th><th>Priority</th><th>Check</th><th>Finding</th><th>Excerpt</th><th></th></tr>
         </thead>
         <tbody id="findings-body"></tbody>
       </table>
 
       <div class="section-header">
-        <h3>Software / Data Blockers</h3>
-        <button class="btn secondary small" id="btn-toggle-blk-form">+ Log Blocker</button>
+        <h3>Data &amp; Software Notes</h3>
+        <button class="btn secondary small" id="btn-toggle-blk-form">+ Add Note</button>
       </div>
 
       <div class="form-box" id="blocker-form">
         <div class="form-grid">
           <div><label>Chapter</label><select id="blk-chapter"></select></div>
-          <div><label>Kind</label>
+          <div><label>Category</label>
             <select id="blk-kind">
-              <option value="engine_fallback">engine_fallback</option>
-              <option value="input_unavailable">input_unavailable</option>
-              <option value="not_run">not_run</option>
+              <option value="engine_fallback">Different software used</option>
+              <option value="input_unavailable">Source data unavailable</option>
+              <option value="not_run">Not run yet</option>
             </select>
           </div>
-          <div><label>Original Software</label><input id="blk-source" type="text" placeholder="Mplus 5.2" /></div>
-          <div><label>Fallback</label><input id="blk-fallback" type="text" placeholder="R lavaan" /></div>
-          <div><label>Sufficient Statistics</label><input id="blk-suff" type="text" placeholder="Table 3.2 correlation matrix" /></div>
-          <div><label>Decision</label><input id="blk-decision" type="text" placeholder="Approved fallback" /></div>
+          <div><label>Original Software / Source</label><input id="blk-source" type="text" placeholder="Mplus 5.2" /></div>
+          <div><label>Alternative Used</label><input id="blk-fallback" type="text" placeholder="R lavaan" /></div>
+          <div><label>Summary Data Available</label><input id="blk-suff" type="text" placeholder="Table 3.2 correlation matrix" /></div>
+          <div><label>Decision</label><input id="blk-decision" type="text" placeholder="Approved alternative" /></div>
         </div>
         <div style="display:flex; gap:8px;">
           <button class="btn small" id="btn-save-blk">Save</button>
@@ -565,7 +565,7 @@
 
       <table>
         <thead>
-          <tr><th>ID</th><th>Chapter</th><th>Kind</th><th>Source → Fallback</th><th>Sufficient Stats &amp; Crop</th><th>Decision</th></tr>
+          <tr><th>Note</th><th>Chapter</th><th>Category</th><th>Original → Alternative</th><th>Summary Data &amp; Page Crop</th><th>Decision</th></tr>
         </thead>
         <tbody id="blockers-body"></tbody>
       </table>
@@ -575,11 +575,11 @@
       <div class="section-header">
         <h3>Verification Report &amp; Exports</h3>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn secondary small" id="btn-copy-dossier">Copy</button>
-          <button class="btn secondary small" id="btn-export-cert">Certificate (HTML)</button>
+          <button class="btn secondary small" id="btn-copy-dossier">Copy Text</button>
+          <button class="btn secondary small" id="btn-export-cert">Printable Certificate</button>
           <button class="btn secondary small" id="btn-export-codecheck">CODECHECK (.yml)</button>
-          <button class="btn secondary small" id="btn-export-ssde">SSDE README</button>
-          <button class="btn small" id="btn-download-dossier">Download VERIFICATION-APPENDIX.md</button>
+          <button class="btn secondary small" id="btn-export-ssde">Replication README</button>
+          <button class="btn small" id="btn-download-dossier">Download Report (.md)</button>
         </div>
       </div>
       <pre id="dossier-preview">Loading...</pre>
@@ -592,7 +592,7 @@
       <div class="modal-header">
         <div>
           <strong>Run AI Analysis</strong>
-          <div class="meta">Uses the AI harness already installed on your computer — no API keys or copy/paste.</div>
+          <div class="meta">Uses the AI assistant already installed on your computer — no API keys or copy/paste needed.</div>
         </div>
         <button class="btn ghost small" id="btn-close-ai-modal">✕</button>
       </div>
@@ -601,8 +601,8 @@
 
         <div class="proj-row" id="btn-copy-client-prompt" style="margin-bottom:14px; border-style:dashed;">
           <div>
-            <strong>Copy Prompt for Your Open AI Client</strong>
-            <span class="meta">Paste into Antigravity, Claude, or Codex — auto-syncs back here when saved to <code>.thesis-workbench/inbox/</code></span>
+            <strong>Copy Prompt for Any Open AI Chat</strong>
+            <span class="meta">Paste into Antigravity, Claude, or Codex — updates this page automatically when saved to <code>.thesis-workbench/inbox/</code></span>
           </div>
           <span class="btn secondary small" id="copy-client-label">Copy</span>
         </div>
@@ -610,7 +610,7 @@
         <details class="prompt-peek" id="ai-key-fallback">
           <summary style="cursor:pointer;">Or use a Gemini API key instead</summary>
           <div style="margin-top:10px;">
-            <div class="meta" style="margin-bottom:8px;">Free keys work for <strong>public</strong> dissertations (Google may review free-tier uploads). For unpublished drafts, use a local harness, offline <strong>Check All</strong>, or a paid key. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);">Get key ↗</a></div>
+            <div class="meta" style="margin-bottom:8px;">Free Google keys work great for public dissertations (Google may review free-tier uploads). For private drafts, use your installed AI assistant or a paid key. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);">Get key ↗</a></div>
             <div style="display:flex; gap:8px;">
               <input type="password" id="gemini-key-input" placeholder="AIza..." style="flex:1; padding:7px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;" />
               <button class="btn small" id="btn-save-run-gemini">Run</button>
@@ -1157,6 +1157,40 @@
       document.getElementById("dis-h2").value = "Transcription typo or stale table in draft";
     }
 
+    function fmtChapterStatus(s) {
+      return ({ verified: "Verified", stale: "Needs update", drafting: "In progress", ready: "Ready", planned: "Planned" }[s] || s);
+    }
+    function fmtBindingState(s) {
+      return ({ in_sync: "Up to date", stale: "Needs update", upstream_stale: "Script changed", missing_output: "Not generated yet", unpinned: "Not verified yet" }[s] || s);
+    }
+    function fmtDisStatus(s, mode) {
+      if (s === "fixed_in_prose") return mode === "external_replication" ? "Note corrected" : "Fixed in text";
+      return ({ open: "Needs review", explained: "Explained (not an error)", fixed_in_code: "Fixed in script", deferred: "Deferred" }[s] || s);
+    }
+    function fmtBlockerKind(k) {
+      return ({
+        engine_fallback: "Different software used",
+        out_of_scope: "Non-statistical section",
+        input_unavailable: "Source data unavailable",
+        missing_data: "Missing file",
+        not_run: "Not run yet",
+      }[k] || k);
+    }
+    function fmtSourcePill(d, aiUpdatedIds) {
+      const src = String(d.source_detector || "");
+      const pills = [];
+      if (src === "ai-helper") {
+        pills.push(`<span class="pill ai">Found by AI</span>`);
+      } else if (src.startsWith("pubbug")) {
+        pills.push(`<span class="pill ready">Automatic check</span>`);
+        if (aiUpdatedIds.has(d.id)) pills.push(`<span class="pill ai">AI added context</span>`);
+      } else if (src.startsWith("job:")) {
+        pills.push(`<span class="pill ready">Refit script</span>`);
+        if (aiUpdatedIds.has(d.id)) pills.push(`<span class="pill ai">AI added context</span>`);
+      }
+      return pills.join("");
+    }
+
     function render() {
       if (!currentState || currentState.noProject) return;
       const { manifest, chapters, lastCheck, summary } = currentState;
@@ -1174,8 +1208,8 @@
       document.getElementById("summary-strip").innerHTML = `
         <span><strong class="${summary.verified === summary.totalChapters ? "ok" : ""}">${summary.verified}/${summary.totalChapters}</strong> Verified</span>
         <span><strong class="${totalIssues > 0 ? "bad" : "ok"}">${lastCheck ? totalIssues : "—"}</strong> Flags</span>
-        <span><strong class="${totalStale > 0 ? "bad" : "ok"}">${totalStale}</strong> Stale</span>
-        <span><strong class="${summary.openDisagreements > 0 ? "warn" : "ok"}">${summary.openDisagreements}</strong> Open</span>
+        <span><strong class="${totalStale > 0 ? "bad" : "ok"}">${totalStale}</strong> Outdated</span>
+        <span><strong class="${summary.openDisagreements > 0 ? "warn" : "ok"}">${summary.openDisagreements}</strong> Needs Review</span>
       `;
 
       document.getElementById("cnt-chapters").textContent = String(chapters.length);
@@ -1198,17 +1232,17 @@
         return `
           <div class="card ${cls}">
             <div>
-              <h4><span>${esc(ch.title)}</span><span class="pill ${esc(ch.status)}">${esc(ch.status)}</span></h4>
+              <h4><span>${esc(ch.title)}</span><span class="pill ${esc(ch.status)}">${esc(fmtChapterStatus(ch.status))}</span></h4>
               <div class="meta">${ch.sources.length ? ch.sources.map((s) => `<code>${esc(s)}</code>`).join(", ") : "Not drafted yet"}</div>
               <div class="meta" style="margin-top:8px;">
                 Flags: <strong>${run ? run.totalFlags : "—"}</strong> ·
-                Stale: <strong>${ch.staleness.staleCount + (ch.staleness.bindings || []).filter((b) => b.state === "upstream_stale").length}</strong>
-                ${ch.bindingCoverage && ch.bindingCoverage.detectedCount > 0 ? ` · Bound: <strong>${ch.bindingCoverage.boundCount}/${ch.bindingCoverage.detectedCount}</strong>` : inv ? ` · Exhibits: <strong>${inv.totalExhibits}</strong>` : ""}
+                Outdated: <strong>${ch.staleness.staleCount + (ch.staleness.bindings || []).filter((b) => b.state === "upstream_stale").length}</strong>
+                ${ch.bindingCoverage && ch.bindingCoverage.detectedCount > 0 ? ` · Linked tables: <strong>${ch.bindingCoverage.boundCount}/${ch.bindingCoverage.detectedCount}</strong>` : inv ? ` · Tables/Figures: <strong>${inv.totalExhibits}</strong>` : ""}
               </div>
             </div>
             <div class="actions">
               <button class="btn secondary small" onclick="checkChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Check</button>
-              <button class="btn small" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Verify &amp; Pin</button>
+              <button class="btn small" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Mark Verified</button>
               ${ch.sources.length ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(ch.sources[0])}, ${JSON.stringify(ch.title)})'>Preview</button>` : ""}
             </div>
           </div>
@@ -1259,13 +1293,13 @@
             <tr>
               <td><code>${esc(b.chapterId)}</code></td>
               <td><strong>${esc(b.exhibit)}</strong></td>
-              <td><span class="pill ${esc(b.state)}">${esc(b.state)}</span></td>
+              <td><span class="pill ${esc(b.state)}">${esc(fmtBindingState(b.state))}</span></td>
               <td>${b.output_files.map((f) => `<code>${esc(f)}</code>`).join(", ")}</td>
-              <td class="meta"><code>${esc(b.current_output_sha256 ? b.current_output_sha256.slice(0, 10) : "missing")}</code></td>
+              <td class="meta"><code>${esc(b.current_output_sha256 ? b.current_output_sha256.slice(0, 8) : "not generated")}</code></td>
               <td>${b.output_files.map((f) => `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(f)}, ${JSON.stringify(b.exhibit)})'>Preview</button>`).join(" ")}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="6" class="meta">No output tables linked yet.</td></tr>`;
+        : `<tr><td colspan="6" class="meta">No data files linked yet.</td></tr>`;
 
       const jobs = manifest.jobs || [];
       document.getElementById("jobs-body").innerHTML = jobs.length
@@ -1274,8 +1308,8 @@
             const scriptFile = (j.inputs || []).find((f) => /\.(py|r|do|jl|mjs|js|inp)$/i.test(f)) || "";
             const detPill = j.last_rehearsal
               ? j.last_rehearsal.deterministic
-                ? ` <span class="pill deterministic">2x deterministic</span>`
-                : ` <span class="pill nondeterministic">2x diff</span>`
+                ? ` <span class="pill deterministic">Repeatable (2x)</span>`
+                : ` <span class="pill nondeterministic">Output varied (2x)</span>`
               : "";
             return `
               <tr>
@@ -1283,25 +1317,25 @@
                 <td><code>${esc(j.chapter)}</code></td>
                 <td>${j.design_count !== undefined ? `<strong>${esc(j.run_count ?? 0)}/${esc(j.design_count)}</strong>` : "—"}</td>
                 <td><code>${esc(cmd)}</code></td>
-                <td class="meta">${j.last_run_at ? `${esc(j.last_run_at.slice(0, 10))} (exit ${esc(j.last_exit_code)})` : "Not run"}${detPill}</td>
+                <td class="meta">${j.last_run_at ? `${esc(j.last_run_at.slice(0, 10))} (${j.last_exit_code === 0 ? "OK" : `exit ${esc(j.last_exit_code)}`})` : "Not run yet"}${detPill}</td>
                 <td style="white-space:nowrap;">
                   ${scriptFile ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(scriptFile)}, ${JSON.stringify(j.id)})'>Preview</button> ` : ""}
-                  ${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button> <button class="btn secondary small" onclick='rehearseApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Rehearse (2x)</button>` : ""}
+                  ${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button> <button class="btn secondary small" onclick='rehearseApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Check Repeatability</button>` : ""}
                 </td>
               </tr>
             `;
           }).join("")
-        : `<tr><td colspan="6" class="meta">No compute scripts declared yet.</td></tr>`;
+        : `<tr><td colspan="6" class="meta">No analysis scripts added yet.</td></tr>`;
 
       const pf = lastCheck?.preflight;
       const pfSection = document.getElementById("preflight-section");
       if (pf && pf.findings && pf.findings.length > 0) {
         pfSection.style.display = "";
         document.getElementById("preflight-summary").textContent =
-          `${pf.summary.defects} defect(s), ${pf.summary.normalizations} normalization(s) across ${pf.scannedFiles.length} script(s)`;
+          `${pf.summary.defects} issue(s), ${pf.summary.normalizations} suggestion(s) across ${pf.scannedFiles.length} script(s)`;
         document.getElementById("preflight-body").innerHTML = pf.findings.map((f) => `
           <tr>
-            <td><span class="pill ${f.category === "defect" ? "high" : "medium"}">${esc(f.severity)} ${esc(f.category)}</span></td>
+            <td><span class="pill ${f.category === "defect" ? "high" : "medium"}">${esc(f.category === "defect" ? "Issue" : "Suggestion")}</span></td>
             <td><code>${esc(f.file)}:${esc(f.line)}</code></td>
             <td><code>${esc(f.rule)}</code></td>
             <td>${esc(f.message)}</td>
@@ -1313,6 +1347,7 @@
       }
 
       // 3. Disagreements, Findings & Blockers
+      const aiUpdatedIds = new Set(aiHist.flatMap((h) => (Array.isArray(h.disagreements) ? h.disagreements : [])));
       const dis = manifest.disagreements || [];
       document.getElementById("disagreements-body").innerHTML = dis.length
         ? dis.map((d) => {
@@ -1323,7 +1358,7 @@
                 <div class="hyp-item ${isOurs ? "side-ours" : ""}">
                   <div style="display:flex; justify-content:space-between; gap:8px;">
                     <strong>${isOurs ? "Hypothesis 1 · Check our work first" : "Hypothesis 2 · Check dissertation"}</strong>
-                    <span class="pill ${h.tested ? "verified" : "drafting"}">${h.tested ? "tested" : "untested"}</span>
+                    <span class="pill ${h.tested ? "verified" : "drafting"}">${h.tested ? "Checked" : "Not checked yet"}</span>
                   </div>
                   <div style="margin-top:3px;">${esc(h.statement)}</div>
                   ${h.outcome ? `<div class="hyp-outcome">${esc(h.outcome)}</div>` : ""}
@@ -1335,13 +1370,13 @@
                 <div class="dis-head">
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <strong>${esc(d.exhibit || d.id)}</strong>
-                    <span class="pill ${esc(d.status)}">${esc(d.status)}</span>
-                    ${d.source_detector === "ai-helper" ? `<span class="pill ai">AI finding</span>` : ""}
+                    <span class="pill ${esc(d.status)}">${esc(fmtDisStatus(d.status, manifest.mode))}</span>
+                    ${fmtSourcePill(d, aiUpdatedIds)}
                   </div>
                   <div style="display:flex; gap:8px; align-items:center;">
                     <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
                       ${["open", "explained", "fixed_in_prose", "fixed_in_code", "deferred"]
-                        .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${s}</option>`).join("")}
+                        .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${esc(fmtDisStatus(s, manifest.mode))}</option>`).join("")}
                     </select>
                   </div>
                 </div>
@@ -1352,7 +1387,7 @@
                       <div class="compare-box"><div class="compare-label">Computed</div>${esc(d.computed)}</div>
                     </div>
                     ${hypHtml}
-                    ${d.resolution ? `<div class="verdict ${d.status === "open" ? "open" : ""}"><strong>Verdict:</strong> ${esc(d.resolution)}</div>` : ""}
+                    ${d.resolution ? `<div class="verdict ${d.status === "open" ? "open" : ""}"><strong>Conclusion:</strong> ${esc(d.resolution)}</div>` : ""}
                   </div>
                   ${hasImg ? `
                     <div class="evidence-box">
@@ -1364,7 +1399,7 @@
               </div>
             `;
           }).join("")
-        : `<div class="meta" style="margin-bottom:20px;">No disagreements logged.</div>`;
+        : `<div class="meta" style="margin-bottom:20px;">No discrepancies recorded.</div>`;
 
       const findings = (lastCheck?.chapters || []).flatMap((c) => (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f })));
       const alerts = sampleAlerts.map((a) => ({ chapterId: a.chapterId, severity: a.severity, detector: a.kind, label: a.label, excerpt: a.message }));
@@ -1377,7 +1412,7 @@
               <td><code>${esc(f.detector)}</code></td>
               <td><strong>${esc(f.label)}</strong></td>
               <td><code>${esc(String(f.excerpt || "").slice(0, 140))}</code></td>
-              <td><button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Triage</button></td>
+              <td><button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Investigate</button></td>
             </tr>
           `).join("")
         : `<tr><td colspan="6" class="meta">No automatic flags reported.</td></tr>`;
@@ -1388,7 +1423,7 @@
             <tr>
               <td><code>${esc(b.id)}</code>${b.decision?.by === "ai-harness" ? ` <span class="pill ai">AI</span>` : ""}</td>
               <td><code>${esc(b.chapter)}</code></td>
-              <td><span class="pill drafting">${esc(b.kind)}</span></td>
+              <td><span class="pill drafting">${esc(fmtBlockerKind(b.kind))}</span></td>
               <td>${esc(b.source_path || b.reason || "—")}${b.fallback ? ` → <strong>${esc(b.fallback)}</strong>` : ""}</td>
               <td>
                 ${b.sufficient_statistics?.found ? esc(b.sufficient_statistics.what || "Yes") : "—"}
@@ -1397,7 +1432,7 @@
               <td>${esc(b.decision?.summary || "—")}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="6" class="meta">No blockers recorded.</td></tr>`;
+        : `<tr><td colspan="6" class="meta">No data or software notes recorded.</td></tr>`;
     }
 
     async function loadState() {

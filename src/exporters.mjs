@@ -799,7 +799,7 @@ export function generateCodecheckCertificateHtml(status, { showBackLink = false 
   </div>
 
   <div class="privacy-banner">
-    <strong>Deterministic Engine Boundary:</strong> Core PubBug checks ran locally with <code>allow_network: false</code> (never sent to <code>pubbug.org</code>). External providers are only contacted if you opt into AI assistance.
+    <strong>Verification Engine:</strong> Core statistical and table checks ran locally on this machine (<code>allow_network: false</code>). Any optional AI analysis is disclosed below.
   </div>
 
   <section>

@@ -70,13 +70,13 @@ export async function listHubProjects({ workspaceDir = getDefaultWorkspaceDir(),
   await tryAdd(
     join(PACKAGE_ROOT, "examples", "abbott-2010"),
     "example",
-    "Sample psychometric dissertation · 9 CFA models, CSV previews, page crops & triage",
+    "Sample psychometric dissertation · 9 factor models, page crops & interactive checks",
     "Explore an Example Dissertation",
   );
   await tryAdd(
     join(PACKAGE_ROOT, "examples", "psychometric-dissertation"),
     "example",
-    "Offline statistical & table-staleness demo · try Check All for $0",
+    "Sample thesis draft · see how statistical flags and outdated-table alerts work",
     "Explore an In-Progress Draft Example",
   );
 
