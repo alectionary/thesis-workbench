@@ -768,7 +768,7 @@ export function generateCodecheckCertificateHtml(status) {
   </div>
 
   <div class="privacy-banner">
-    <strong>Local-Only Privacy Guarantee:</strong> Executed 100% locally with <code>allow_network: false</code>. Unpublished dissertation text and data files are never transmitted to <code>pubbug.org</code> or external servers.
+    <strong>Deterministic Engine Boundary:</strong> Core PubBug checks ran locally with <code>allow_network: false</code> (never sent to <code>pubbug.org</code>). External providers are only contacted if you opt into AI assistance.
   </div>
 
   <section>
@@ -1146,7 +1146,7 @@ export function generateSsdeReadmeMarkdown(status) {
   lines.push("");
   lines.push(`- **AI Disclosure:** ${aiDisclosure.statement}`);
   lines.push(`- **Verification Engine:** ${formatEngineLabel(lastCheck)}`);
-  lines.push("- **Privacy Boundary:** 100% local execution (`allow_network: false`); unpublished text never transmitted to external servers.");
+  lines.push("- **Deterministic Engine Boundary:** Core PubBug checks run locally (`allow_network: false`); external providers are only contacted if you opt into AI assistance.");
   lines.push(
     `- **Open Disagreements:** ${summary.openDisagreements} | **Stale Chapters:** ${summary.stale}`,
   );

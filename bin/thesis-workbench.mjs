@@ -289,7 +289,7 @@ export async function runCli(argv) {
     console.log("");
     console.log(`Thesis Workbench is running locally at:     ${url}`);
     console.log(`Mode:                                       ${startOnHub ? "Visual Start Hub (drag & drop PDF / paste URL)" : targetDir}`);
-    console.log("Privacy lock:                               127.0.0.1 only (unpublished drafts never uploaded)");
+    console.log("Local server:                               127.0.0.1 only (core checks run offline; optional AI runs only when invoked)");
     console.log("");
     if (shouldOpen) {
       try {

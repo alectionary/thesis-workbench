@@ -12,13 +12,13 @@ Instead of duplicating statistical or forensic detectors—or pushing multi-week
 > - [YouTube Walkthrough Storyboard & Shot List](docs/youtube-walkthrough-script.md)
 > - [MIT-Licensed Peer Projects](docs/peer-projects.md)
 
-## Privacy Guarantee
+## Local-First Privacy Model
 
-Unpublished dissertations never leave your machine. `thesis-workbench` runs exclusively against a **local PubBug CLI** (`PUBBUG_BIN` or sibling checkout) with remote endpoints stripped (`allow_network: false`), and its local web UI binds strictly to `127.0.0.1`.
+Core deterministic checks (`Check All` / `thesis-workbench check`) run locally against a **local PubBug CLI** (`PUBBUG_BIN` or sibling checkout) with remote endpoints stripped (`allow_network: false`), and the web UI binds strictly to `127.0.0.1`. External providers are only contacted if you explicitly opt into **Run with AI**.
 
 ## One-Line Install (Mac & Windows — Zero AI Subscription Needed)
 
-> **No Gemini, Claude, or ChatGPT subscription required (`$0`, 100% local & offline).**
+> **No Gemini, Claude, or ChatGPT subscription required for core checks (`$0`, runs locally and offline).**
 > Prerequisite: **Node.js 22+** (free installer at [nodejs.org](https://nodejs.org)). Git is optional.
 
 **macOS (paste once in Terminal):**
@@ -66,7 +66,7 @@ node /path/to/thesis-workbench/bin/thesis-workbench.mjs init .
 # 2. Run incremental per-chapter checks via local PubBug + cross-chapter rollup
 node /path/to/thesis-workbench/bin/thesis-workbench.mjs check
 
-# 3. Launch the 100% local 4-tab web UI (Chapters, Data & Tables, Issues & Triage, Verification Report)
+# 3. Launch the local 4-tab web UI (Chapters, Data & Tables, Issues & Triage, Verification Report)
 node /path/to/thesis-workbench/bin/thesis-workbench.mjs ui
 
 # 4. Mark a clean chapter verified & pin its exhibit output SHA-256 hashes

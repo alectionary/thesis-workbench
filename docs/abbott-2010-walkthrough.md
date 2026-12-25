@@ -14,7 +14,7 @@ When you write a psychometric dissertation—or assign students to replicate a p
 1. **Dissertations are multi-month, multi-chapter workspaces, not one-off checks.** You have Chapter 3 CFA models, Chapter 4 rival models and validity tables, an R or Mplus script, a correlation matrix, and sometimes a qualitative chapter that isn't a statistical model at all. Re-running one script can silently make a printed table stale.
 2. **Unpublished drafts must stay private.** A Ph.D. candidate cannot upload an in-progress dissertation or restricted student dataset to a public web service.
 
-**Thesis Workbench** solves both by wrapping **local PubBug** as a zero-upload forensic engine:
+**Thesis Workbench** solves both by wrapping **local PubBug** as an offline deterministic forensic engine:
 - **PubBug** handles the deterministic statistical and forensic checks locally (`Statcheck`, `GRIM`, `SEM/matrix` sufficient-statistics reanalysis, `MCSE` comparison, figure digitization, Lean 4 proof checks, and PDF hyperlink audits).
 - **Thesis Workbench** wraps your dissertation folder in a living manifest (`thesis.yaml`), runs PubBug incrementally per chapter, caches results by SHA-256 hash, flags stale tables the moment a CSV changes, logs software/data blockers and two-hypothesis disagreements, and exports a clean **Verification Report**.
 
@@ -40,7 +40,7 @@ node bin/thesis-workbench.mjs status --dir examples/abbott-2010
 # 2. Run local PubBug checks per chapter + cross-chapter sample-size rollup
 node bin/thesis-workbench.mjs check --dir examples/abbott-2010
 
-# 3. Launch the 100% local loopback UI (never uploads anything)
+# 3. Launch the local loopback UI (binds to 127.0.0.1)
 node bin/thesis-workbench.mjs ui --dir examples/abbott-2010
 ```
 

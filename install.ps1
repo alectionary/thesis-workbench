@@ -5,7 +5,7 @@
 $ErrorActionPreference = "Stop"
 
 Write-Host ""
-Write-Host "=== Thesis Workbench Installer for Windows (100% Local · $0 No AI Subscription Required) ===" -ForegroundColor Cyan
+Write-Host "=== Thesis Workbench Installer for Windows (Local-First · No AI Subscription Required) ===" -ForegroundColor Cyan
 Write-Host ""
 
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
@@ -102,7 +102,7 @@ $shortcut = $wsh.CreateShortcut($shortcutPath)
 $shortcut.TargetPath = "wscript.exe"
 $shortcut.Arguments = "`"$vbsLauncher`""
 $shortcut.WorkingDirectory = $installRoot
-$shortcut.Description = "Thesis Workbench — Local Dissertation Verification (100% Offline)"
+$shortcut.Description = "Thesis Workbench — Local-First Dissertation Verification"
 $shortcut.Save()
 
 Write-Host ""

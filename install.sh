@@ -10,7 +10,7 @@ PUBBUG_DIR="$INSTALL_ROOT/pubbug"
 WORKBENCH_DIR="$INSTALL_ROOT/thesis-workbench"
 
 echo ""
-echo "=== Thesis Workbench Installer (100% Local · $0 No AI Subscription Required) ==="
+echo "=== Thesis Workbench Installer (Local-First · No AI Subscription Required) ==="
 echo ""
 
 if ! command -v node >/dev/null 2>&1; then
