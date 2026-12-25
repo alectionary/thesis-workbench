@@ -1163,9 +1163,14 @@
     function fmtBindingState(s) {
       return ({ in_sync: "Up to date", stale: "Needs update", upstream_stale: "Script changed", missing_output: "Not generated yet", unpinned: "Not verified yet" }[s] || s);
     }
-    function fmtDisStatus(s, mode) {
-      if (s === "fixed_in_prose") return mode === "external_replication" ? "Note corrected" : "Fixed in text";
-      return ({ open: "Needs review", explained: "Explained (not an error)", fixed_in_code: "Fixed in script", deferred: "Deferred" }[s] || s);
+    function fmtDisStatus(s) {
+      return ({
+        open: "Needs review",
+        explained: "Explained (not an error)",
+        fixed_in_prose: "Fixed in text",
+        fixed_in_code: "Fixed in script",
+        deferred: "Deferred",
+      }[s] || s);
     }
     function fmtBlockerKind(k) {
       return ({

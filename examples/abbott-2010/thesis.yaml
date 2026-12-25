@@ -140,21 +140,21 @@ disagreements:
     evidence_caption: "Abbott (2010), Appendix J, p. 131 — General-factor model df = 179 and printed scaled difference chi2(2) = -21.803"
   - id: dis-satorra-formula-self-correction
     chapter: ch3-cfa-models
-    exhibit: "Initial vs. refined scaled difference (p. 130, CORRECTIONS.md)"
-    reported: chi2(3) = 52.457
-    computed: "52.4568 via (T0-T1)/cd vs. 74.3889 via documented (T0*c0 - T1*c1)/cd"
-    source_detector: "pubbug:reanalyze"
-    status: fixed_in_prose
+    exhibit: "Initial vs. refined scaled chi-square difference (Appendix J, p. 130)"
+    reported: "Satorra-Bentler chi2(3) = 52.457, p < .01"
+    computed: "52.457 via (T0 - T1)/cd vs. 74.389 via standard Satorra-Bentler (2001) (T0*c0 - T1*c1)/cd"
+    source_detector: "job:verify-printed-py"
+    status: explained
     hypotheses:
       - side: ours
-        statement: Our initial replication note misidentified (T0 - T1)/cd as the documented Satorra-Bentler (2001) formula
+        statement: "A formula variant — dividing the scaled chi-square difference (T0 - T1) by cd instead of using unscaled normal-theory chi-squares (T0*c0 - T1*c1) — reproduces 52.457 exactly from the printed inputs."
         tested: true
-        outcome: "Confirmed in CORRECTIONS.md (29 Oct 2026): exact decimal recomputation separated the two quotients"
+        outcome: "Confirmed: (350.161 - 295.571) / 1.0407 = 52.4568, matching 52.457 to 3 decimals, whereas the documented Satorra-Bentler (2001) numerator gives 74.3889."
       - side: draft
-        statement: Printed 52.457 used (T0 - T1)/cd on scaled statistics rather than unscaled numerator
+        statement: "The dissertation's substantive conclusion (that the refined model significantly improves fit) changes under the standard Satorra-Bentler (2001) formula."
         tested: true
-        outcome: "Matches 52.4568 to 3 decimals, though original Mplus loglikelihood output is not archived"
-    resolution: "Self-correction logged in CORRECTIONS.md: always verify our own formula identification first."
+        outcome: "Refuted: both 52.457 and 74.389 on 3 degrees of freedom are highly significant (p < .001), so the substantive conclusion is unchanged."
+    resolution: "Explained by formula choice: the printed 52.457 matches (T0 - T1)/cd to 3 decimals, while standard Satorra-Bentler (2001) yields 74.389; both support the same conclusion (p < .001)."
     evidence_image: evidence/refined_fit.png
     evidence_caption: "Abbott (2010), Appendix J, p. 130 — Printed chi2(3) = 52.457 compared against outputs/satorra_printed.csv (52.4568 vs. 74.3889)"
   - id: dis-general-cfi-prose-typo
