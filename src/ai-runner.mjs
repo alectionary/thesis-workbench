@@ -4,7 +4,9 @@ import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, extname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { applyBundle, extractBundleFromText } from "./ai-helper.mjs";
+import { applyBundle, BUNDLE_SCHEMA, extractBundleFromText } from "./ai-helper.mjs";
+import { DEFAULT_DOSSIER_FILENAME } from "./dossier.mjs";
+import { STATE_DIRNAME } from "./manifest.mjs";
 import { getProjectStatus } from "./orchestrator.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -205,7 +207,7 @@ function buildAutonomousPrompt(status) {
 
   return [
     "You are an expert quantitative methodologist and reproducibility auditor running inside Thesis Workbench.",
-    "Inspect the dissertation source file(s) in this project folder and return ONE JSON object matching THESIS_WORKBENCH_BUNDLE_V1.",
+    `Inspect the dissertation source file(s) in this project folder and return ONE JSON object matching ${BUNDLE_SCHEMA}.`,
     "",
     `Dissertation: ${manifest.title || "Untitled"}`,
     `Mode: ${manifest.mode || "author_draft"}`,
@@ -219,7 +221,7 @@ function buildAutonomousPrompt(status) {
     "4. Do NOT write or modify files directly on disk — simply inspect the files and end your reply with ONE fenced ```json block matching this exact schema (Thesis Workbench applies the bundle safely for the user):",
     "```json",
     JSON.stringify({
-      schema: "THESIS_WORKBENCH_BUNDLE_V1",
+      schema: BUNDLE_SCHEMA,
       summary: "Concise 1-sentence summary of what you audited and created",
       files: [{ path: "simulation/refit.R", content: "# Optional self-contained R/Python refit script or extracted CSV" }],
       jobs: [{ id: "refit-r", chapter: manifest.chapters?.[0]?.id || "ch-1", command: ["Rscript", "simulation/refit.R"], inputs: ["simulation/refit.R"], outputs: ["outputs/comparison.csv"], design_count: 1, run_count: 0 }],
@@ -565,15 +567,15 @@ export async function runAutonomousAnalysis(
 
 export function buildClientCopyPrompt(projectDir, status) {
   const root = resolve(projectDir);
-  const inboxFile = join(root, ".thesis-workbench", "inbox", "analysis-bundle.json");
+  const inboxFile = join(root, STATE_DIRNAME, "inbox", "analysis-bundle.json");
   const base = buildAutonomousPrompt(status);
   return [
     base,
     "",
     "AUTO-SYNC BACK TO THESIS WORKBENCH (NO MANUAL IMPORT NEEDED):",
     `- Dissertation folder: ${root}`,
-    `- When finished, write your final THESIS_WORKBENCH_BUNDLE_V1 JSON file directly to: ${inboxFile}`,
-    "- Thesis Workbench watches `.thesis-workbench/inbox/` automatically — as soon as that JSON file appears, the webpage will apply your files/findings, re-run offline PubBug checks, regenerate VERIFICATION-APPENDIX.md, and refresh live.",
+    `- When finished, write your final ${BUNDLE_SCHEMA} JSON file directly to: ${inboxFile}`,
+    `- Thesis Workbench watches \`${STATE_DIRNAME}/inbox/\` automatically — as soon as that JSON file appears, the webpage will apply your files/findings, re-run offline PubBug checks, regenerate ${DEFAULT_DOSSIER_FILENAME}, and refresh live.`,
   ].join("\n");
 }
 

@@ -1,13 +1,18 @@
 // @tier STANDALONE-HOST
 // @module bin/thesis-workbench.mjs
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { runCli } from "../../bin/thesis-workbench.mjs";
-import { loadManifest, saveManifest } from "../../src/manifest.mjs";
+import {
+  BUNDLE_SCHEMA,
+  loadManifest,
+  MANIFEST_FILENAME,
+  runCli,
+  saveManifest,
+} from "../helpers/sut.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { REPO_ROOT } from "../helpers/pubbug-locator.mjs";
 import { withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
@@ -121,17 +126,20 @@ test("CLI executes full workflow across init, status, check, verify-chapter, run
     assert.equal((await captureCli(["rehearse", "job-det", "--dir", dir, "--approve", "--json"])).code, 0);
     assert.equal((await captureCli(["rehearse", "job-nondet", "--dir", dir, "--approve"])).code, 2);
 
-    // 7. preflight: unseeded bad.R => exit 2
+    // 7. preflight: unseeded bad.R => exit 2 (both JSON and human-readable output)
     const pf = await captureCli(["preflight", "--dir", dir, "--json"]);
     assert.equal(pf.code, 2);
     assert.ok(JSON.parse(pf.stdout).summary.defects >= 1);
+    const pfHuman = await captureCli(["preflight", "--dir", dir]);
+    assert.equal(pfHuman.code, 2);
+    assert.match(pfHuman.stdout, /Preflight scanned/i);
 
-    // 8. apply bundle => 0
+    // 8. apply bundle => 0 (both JSON and human-readable output)
     const bundlePath = join(dir, "bundle.json");
     writeFileSync(
       bundlePath,
       JSON.stringify({
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "CLI applied note",
         files: [{ path: "simulation/note.md", content: "# Note\n" }],
       }),
@@ -140,17 +148,27 @@ test("CLI executes full workflow across init, status, check, verify-chapter, run
     const app = await captureCli(["apply", bundlePath, "--dir", dir, "--json"], { adapter });
     assert.equal(app.code, 0);
     assert.ok(existsSync(join(dir, "simulation", "note.md")));
+    const appHuman = await captureCli(["apply", bundlePath, "--dir", dir], { adapter });
+    assert.equal(appHuman.code, 0);
+    assert.match(appHuman.stdout, /Applied bundle/i);
 
-    // 9. export all 4 formats => 0
+    // 9. export all 4 formats => 0 (JSON + human-readable markdown & standard artifact)
     for (const fmt of ["markdown", "codecheck-yml", "codecheck-html", "ssde-readme"]) {
       const exp = await captureCli(["export", "--dir", dir, "--format", fmt, "--json"]);
       assert.equal(exp.code, 0, `CLI export ${fmt} failed`);
       assert.ok(existsSync(JSON.parse(exp.stdout).outPath));
     }
+    const expMdHuman = await captureCli(["export", "--dir", dir, "--format", "markdown"]);
+    assert.equal(expMdHuman.code, 0);
+    assert.match(expMdHuman.stdout, /Wrote verification report/i);
+    const expYmlHuman = await captureCli(["export", "--dir", dir, "--format", "codecheck-yml"]);
+    assert.equal(expYmlHuman.code, 0);
+    assert.match(expYmlHuman.stdout, /Wrote codecheck-yml artifact/i);
 
-    // 10. import-plan => 0 and invalid external_replication status => 2
+    // 10. import-plan => 0 (human-readable + JSON) and invalid external_replication status => 2
     const planSrc = join(dir, "study-src");
     const planOut = join(dir, "study-out");
+    const planOutHuman = join(dir, "study-out-human");
     writeFixtureFiles(planSrc, {
       "REPLICATION-PLAN.yaml": [
         "schema_version: 1",
@@ -163,6 +181,9 @@ test("CLI executes full workflow across init, status, check, verify-chapter, run
     });
     const imp = await captureCli(["import-plan", planSrc, "--out", planOut, "--json"]);
     assert.equal(imp.code, 0);
+    const impHuman = await captureCli(["import-plan", planSrc, "--out", planOutHuman]);
+    assert.equal(impHuman.code, 0);
+    assert.match(impHuman.stdout, /Imported replication plan/i);
     // Explicitly mark chapter planned in external_replication mode to assert status exit code 2
     const importedManifest = (await loadManifest(planOut)).manifest;
     importedManifest.chapters[0].status = "planned";
@@ -178,7 +199,7 @@ test("CLI subprocess smoke check executes bin/thesis-workbench.mjs and enforces 
     assert.match(help.stdout, /thesis-workbench/);
 
     writeFixtureFiles(dir, {
-      "thesis.yaml": [
+      [MANIFEST_FILENAME]: [
         "schema_version: 1",
         "mode: author_draft",
         'title: "Subprocess Test"',
@@ -195,7 +216,37 @@ test("CLI subprocess smoke check executes bin/thesis-workbench.mjs and enforces 
 
     await assert.rejects(
       () => execFileAsync(process.execPath, [CLI_PATH, "run", "j1", "--dir", dir]),
-      (err) => err.code === 1 && /without explicit approval/i.test(err.stderr),
+      (err) => err.code === 1 && /approval/i.test(err.stderr),
     );
+
+    // Subprocess `app --port 0` binds cleanly to 127.0.0.1 and shuts down on SIGTERM
+    const startupStdout = await new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn(process.execPath, [CLI_PATH, "app", "--port", "0", "--workspace", dir], {
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let out = "";
+      let err = "";
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        rejectPromise(new Error(`CLI app did not print URL within timeout. stdout=${out} stderr=${err}`));
+      }, 5000);
+      child.stdout.on("data", (chunk) => {
+        out += chunk.toString("utf8");
+        if (/http:\/\/127\.0\.0\.1:\d+/.test(out) && /Press Ctrl\+C/i.test(out)) {
+          clearTimeout(timer);
+          child.kill("SIGTERM");
+          resolvePromise(out);
+        }
+      });
+      child.stderr.on("data", (chunk) => {
+        err += chunk.toString("utf8");
+      });
+      child.on("error", (e) => {
+        clearTimeout(timer);
+        rejectPromise(e);
+      });
+    });
+    assert.match(startupStdout, /http:\/\/127\.0\.0\.1:\d+/);
+    assert.match(startupStdout, /127\.0\.0\.1 only/i);
   });
 });

@@ -4,10 +4,17 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { initProject, loadManifest, saveManifest, STATE_DIRNAME } from "../../src/manifest.mjs";
-import { createWorkbenchHandler, startUiServer } from "../../src/server.mjs";
+import {
+  BUNDLE_SCHEMA,
+  createWorkbenchHandler,
+  initProject,
+  loadManifest,
+  saveManifest,
+  startUiServer,
+  STATE_DIRNAME,
+} from "../helpers/sut.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
-import { invokeHandler, invokeRawHandler } from "../helpers/http-harness.mjs";
+import { createWorkbenchDriver } from "../helpers/workbench-driver.mjs";
 import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 test("server routes cover Hub, upload, URL import, asset/preview containment, verification, exports, and jobs", async () => {
@@ -38,39 +45,34 @@ test("server routes cover Hub, upload, URL import, asset/preview containment, ve
       },
     });
 
+    const drv = createWorkbenchDriver(handler);
+
     // 1. UI root + no-project state fallback + hub listing
-    const uiRes = await invokeHandler(handler, "GET", "/");
+    const uiRes = await drv.getUi();
     assert.equal(uiRes.statusCode, 200);
     assert.match(uiRes.headers["Content-Type"], /text\/html/);
-    assert.match(uiRes.body, /Thesis Workbench/);
+    assert.match(uiRes.body, /<!doctype html>|<html/i);
 
-    const noProjState = await invokeHandler(handler, "GET", "/api/state");
+    const noProjState = await drv.getState();
     assert.equal(noProjState.statusCode, 200);
     assert.equal(noProjState.json().noProject, true);
 
-    const openMissing = await invokeHandler(handler, "POST", "/api/hub/open", { dir: join(wsDir, "nope") });
+    const openMissing = await drv.openHubProject(join(wsDir, "nope"));
     assert.equal(openMissing.statusCode, 404);
 
     // 2. URL import (422 browser fallback + 200 PDF import)
-    const cfRes = await invokeHandler(handler, "POST", "/api/hub/import-url", {
-      url: "https://example.edu/blocked-cf.pdf",
-    });
+    const cfRes = await drv.importHubUrl("https://example.edu/blocked-cf.pdf");
     assert.equal(cfRes.statusCode, 422);
     assert.equal(cfRes.json().needsBrowserDownload, true);
 
-    const impRes = await invokeHandler(handler, "POST", "/api/hub/import-url", {
-      url: "https://example.edu/good.pdf",
-    });
+    const impRes = await drv.importHubUrl("https://example.edu/good.pdf");
     assert.equal(impRes.statusCode, 200, impRes.body);
     assert.equal(impRes.json().ok, true);
 
     // 3. Upload a draft chapter & open it
-    const upRes = await invokeRawHandler(
-      handler,
-      "POST",
-      "/api/hub/upload",
+    const upRes = await drv.uploadToHub(
       Buffer.from("# Chapter 1: Results\n\nTable 1.1: Summary\n50 of 100 (50.0%) passed.\n", "utf8"),
-      { "x-filename": encodeURIComponent("draft-ch1.md"), "x-title": encodeURIComponent("Draft Study") },
+      { filename: "draft-ch1.md", title: "Draft Study" },
     );
     assert.equal(upRes.statusCode, 200, upRes.body);
     const activeDir = upRes.json().activeDir;
@@ -100,36 +102,36 @@ test("server routes cover Hub, upload, URL import, asset/preview containment, ve
     await saveManifest(activeDir, manifest);
 
     // 4. Asset & Preview endpoints + traversal/type guards
-    assert.equal((await invokeHandler(handler, "GET", "/api/asset?path=evidence/chart.png")).headers["Content-Type"], "image/png");
-    assert.equal((await invokeHandler(handler, "GET", "/api/asset?path=../secret.png")).statusCode, 403);
-    assert.equal((await invokeHandler(handler, "GET", "/api/asset?path=outputs/bin.dat")).statusCode, 400);
-    assert.equal((await invokeHandler(handler, "GET", "/api/asset?path=evidence/missing.png")).statusCode, 404);
+    assert.equal((await drv.getAsset("evidence/chart.png")).headers["Content-Type"], "image/png");
+    assert.equal((await drv.getAsset("../secret.png")).statusCode, 403);
+    assert.equal((await drv.getAsset("outputs/bin.dat")).statusCode, 400);
+    assert.equal((await drv.getAsset("evidence/missing.png")).statusCode, 404);
 
-    const csvPrev = await invokeHandler(handler, "GET", "/api/preview?path=outputs/table.csv");
+    const csvPrev = await drv.getPreview("outputs/table.csv");
     assert.equal(csvPrev.statusCode, 200);
     assert.equal(csvPrev.json().kind, "table");
     assert.equal(csvPrev.json().rows[0][0], "Row, 1");
     assert.equal(csvPrev.json().rows[0][1], 'Quoted "val"\nline2');
 
-    const tsvPrev = await invokeHandler(handler, "GET", "/api/preview?path=outputs/tab.tsv");
+    const tsvPrev = await drv.getPreview("outputs/tab.tsv");
     assert.equal(tsvPrev.json().headers[1], "v");
 
-    const hugePrev = await invokeHandler(handler, "GET", "/api/preview?path=outputs/huge.txt");
+    const hugePrev = await drv.getPreview("outputs/huge.txt");
     assert.equal(hugePrev.json().truncated, true);
     assert.equal(hugePrev.json().content.length, 64_000);
 
-    const pdfPrev = await invokeHandler(handler, "GET", "/api/preview?path=outputs/doc.pdf");
+    const pdfPrev = await drv.getPreview("outputs/doc.pdf");
     assert.equal(pdfPrev.json().kind, "pdf");
-    assert.equal((await invokeHandler(handler, "GET", "/api/preview?path=../escape.txt")).statusCode, 403);
-    assert.equal((await invokeHandler(handler, "GET", "/api/preview?path=outputs/bin.dat")).statusCode, 400);
-    assert.equal((await invokeHandler(handler, "GET", "/api/preview?path=outputs/nope.csv")).statusCode, 404);
+    assert.equal((await drv.getPreview("../escape.txt")).statusCode, 403);
+    assert.equal((await drv.getPreview("outputs/bin.dat")).statusCode, 400);
+    assert.equal((await drv.getPreview("outputs/nope.csv")).statusCode, 404);
 
     // 5. Check, verify-chapter, disagreements, blockers, preflight, dossier, exports
-    assert.equal((await invokeHandler(handler, "POST", "/api/check", { useCache: false })).statusCode, 200);
-    assert.equal((await invokeHandler(handler, "POST", "/api/verify-chapter", {})).statusCode, 400);
-    assert.equal((await invokeHandler(handler, "POST", "/api/verify-chapter", { chapterId: chId })).statusCode, 200);
+    assert.equal((await drv.check({ useCache: false })).statusCode, 200);
+    assert.equal((await drv.verifyChapter({})).statusCode, 400);
+    assert.equal((await drv.verifyChapter({ chapterId: chId })).statusCode, 200);
 
-    const dis1 = await invokeHandler(handler, "POST", "/api/disagreements", {
+    const dis1 = await drv.saveDisagreement({
       id: "d1",
       chapter: chId,
       reported: "0.05",
@@ -137,36 +139,57 @@ test("server routes cover Hub, upload, URL import, asset/preview containment, ve
       status: "open",
     });
     assert.equal(dis1.statusCode, 200);
-    const disUpdate = await invokeHandler(handler, "POST", "/api/disagreements", {
+    const disUpdate = await drv.saveDisagreement({
       id: "d1",
       status: "explained",
       resolution: "Updated",
     });
     assert.equal(disUpdate.json().disagreements[0].status, "explained");
 
-    assert.equal((await invokeHandler(handler, "POST", "/api/blockers", { id: "b1", chapter: chId })).statusCode, 200);
-    assert.equal((await invokeHandler(handler, "GET", "/api/preflight")).statusCode, 200);
-    assert.match((await invokeHandler(handler, "GET", "/api/dossier")).json().markdown, /Dissertation Verification/);
+    assert.equal((await drv.saveBlocker({ id: "b1", chapter: chId })).statusCode, 200);
+    assert.equal((await drv.getPreflight()).statusCode, 200);
+    assert.match((await drv.getDossier()).json().markdown, /Dissertation Verification/);
 
     for (const fmt of ["markdown", "codecheck-yml", "codecheck-html", "ssde-readme"]) {
-      const exp = await invokeHandler(handler, "GET", `/api/export?format=${fmt}`);
+      const exp = await drv.exportArtifact(fmt);
       assert.equal(exp.statusCode, 200, `Export format ${fmt} failed`);
     }
-    const rawHtml = await invokeHandler(handler, "GET", "/api/export?format=codecheck-html&raw=1");
+    const rawHtml = await drv.exportArtifact("codecheck-html", { raw: true });
     assert.match(rawHtml.headers["Content-Type"], /text\/html/);
-    assert.equal((await invokeHandler(handler, "GET", "/api/export?format=bogus")).statusCode, 400);
+    assert.equal((await drv.exportArtifact("bogus")).statusCode, 400);
 
     // 6. Job approval gates + execution
-    assert.equal((await invokeHandler(handler, "POST", "/api/run-job", { jobId: "sim-1", approve: false })).statusCode, 400);
-    assert.equal((await invokeHandler(handler, "POST", "/api/run-job", { jobId: "sim-1", approve: true })).statusCode, 200);
-    assert.equal((await invokeHandler(handler, "POST", "/api/rehearse-job", { jobId: "sim-1", approve: false })).statusCode, 400);
-    assert.equal((await invokeHandler(handler, "POST", "/api/rehearse-job", { jobId: "sim-1", approve: true })).json().rehearsal.deterministic, true);
+    assert.equal((await drv.runJob({ jobId: "sim-1", approve: false })).statusCode, 400);
+    assert.equal((await drv.runJob({ jobId: "sim-1", approve: true })).statusCode, 200);
+    assert.equal((await drv.rehearseJob({ jobId: "sim-1", approve: false })).statusCode, 400);
+    assert.equal((await drv.rehearseJob({ jobId: "sim-1", approve: true })).json().rehearsal.deterministic, true);
 
-    // 7. Unknown route -> 404; delete all local projects
-    assert.equal((await invokeHandler(handler, "GET", "/api/does-not-exist")).statusCode, 404);
-    const clearAll = await invokeHandler(handler, "POST", "/api/hub/delete", { all: true });
+    // 7. Unknown route -> 404; single-project delete + clear-cache; delete all local projects
+    assert.equal((await drv.request("GET", "/api/does-not-exist")).statusCode, 404);
+    const clearCacheRes = await drv.clearCache();
+    assert.equal(clearCacheRes.statusCode, 200);
+    assert.equal(clearCacheRes.json().ok, true);
+
+    const openValid = await drv.openHubProject(activeDir);
+    assert.equal(openValid.statusCode, 200);
+    assert.equal(openValid.json().activeDir, activeDir);
+
+    const singleDel = await drv.deleteHubProject({ dir: activeDir });
+    assert.equal(singleDel.statusCode, 200);
+    assert.equal(existsSync(activeDir), false);
+
+    // After deleting the active project, clear-cache reports 400 (no active project)
+    const noActiveClear = await drv.clearCache();
+    assert.equal(noActiveClear.statusCode, 400);
+
+    // Oversized JSON body (> 1 MB) fails cleanly with 500
+    const oversized = await drv.requestRaw("POST", drv.routes.hubOpen, Buffer.alloc(1024 * 1024 + 16, 0x20));
+    assert.equal(oversized.statusCode, 500);
+    assert.match(oversized.json().error, /too large/i);
+
+    const clearAll = await drv.deleteHubProject({ all: true });
     assert.equal(clearAll.statusCode, 200);
-    assert.ok(clearAll.json().deletedCount >= 2);
+    assert.ok(clearAll.json().deletedCount >= 1);
   });
 });
 
@@ -196,15 +219,17 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
       aiRunnerOptions: { searchPath: "", env: {} },
     });
 
+    const drv = createWorkbenchDriver(handler);
+
     // 1. Crashed running state recovers to "interrupted"
-    const recovered = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    const recovered = await drv.getAiRunStatus();
     assert.equal(recovered.json().run.state, "interrupted");
 
     // 2. AI settings write strictly to isolated settingsPath
-    const beforeAi = await invokeHandler(handler, "GET", "/api/ai/status");
+    const beforeAi = await drv.getAiStatus();
     assert.equal(beforeAi.json().configured, false);
 
-    const saveAi = await invokeHandler(handler, "POST", "/api/ai/settings", {
+    const saveAi = await drv.saveAiSettings({
       geminiApiKey: "isolated-test-key",
       geminiModel: "gemini-2.5-flash",
     });
@@ -220,18 +245,18 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
     const oldTime = new Date(Date.now() - 10_000);
     utimesSync(badInboxFile, oldTime, oldTime);
 
-    const afterBadInbox = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    const afterBadInbox = await drv.getAiRunStatus();
     assert.equal(afterBadInbox.json().run.state, "error");
     assert.equal(existsSync(badInboxFile), false);
 
     // 4. Prompt, Apply, Client-Prompt, Happy-Path Inbox Auto-Sync, Async /api/ai/run + Cancel + Dismiss
-    const promptRes = await invokeHandler(handler, "GET", "/api/ai/prompt?task=triage-h1&agentMode=local_agent");
+    const promptRes = await drv.getAiPrompt({ task: "triage-h1", agentMode: "local_agent" });
     assert.equal(promptRes.statusCode, 200);
-    assert.match(promptRes.json().prompt, /THESIS_WORKBENCH_BUNDLE_V1/);
+    assert.ok(promptRes.json().prompt.includes(BUNDLE_SCHEMA));
 
-    const applyRes = await invokeHandler(handler, "POST", "/api/ai/apply", {
+    const applyRes = await drv.applyAi({
       bundle: {
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "Direct apply test",
         files: [{ path: "simulation/direct.R", content: "set.seed(1)\n" }],
       },
@@ -239,26 +264,26 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
     assert.equal(applyRes.statusCode, 200, applyRes.body);
     assert.ok(existsSync(join(dir, "simulation", "direct.R")));
 
-    const cpRes = await invokeHandler(handler, "GET", "/api/ai/client-prompt");
+    const cpRes = await drv.getAiClientPrompt();
     assert.equal(cpRes.statusCode, 200);
     writeFileSync(
       join(cpRes.json().inboxDir, "good-bundle.json"),
       JSON.stringify({
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "Inbox auto-synced bundle",
         files: [{ path: "simulation/from_inbox.R", content: "set.seed(2)\n" }],
       }),
       "utf8",
     );
-    const inboxDone = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    const inboxDone = await drv.getAiRunStatus();
     assert.equal(inboxDone.json().run.state, "done");
     assert.ok(existsSync(join(dir, "simulation", "from_inbox.R")));
 
-    const dismissRes = await invokeHandler(handler, "POST", "/api/ai/dismiss");
+    const dismissRes = await drv.dismissAiRun();
     assert.equal(dismissRes.statusCode, 200);
     assert.equal(dismissRes.json().run, null);
 
-    // Async /api/ai/run + concurrent alreadyRunning guard + /api/ai/cancel
+    // Async AI run + concurrent alreadyRunning guard + cancel
     let resolvePending = null;
     const cancelHandler = createWorkbenchHandler(dir, {
       adapter,
@@ -270,19 +295,20 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
           resolvePending = res;
         }),
     });
-    const runStart = await invokeHandler(cancelHandler, "POST", "/api/ai/run", {
+    const cancelDrv = createWorkbenchDriver(cancelHandler);
+    const runStart = await cancelDrv.startAiRun({
       backend: "gemini_api",
       label: "Mock Gemini",
     });
     assert.equal(runStart.statusCode, 200);
     assert.equal(runStart.json().run.state, "running");
 
-    const runDup = await invokeHandler(cancelHandler, "POST", "/api/ai/run", {
+    const runDup = await cancelDrv.startAiRun({
       backend: "gemini_api",
     });
     assert.equal(runDup.json().alreadyRunning, true);
 
-    const cancelRes = await invokeHandler(cancelHandler, "POST", "/api/ai/cancel");
+    const cancelRes = await cancelDrv.cancelAiRun();
     assert.equal(cancelRes.statusCode, 200);
     assert.equal(cancelRes.json().run.state, "cancelled");
     if (resolvePending) {
@@ -295,11 +321,105 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
       });
     }
 
-    // Last-output endpoint returns applied summary
-    const lastOut = await invokeHandler(handler, "GET", "/api/ai/last-output");
+    // Last-output endpoint returns applied summary, and synthesizes fallback when ai-last-output.md is absent
+    const lastOut = await drv.getAiLastOutput();
     assert.equal(lastOut.statusCode, 200);
     assert.equal(lastOut.json().exists, true);
     assert.match(lastOut.json().content, /Inbox auto-synced bundle/);
+
+    // 4b. Async /api/ai/run happy-path completion (done) and failure path (error) + synthesized last-output fallback
+    const asyncDoneHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        schema: BUNDLE_SCHEMA,
+                        summary: "Async run completed cleanly",
+                        disagreements: [
+                          {
+                            id: "dis-async-1",
+                            exhibit: "Table 1.1",
+                            reported: "0.05",
+                            computed: "0.051",
+                            status: "open",
+                            resolution: "Pending check",
+                          },
+                        ],
+                        blockers: [
+                          {
+                            id: "blk-async-1",
+                            kind: "engine_fallback",
+                            source_path: "Mplus",
+                            decision: { by: "ai-harness", summary: "Use lavaan" },
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          };
+        },
+      }),
+    });
+    const asyncDoneDrv = createWorkbenchDriver(asyncDoneHandler);
+    const startDone = await asyncDoneDrv.startAiRun({ backend: "gemini_api", label: "Mock Done" });
+    assert.equal(startDone.statusCode, 200);
+    let doneStatus = null;
+    for (let i = 0; i < 40; i++) {
+      doneStatus = (await asyncDoneDrv.getAiRunStatus()).json();
+      if (!doneStatus.running) break;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    assert.equal(doneStatus.run.state, "done");
+    assert.match(doneStatus.run.summary, /Async run completed cleanly/);
+
+    // Remove ai-last-output.md to exercise synthesized fallback from manifest.ai_history + ai-run.json
+    const { unlinkSync } = await import("node:fs");
+    unlinkSync(join(dir, STATE_DIRNAME, "ai-last-output.md"));
+    const synthOut = await asyncDoneDrv.getAiLastOutput();
+    assert.equal(synthOut.statusCode, 200);
+    assert.equal(synthOut.json().exists, true);
+    assert.match(synthOut.json().content, /AI-Added Findings & Disagreements/);
+    assert.match(synthOut.json().content, /Blocker Decisions/);
+    assert.match(synthOut.json().content, /Run Activity Log/);
+
+    // Async /api/ai/run error path transitions run.state to "error"
+    const asyncErrHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      fetchImpl: async () => ({
+        ok: false,
+        status: 503,
+        async json() {
+          return { error: { message: "Upstream model unavailable" } };
+        },
+      }),
+    });
+    const asyncErrDrv = createWorkbenchDriver(asyncErrHandler);
+    await asyncErrDrv.startAiRun({ backend: "gemini_api", label: "Mock Err" });
+    let errStatus = null;
+    for (let i = 0; i < 40; i++) {
+      errStatus = (await asyncErrDrv.getAiRunStatus()).json();
+      if (!errStatus.running) break;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    assert.equal(errStatus.run.state, "error");
+    assert.match(errStatus.run.error, /Upstream model unavailable/);
 
     // 5. Real TCP loopback listen binds strictly to 127.0.0.1
     const live = await startUiServer(dir, {
@@ -314,7 +434,7 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
       assert.ok(live.port > 0);
       assert.equal(live.url, `http://127.0.0.1:${live.port}`);
       try {
-        const resp = await fetch(`${live.url}/api/state`);
+        const resp = await fetch(`${live.url}${drv.routes.state}`);
         assert.equal(resp.status, 200);
         const data = await resp.json();
         assert.equal(data.summary.totalChapters, 1);

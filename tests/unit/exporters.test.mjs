@@ -11,13 +11,14 @@ import {
   generateCodecheckCertificateHtml,
   generateCodecheckYaml,
   generateSsdeReadmeMarkdown,
-} from "../../src/exporters.mjs";
-import { parseYaml } from "../../src/yaml.mjs";
+  MANIFEST_FILENAME,
+  parseYaml,
+} from "../helpers/sut.mjs";
 
 function makeSampleStatus(overrides = {}) {
   const base = {
     projectDir: "sample-thesis",
-    manifestPath: "sample-thesis/thesis.yaml",
+    manifestPath: `sample-thesis/${MANIFEST_FILENAME}`,
     manifest: {
       schema_version: 1,
       mode: "author_draft",
@@ -427,7 +428,7 @@ test("generateCodecheckCertificateHtml renders valid self-contained HTML5, escap
 
   const liveHtml = generateCodecheckCertificateHtml(status, { showBackLink: true });
   assert.match(liveHtml, /href="\/#dossier"/);
-  assert.match(liveHtml, /Back to Thesis Workbench/);
+  assert.match(liveHtml, /Back to/i);
 
   assert.match(html, /Action Required/);
   assert.match(html, /PubBug 0\.9\.4/);

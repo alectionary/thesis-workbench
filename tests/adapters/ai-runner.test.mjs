@@ -6,14 +6,16 @@ import { delimiter, join } from "node:path";
 import test from "node:test";
 import {
   buildClientCopyPrompt,
+  BUNDLE_SCHEMA,
   detectAiBackends,
   HARNESS_SPECS,
+  initProject,
   loadSettings,
   runAutonomousAnalysis,
   runSpawnWithStdin,
   saveSettings,
-} from "../../src/ai-runner.mjs";
-import { initProject } from "../../src/manifest.mjs";
+  STATE_DIRNAME,
+} from "../helpers/sut.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { buildSyntheticPdf, withTempDir, writeExecutableScript, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
@@ -111,7 +113,60 @@ test("runSpawnWithStdin parses agy-ndjson progress events, pipes stdin, and enfo
       }),
       JSON.stringify({
         event: "step_update",
-        step_update: { step_index: 2, step_type: "agent_response", text_delta: "Drafting..." },
+        step_update: {
+          step_index: 2,
+          step_type: "tool",
+          state: "ACTIVE",
+          tool_name: "list_dir",
+          tool_info: { parameters: { DirectoryPath: "chapters" } },
+        },
+      }),
+      JSON.stringify({
+        event: "step_update",
+        step_update: {
+          step_index: 3,
+          step_type: "tool",
+          state: "ACTIVE",
+          tool_name: "grep_search",
+          tool_info: { parameters: { Query: "Table 1.1" } },
+        },
+      }),
+      JSON.stringify({
+        event: "step_update",
+        step_update: {
+          step_index: 4,
+          step_type: "tool",
+          state: "WAITING",
+          tool_name: "run_command",
+          tool_info: { parameters: { CommandLine: "Rscript simulation/fit.R" } },
+        },
+      }),
+      JSON.stringify({
+        event: "step_update",
+        step_update: {
+          step_index: 5,
+          step_type: "tool",
+          state: "ACTIVE",
+          tool_name: "write_to_file",
+          tool_info: { parameters: { TargetFile: "simulation/fit.R" } },
+        },
+      }),
+      JSON.stringify({
+        event: "step_update",
+        step_update: {
+          step_index: 6,
+          step_type: "agent_response",
+          text_delta: "Drafting..." + "x".repeat(1600),
+        },
+      }),
+      JSON.stringify({
+        event: "step_update",
+        step_update: {
+          step_index: 6,
+          step_type: "agent_response",
+          state: "DONE",
+          duration_seconds: 1.2,
+        },
       }),
       JSON.stringify({ event: "result", result: { response: "FINAL_BUNDLE_TEXT" } }),
     ].join("\\n") + "\\n";
@@ -119,7 +174,7 @@ test("runSpawnWithStdin parses agy-ndjson progress events, pipes stdin, and enfo
     const progress = [];
     const ndRes = await runSpawnWithStdin(
       process.execPath,
-      ["-e", `process.stdout.write(${JSON.stringify(ndjsonEvents.replace(/\\n/g, "\n"))});`],
+      ["-e", `process.stderr.write("stderr status\\n"); process.stdout.write(${JSON.stringify(ndjsonEvents.replace(/\\n/g, "\n"))});`],
       {
         cwd: dir,
         env: process.env,
@@ -131,6 +186,12 @@ test("runSpawnWithStdin parses agy-ndjson progress events, pipes stdin, and enfo
     assert.equal(ndRes.stdout, "FINAL_BUNDLE_TEXT");
     assert.ok(progress.some((m) => /Connected to Google Antigravity/i.test(m)));
     assert.ok(progress.some((m) => /Reading chapters\/ch1\.md/i.test(m)));
+    assert.ok(progress.some((m) => /Listing files in chapters/i.test(m)));
+    assert.ok(progress.some((m) => /Searching for "Table 1\.1"/i.test(m)));
+    assert.ok(progress.some((m) => /Waiting on permission/i.test(m)));
+    assert.ok(progress.some((m) => /Drafting simulation\/fit\.R/i.test(m)));
+    assert.ok(progress.some((m) => /Completed reasoning step/i.test(m)));
+    assert.ok(progress.some((m) => /stderr status/i.test(m)));
     assert.ok(progress.some((m) => /Received analysis/i.test(m)));
 
     // 2. Stdin piping
@@ -153,7 +214,33 @@ test("runSpawnWithStdin parses agy-ndjson progress events, pipes stdin, and enfo
       /no activity/i,
     );
 
-    // 4. External cancellation via onChild
+    // 4. Hard safety timeout (periodic stdout keeps idle timer alive until hard timer triggers)
+    await assert.rejects(
+      () =>
+        runSpawnWithStdin(
+          process.execPath,
+          ["-e", "setInterval(() => process.stdout.write('tick\\n'), 20);"],
+          {
+            cwd: dir,
+            env: process.env,
+            idleTimeoutMs: 5000,
+            timeoutMs: 90,
+          },
+        ),
+      /safety limit/i,
+    );
+
+    // 5. Non-zero exit with empty stdout rejects with stderr diagnostic
+    await assert.rejects(
+      () =>
+        runSpawnWithStdin(process.execPath, ["-e", "console.error('cli crash'); process.exit(2);"], {
+          cwd: dir,
+          env: process.env,
+        }),
+      /exited 2.*cli crash/i,
+    );
+
+    // 6. External cancellation via onChild
     await assert.rejects(
       () =>
         runSpawnWithStdin(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], {
@@ -161,7 +248,7 @@ test("runSpawnWithStdin parses agy-ndjson progress events, pipes stdin, and enfo
           env: process.env,
           onChild: (child) => setTimeout(() => child.kill("SIGTERM"), 40),
         }),
-      /Analysis cancelled/i,
+      /cancelled/i,
     );
   });
 });
@@ -178,10 +265,39 @@ test("runAutonomousAnalysis supports needsSetup error, gemini_api (with PDF), an
     const adapter = new FakePubBugAdapter();
     await initProject(dir, { adapter });
 
-    // 1. No backends or API key => needsSetup error
+    // 1. No backends or API key => needsSetup error; explicit gemini_api without key => needsSetup; uninstalled harness => error
     await assert.rejects(
       () => runAutonomousAnalysis(dir, { settingsPath, searchPath: "", env: {}, adapter }),
       (err) => err.needsSetup === true,
+    );
+    await assert.rejects(
+      () => runAutonomousAnalysis(dir, { backend: "gemini_api", settingsPath, searchPath: "", env: {}, adapter }),
+      (err) => err.needsSetup === true,
+    );
+    await assert.rejects(
+      () => runAutonomousAnalysis(dir, { backend: "codex", settingsPath, searchPath: "", env: {}, adapter }),
+      /not installed/i,
+    );
+
+    // 1b. Empty model response fails cleanly
+    await assert.rejects(
+      () =>
+        runAutonomousAnalysis(dir, {
+          backend: "gemini_api",
+          apiKeyOverride: "fake-key",
+          settingsPath,
+          searchPath: "",
+          env: {},
+          adapter,
+          fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            async json() {
+              return { candidates: [{ content: { parts: [{ text: "   " }] } }] };
+            },
+          }),
+        }),
+      /empty response/i,
     );
 
     // 2. Gemini API with inline PDF part + error handling
@@ -226,7 +342,7 @@ test("runAutonomousAnalysis supports needsSetup error, gemini_api (with PDF), an
                     parts: [
                       {
                         text: JSON.stringify({
-                          schema: "THESIS_WORKBENCH_BUNDLE_V1",
+                          schema: BUNDLE_SCHEMA,
                           summary: "Gemini API check complete",
                           files: [{ path: "simulation/api_check.R", content: "set.seed(1)\n" }],
                         }),
@@ -257,11 +373,11 @@ test("runAutonomousAnalysis supports needsSetup error, gemini_api (with PDF), an
       spawnRunner: async (cmd, args, opts) => {
         assert.match(cmd, /claude/);
         assert.equal(opts.cwd, dir);
-        assert.ok(typeof opts.stdinText === "string" && opts.stdinText.includes("THESIS_WORKBENCH_BUNDLE_V1"));
+        assert.ok(typeof opts.stdinText === "string" && opts.stdinText.includes(BUNDLE_SCHEMA));
         return {
           exitCode: 0,
           stdout: JSON.stringify({
-            schema: "THESIS_WORKBENCH_BUNDLE_V1",
+            schema: BUNDLE_SCHEMA,
             summary: "Local harness pass",
             files: [{ path: "simulation/local_check.R", content: "set.seed(2)\n" }],
           }),
@@ -273,8 +389,8 @@ test("runAutonomousAnalysis supports needsSetup error, gemini_api (with PDF), an
     assert.equal(harnessRes.backend, "claude");
     assert.ok(existsSync(join(dir, "simulation", "local_check.R")));
 
-    // 4. Client copy prompt points to .thesis-workbench/inbox/analysis-bundle.json
+    // 4. Client copy prompt points to <STATE_DIRNAME>/inbox/analysis-bundle.json
     const copyPrompt = buildClientCopyPrompt(dir, harnessRes.status);
-    assert.match(copyPrompt, /\.thesis-workbench[\\/]inbox[\\/]analysis-bundle\.json/);
+    assert.ok(copyPrompt.includes(join(STATE_DIRNAME, "inbox", "analysis-bundle.json")));
   });
 });

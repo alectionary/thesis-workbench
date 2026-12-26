@@ -4,6 +4,8 @@ import { buildAiDisclosure } from "./exporters.mjs";
 import { scanOutboundEgress } from "./gates.mjs";
 import { getProjectStatus } from "./orchestrator.mjs";
 
+export const DEFAULT_DOSSIER_FILENAME = "VERIFICATION-APPENDIX.md";
+
 export async function generateDossierMarkdown(projectDir) {
   const status = await getProjectStatus(projectDir);
   const { manifest, chapters, lastCheck, summary } = status;
@@ -167,7 +169,7 @@ export async function generateDossierMarkdown(projectDir) {
 
 export async function exportDossier(projectDir, outPath) {
   const md = await generateDossierMarkdown(projectDir);
-  const target = resolve(projectDir, outPath || "VERIFICATION-APPENDIX.md");
+  const target = resolve(projectDir, outPath || DEFAULT_DOSSIER_FILENAME);
   await writeFile(target, md, "utf8");
   return { outPath: target, markdown: md };
 }

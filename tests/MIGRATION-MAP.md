@@ -15,7 +15,7 @@ Every test file declares its tier in a 2-line header (`// @tier ...` and `// @mo
 | **1. Portable Domain Unit** (`PORTABLE`) | `tests/unit/` | `npm run test:unit` | No | **Must stay green unchanged.** Pure workspace domain logic (YAML, manifest validation, hash graph, job lineage, egress/rubric gates, script preflight, exhibit provenance, dossier & standards exports). Only import paths or `.mjs`→`.ts` syntax should change. |
 | **2. Invariant & Workflow Contracts** (`CONTRACT`) | `tests/contracts/` | `npm run test:contracts` | Dual-mode (offline `FakePubBugAdapter` always runs; live `pubbug` parity runs when available or when `PUBBUG_REQUIRE_LIVE=1`) | **Must stay green, swapping only the injected engine adapter.** Proves that `FakePubBugAdapter` and live `dnncha/pubbug` obey identical schemas/exit codes, and that core product guarantees (caching, staleness, `--approve` execution lock, AI rubric downgrade gate, detector wiring) hold regardless of whether PubBug is invoked via CLI subprocess or direct in-process TypeScript imports. |
 | **3. Seam / Adapter Characterization** (`ADAPTER-SEAM`) | `tests/adapters/` | `npm run test:adapters` | No (uses isolated mock CLIs, fake binaries, and mocked `fetch`) | **Expected to evolve or be replaced at integration boundaries.** Documents the exact behavioral & security contracts (offline env lock, SSRF protection, `0o600` settings, NDJSON progress/timeouts) that production `pubbug` replacements (`src/lib/*`, `bin/pubbug-studio.mjs`) must preserve so nothing is silently dropped. |
-| **4. Standalone Host & Live E2E** (`STANDALONE-HOST`) | `tests/e2e/` | `npm run test:e2e` | `server-routes` & `cli-host`: No<br>`pubbug-live-seam`: Yes (skips cleanly unless `PUBBUG_BIN` or `PUBBUG_REQUIRE_LIVE=1`) | **Guards the standalone app today; becomes a parity checklist during migration.** Covers the standalone `127.0.0.1` HTTP server, `bin/thesis-workbench.mjs` CLI exit codes, and end-to-end bundled dissertations (`examples/abbott-2010`, `examples/psychometric-dissertation`). |
+| **4. Standalone Host & Live E2E** (`STANDALONE-HOST`) | `tests/e2e/` | `npm run test:e2e` | `server-routes`, `cli-host`, `ui-and-tooling`: No<br>`pubbug-live-seam`: Yes (skips cleanly unless `PUBBUG_BIN` or `PUBBUG_REQUIRE_LIVE=1`) | **Guards the standalone app today; becomes a parity checklist during migration.** Covers the standalone `127.0.0.1` HTTP server, `ui/index.html` script syntax & route parity, `bin/thesis-workbench.mjs` CLI exit codes, repo hygiene/installer checks, and end-to-end bundled dissertations (`examples/abbott-2010`, `examples/psychometric-dissertation`). |
 
 ### Running Tests
 
@@ -61,9 +61,14 @@ npm run hygiene
 
 ---
 
-## 3. Dependency-Injection Seams for Migration
+## 3. Two-File Migration Entry Point & DI Seams
 
-The following non-breaking optional parameters decouple core logic from host/subprocess infrastructure so contract tests run identically offline and against live `pubbug` (or future in-process TS modules):
+To make migrating this suite into `dnncha/pubbug` a **1–2 file edit** instead of an 18-file rewrite, all path, schema, and HTTP route coupling is centralized in two helpers:
+
+1. **`tests/helpers/sut.mjs` (System-Under-Test barrel):** Every test imports modules and domain constants (`MANIFEST_FILENAME`, `STATE_DIRNAME`, `BUNDLE_SCHEMA`, `DEFAULT_DOSSIER_FILENAME`) exclusively from `sut.mjs` (zero direct `../../src/` imports in test files). During migration into `dnncha/pubbug`, update **only `sut.mjs`** (e.g., loading `src/lib/dissertation-workspace/*.ts` via `scripts/load-engine.mjs`) so all Tier 1–3 tests run immediately.
+2. **`tests/helpers/workbench-driver.mjs` (Behavioral HTTP driver):** Centralizes every standalone `/api/*` route in `ROUTES` and exposes semantic methods (`getState()`, `check()`, `uploadToHub()`, `applyAi()`, etc.). `tests/e2e/ui-and-tooling.test.mjs` also enforces strict parity between `ui/index.html`, `src/server.mjs`, and `ROUTES`. Moving routes to Next.js or `pubbug-studio.mjs` updates one route map/transport instead of editing URLs across E2E tests.
+
+The following non-breaking optional DI parameters decouple core logic from host/subprocess infrastructure so contract tests run identically offline and against live `pubbug` (or future in-process TS modules):
 
 - `runChecks(projectDir, { chapterId, useCache, pubbugBin, adapter })` (`src/orchestrator.mjs`)
 - `initProject(projectDir, { mode, pubbugBin, force, adapter })` (`src/manifest.mjs`)

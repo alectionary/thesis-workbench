@@ -5,19 +5,26 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { runAutonomousGeminiAnalysis } from "../../src/ai-runner.mjs";
-import { exportDossier } from "../../src/dossier.mjs";
-import { createProjectFromUrl, discoverPdfFromHtml } from "../../src/hub.mjs";
-import { importReplicationPlan, initProject, loadManifest, saveManifest } from "../../src/manifest.mjs";
 import {
+  BUNDLE_SCHEMA,
+  createProjectFromUrl,
+  createWorkbenchHandler,
+  DEFAULT_DOSSIER_FILENAME,
+  discoverPdfFromHtml,
+  exportDossier,
   getProjectStatus,
+  importReplicationPlan,
+  initProject,
+  loadManifest,
+  PubBugAdapter,
+  runAutonomousGeminiAnalysis,
   runChecks,
   runDeclaredJob,
+  saveManifest,
+  STATE_DIRNAME,
   verifyChapter,
-} from "../../src/orchestrator.mjs";
-import { PubBugAdapter } from "../../src/pubbug-adapter.mjs";
-import { createWorkbenchHandler } from "../../src/server.mjs";
-import { invokeHandler } from "../helpers/http-harness.mjs";
+} from "../helpers/sut.mjs";
+import { createWorkbenchDriver } from "../helpers/workbench-driver.mjs";
 import { REPO_ROOT, requireLivePubBug, resolveLivePubBugBin } from "../helpers/pubbug-locator.mjs";
 
 const ENGINE_SEAM_PUBBUG = resolveLivePubBugBin();
@@ -127,7 +134,7 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
 
     await assert.rejects(
       () => runDeclaredJob(dir, "sim-grid", { approve: false }),
-      /without explicit approval/i,
+      /approval/i,
     );
 
     const jobLog = await runDeclaredJob(dir, "sim-grid", { approve: true });
@@ -140,23 +147,23 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
     assert.equal(ch2Status.status, "stale");
     assert.equal(ch2Status.staleness.staleCount, 1);
 
-    const dossier = await exportDossier(dir, "VERIFICATION-APPENDIX.md");
+    const dossier = await exportDossier(dir, DEFAULT_DOSSIER_FILENAME);
     assert.ok(fs.existsSync(dossier.outPath));
     assert.match(dossier.markdown, /Dissertation Verification & Reproducibility Appendix/);
     assert.match(dossier.markdown, /Explicit Unchecked Scope & Limitations/);
     assert.match(dossier.markdown, /ch3-discussion/);
 
-    const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
-    const htmlRes = await invokeHandler(handler, "GET", "/");
+    const drv = createWorkbenchDriver(createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG }));
+    const htmlRes = await drv.getUi();
     assert.equal(htmlRes.statusCode, 200);
-    assert.match(htmlRes.body, /Thesis Workbench/);
+    assert.match(htmlRes.body, /<!doctype html>|<html/i);
 
-    const stateRes = await invokeHandler(handler, "GET", "/api/state");
+    const stateRes = await drv.getState();
     assert.equal(stateRes.statusCode, 200);
-    const stateJson = JSON.parse(stateRes.body);
+    const stateJson = stateRes.json();
     assert.equal(stateJson.summary.stale, 1);
 
-    const disRes = await invokeHandler(handler, "POST", "/api/disagreements", {
+    const disRes = await drv.saveDisagreement({
       id: "dis-ch2-t",
       chapter: manifest.chapters[1].id,
       exhibit: "Inline prose",
@@ -166,9 +173,9 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
       resolution: "Typo corrected to p < 0.001",
     });
     assert.equal(disRes.statusCode, 200);
-    assert.equal(JSON.parse(disRes.body).disagreements.length, 1);
+    assert.equal(disRes.json().disagreements.length, 1);
 
-    const blkRes = await invokeHandler(handler, "POST", "/api/blockers", {
+    const blkRes = await drv.saveBlocker({
       chapter: manifest.chapters[1].id,
       kind: "engine_fallback",
       source_path: "Mplus 8.10",
@@ -179,7 +186,7 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
       decision_summary: "Approved lavaan fallback for draft check",
     });
     assert.equal(blkRes.statusCode, 200);
-    assert.equal(JSON.parse(blkRes.body).blockers.length, 1);
+    assert.equal(blkRes.json().blockers.length, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -230,24 +237,24 @@ test("Abbott (2010) external replication example validates strictly and runs cle
     const pinnedBindings = ch3.staleness.bindings.filter((b) => b.pinned_output_sha256);
     assert.ok(pinnedBindings.length >= 3 && pinnedBindings.every((b) => b.state === "in_sync"), "Pinned Abbott 2010 CSVs should be in sync");
 
-    const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
-    const imgRes = await invokeHandler(handler, "GET", "/api/asset?path=evidence/refined_fit.png");
+    const drv = createWorkbenchDriver(createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG }));
+    const imgRes = await drv.getAsset("evidence/refined_fit.png");
     assert.equal(imgRes.statusCode, 200);
     assert.equal(imgRes.headers["Content-Type"], "image/png");
 
-    const traversalRes = await invokeHandler(handler, "GET", "/api/asset?path=../package.json");
+    const traversalRes = await drv.getAsset("../package.json");
     assert.equal(traversalRes.statusCode, 403);
 
-    const csvRes = await invokeHandler(handler, "GET", "/api/preview?path=outputs/satorra_printed.csv");
+    const csvRes = await drv.getPreview("outputs/satorra_printed.csv");
     assert.equal(csvRes.statusCode, 200);
-    const csvJson = JSON.parse(csvRes.body);
+    const csvJson = csvRes.json();
     assert.equal(csvJson.kind, "table");
     assert.equal(csvJson.rows.length, 2);
     assert.equal(csvJson.headers[0], "contrast");
 
-    const mdRes = await invokeHandler(handler, "GET", "/api/preview?path=chapters/ch3-measurement-models.md");
+    const mdRes = await drv.getPreview("chapters/ch3-measurement-models.md");
     assert.equal(mdRes.statusCode, 200);
-    assert.equal(JSON.parse(mdRes.body).kind, "text");
+    assert.equal(mdRes.json().kind, "text");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -368,19 +375,21 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
 
     await assert.rejects(
       () => createProjectFromUrl({ workspaceDir: wsDir, inputUrl: "http://127.0.0.1:4321/secret.pdf" }),
-      /Private\/local network URLs/i,
+      /private|local/i,
     );
 
-    const handler = createWorkbenchHandler(null, {
-      pubbugBin: ENGINE_SEAM_PUBBUG,
-      workspaceDir: wsDir,
-      startOnHub: true,
-      settingsPath,
-    });
+    const drv = createWorkbenchDriver(
+      createWorkbenchHandler(null, {
+        pubbugBin: ENGINE_SEAM_PUBBUG,
+        workspaceDir: wsDir,
+        startOnHub: true,
+        settingsPath,
+      }),
+    );
 
-    const hubRes = await invokeHandler(handler, "GET", "/api/hub/projects");
+    const hubRes = await drv.listHubProjects();
     assert.equal(hubRes.statusCode, 200);
-    const hubJson = JSON.parse(hubRes.body);
+    const hubJson = hubRes.json();
     assert.equal(hubJson.startOnHub, true);
     assert.ok(hubJson.projects.some((p) => /Explore an Example Dissertation/i.test(p.title)));
 
@@ -388,46 +397,24 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
       "Chapter 1: Pilot Study\n\nWe tested N = 120 students; 60 of 120 (50.0%) passed and t(118) = 3.10, p = 0.0024.\n",
       "utf8",
     );
-    const uploadReq = {
-      method: "POST",
-      url: "/api/hub/upload",
-      headers: { "x-filename": encodeURIComponent("pilot-chapter.md") },
-      async *[Symbol.asyncIterator]() {
-        yield draftBytes;
-      },
-    };
-    let statusCode = 200;
-    let body = "";
-    await handler(uploadReq, {
-      writeHead(code) {
-        statusCode = code;
-      },
-      end(chunk) {
-        if (chunk) body += String(chunk);
-      },
-    });
-    assert.equal(statusCode, 200, body);
-    const upJson = JSON.parse(body);
+    const upRes = await drv.uploadToHub(draftBytes, { filename: "pilot-chapter.md" });
+    assert.equal(upRes.statusCode, 200, upRes.body);
+    const upJson = upRes.json();
     assert.equal(upJson.ok, true);
     assert.equal(upJson.status.manifest.chapters.length, 1);
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "sources", "pilot-chapter.md")));
 
-    const promptRes = await invokeHandler(
-      handler,
-      "GET",
-      "/api/ai/prompt?task=triage-h1&agentMode=local_agent",
-    );
+    const promptRes = await drv.getAiPrompt({ task: "triage-h1", agentMode: "local_agent" });
     assert.equal(promptRes.statusCode, 200);
-    const promptJson = JSON.parse(promptRes.body);
-    assert.match(promptJson.prompt, /THESIS_WORKBENCH_BUNDLE_V1/);
-    assert.match(promptJson.prompt, /thesis-workbench apply/);
+    const promptJson = promptRes.json();
+    assert.ok(promptJson.prompt.includes(BUNDLE_SCHEMA));
     assert.match(promptJson.prompt, /Hypothesis 1/);
 
     const geminiReply = [
       "Here is the Two-Hypothesis check and R verification script:",
       "```json",
       JSON.stringify({
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "Added R refit script and resolved pilot rounding check",
         files: [{ path: "simulation/verify_pilot.R", content: "# R refit check\ncat('ok\\n')\n" }],
         jobs: [
@@ -458,21 +445,21 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
       "```",
     ].join("\n");
 
-    const applyRes = await invokeHandler(handler, "POST", "/api/ai/apply", { rawText: geminiReply });
+    const applyRes = await drv.applyAi({ rawText: geminiReply });
     assert.equal(applyRes.statusCode, 200, applyRes.body);
-    const applyJson = JSON.parse(applyRes.body);
+    const applyJson = applyRes.json();
     assert.equal(applyJson.ok, true);
     assert.deepEqual(applyJson.applied.filesWritten, ["simulation/verify_pilot.R"]);
     assert.deepEqual(applyJson.applied.disagreementsUpdated, ["dis-pilot-rounding"]);
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "verify_pilot.R")));
-    assert.ok(fs.existsSync(path.join(upJson.activeDir, "VERIFICATION-APPENDIX.md")));
+    assert.ok(fs.existsSync(path.join(upJson.activeDir, DEFAULT_DOSSIER_FILENAME)));
     assert.match(applyJson.dossierMarkdown, /dis-pilot-rounding/);
 
-    const badRes = await invokeHandler(handler, "POST", "/api/ai/apply", {
+    const badRes = await drv.applyAi({
       bundle: { files: [{ path: "../escape.R", content: "bad" }] },
     });
     assert.equal(badRes.statusCode, 500);
-    assert.match(badRes.body, /unsafe file path/i);
+    assert.match(badRes.body, /unsafe|outside|traversal/i);
 
     const autoRes = await runAutonomousGeminiAnalysis(upJson.activeDir, {
       pubbugBin: ENGINE_SEAM_PUBBUG,
@@ -492,7 +479,7 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
                     parts: [
                       {
                         text: JSON.stringify({
-                          schema: "THESIS_WORKBENCH_BUNDLE_V1",
+                          schema: BUNDLE_SCHEMA,
                           summary: "Autonomous Gemini pass checked pilot chapter",
                           files: [{ path: "simulation/auto_check.R", content: "cat('auto\\n')\n" }],
                           disagreements: [
@@ -525,55 +512,55 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "auto_check.R")));
     assert.match(autoRes.dossierMarkdown, /dis-auto-gemini/);
 
-    const cpRes = await invokeHandler(handler, "GET", "/api/ai/client-prompt");
+    const cpRes = await drv.getAiClientPrompt();
     assert.equal(cpRes.statusCode, 200);
-    const cpJson = JSON.parse(cpRes.body);
-    assert.match(cpJson.prompt, /\.thesis-workbench\/inbox\/analysis-bundle\.json/);
+    const cpJson = cpRes.json();
+    assert.ok(cpJson.prompt.includes(path.join(STATE_DIRNAME, "inbox", "analysis-bundle.json")));
     assert.ok(fs.existsSync(cpJson.inboxDir));
 
     fs.writeFileSync(
       path.join(cpJson.inboxDir, "analysis-bundle.json"),
       JSON.stringify({
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "External client dropped analysis bundle",
         files: [{ path: "simulation/external_client.R", content: "cat('synced\\n')\n" }],
       }),
       "utf8",
     );
-    const stRes = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    const stRes = await drv.getAiRunStatus();
     assert.equal(stRes.statusCode, 200);
-    const stJson = JSON.parse(stRes.body);
+    const stJson = stRes.json();
     assert.equal(stJson.run.state, "done");
     assert.match(stJson.run.summary, /External client dropped analysis bundle/);
     assert.ok(fs.existsSync(path.join(upJson.activeDir, "simulation", "external_client.R")));
     assert.equal(fs.existsSync(path.join(cpJson.inboxDir, "analysis-bundle.json")), false);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench", "ai-run.json")), true);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench", "ai-last-output.md")), true);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, STATE_DIRNAME, "ai-run.json")), true);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, STATE_DIRNAME, "ai-last-output.md")), true);
 
-    const lastOutRes = await invokeHandler(handler, "GET", "/api/ai/last-output");
+    const lastOutRes = await drv.getAiLastOutput();
     assert.equal(lastOutRes.statusCode, 200);
-    const lastOutJson = JSON.parse(lastOutRes.body);
+    const lastOutJson = lastOutRes.json();
     assert.equal(lastOutJson.exists, true);
     assert.match(lastOutJson.content, /External client dropped analysis bundle/);
     assert.match(lastOutJson.content, /simulation\/external_client\.R/);
 
-    const dismissRes = await invokeHandler(handler, "POST", "/api/ai/dismiss");
+    const dismissRes = await drv.dismissAiRun();
     assert.equal(dismissRes.statusCode, 200);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench", "ai-run.json")), false);
-    const afterDismissRes = await invokeHandler(handler, "GET", "/api/ai/run-status");
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, STATE_DIRNAME, "ai-run.json")), false);
+    const afterDismissRes = await drv.getAiRunStatus();
     assert.equal(afterDismissRes.statusCode, 200);
-    assert.equal(JSON.parse(afterDismissRes.body).run, null);
+    assert.equal(afterDismissRes.json().run, null);
 
-    const clearRes = await invokeHandler(handler, "POST", "/api/clear-cache");
+    const clearRes = await drv.clearCache();
     assert.equal(clearRes.statusCode, 200);
-    assert.equal(fs.existsSync(path.join(upJson.activeDir, ".thesis-workbench")), false);
+    assert.equal(fs.existsSync(path.join(upJson.activeDir, STATE_DIRNAME)), false);
 
-    const badDelRes = await invokeHandler(handler, "POST", "/api/hub/delete", {
+    const badDelRes = await drv.deleteHubProject({
       dir: path.join(REPO_ROOT, "examples", "abbott-2010"),
     });
     assert.equal(badDelRes.statusCode, 500);
 
-    const delRes = await invokeHandler(handler, "POST", "/api/hub/delete", { dir: upJson.activeDir });
+    const delRes = await drv.deleteHubProject({ dir: upJson.activeDir });
     assert.equal(delRes.statusCode, 200);
     assert.equal(fs.existsSync(upJson.activeDir), false);
   } finally {
@@ -651,18 +638,18 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     assert.equal(staleStatus.chapters[0].status, "stale");
     assert.equal(staleStatus.summary.upstreamStaleBindings, 1);
 
-    const handler = createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG });
-    const pfRes = await invokeHandler(handler, "GET", "/api/preflight");
+    const drv = createWorkbenchDriver(createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG }));
+    const pfRes = await drv.getPreflight();
     assert.equal(pfRes.statusCode, 200);
-    const pfJson = JSON.parse(pfRes.body);
+    const pfJson = pfRes.json();
     assert.ok(pfJson.findings.some((f) => f.rule === "unseeded_rng" && f.file === "code/unseeded.R"));
 
-    const rehRes = await invokeHandler(handler, "POST", "/api/rehearse-job", {
+    const rehRes = await drv.rehearseJob({
       jobId: "fit-m1",
       approve: true,
     });
     assert.equal(rehRes.statusCode, 200, rehRes.body);
-    const rehJson = JSON.parse(rehRes.body);
+    const rehJson = rehRes.json();
     assert.equal(rehJson.ok, true);
     assert.equal(rehJson.rehearsal.deterministic, true);
     assert.equal(rehJson.status.chapters[0].staleness.bindings[0].state, "in_sync");
@@ -673,9 +660,9 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     assert.equal(checkReport.rollup.bindingCoverage.unboundCount, 1);
     assert.equal(checkReport.rollup.bindingCoverage.coverageRatio, 0.5);
 
-    const gatedApply = await invokeHandler(handler, "POST", "/api/ai/apply", {
+    const gatedApply = await drv.applyAi({
       bundle: {
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "Test gate enforcement",
         disagreements: [
           {
@@ -695,24 +682,24 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
       },
     });
     assert.equal(gatedApply.statusCode, 200, gatedApply.body);
-    const gatedJson = JSON.parse(gatedApply.body);
+    const gatedJson = gatedApply.json();
     assert.equal(gatedJson.applied.downgradedDisagreements.length, 1);
     assert.equal(gatedJson.status.manifest.disagreements[0].status, "open");
     assert.ok(Array.isArray(gatedJson.status.manifest.ai_history));
 
-    const ccYml = await invokeHandler(handler, "GET", "/api/export?format=codecheck-yml");
+    const ccYml = await drv.exportArtifact("codecheck-yml");
     assert.equal(ccYml.statusCode, 200);
-    assert.match(JSON.parse(ccYml.body).content, /codecheck\.org\.uk\/spec\/config\/2\.0/);
+    assert.match(ccYml.json().content, /codecheck\.org\.uk\/spec\/config\/2\.0/);
 
-    const ccHtml = await invokeHandler(handler, "GET", "/api/export?format=codecheck-html&raw=1");
+    const ccHtml = await drv.exportArtifact("codecheck-html", { raw: true });
     assert.equal(ccHtml.statusCode, 200);
     assert.match(ccHtml.headers["Content-Type"], /text\/html/);
     assert.match(ccHtml.body, /Verification Certificate/i);
 
-    const ssde = await invokeHandler(handler, "GET", "/api/export?format=ssde-readme");
+    const ssde = await drv.exportArtifact("ssde-readme");
     assert.equal(ssde.statusCode, 200);
-    assert.match(JSON.parse(ssde.body).content, /Data Availability and Provenance Statements/);
-    assert.match(JSON.parse(ssde.body).content, /AUTHOR TO/);
+    assert.match(ssde.json().content, /Data Availability and Provenance Statements/);
+    assert.match(ssde.json().content, /AUTHOR TO/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

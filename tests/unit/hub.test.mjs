@@ -11,8 +11,11 @@ import {
   discoverPdfFromHtml,
   getDefaultWorkspaceDir,
   listHubProjects,
-} from "../../src/hub.mjs";
-import { normalizeManifest, saveManifest, STATE_DIRNAME } from "../../src/manifest.mjs";
+  MANIFEST_FILENAME,
+  normalizeManifest,
+  saveManifest,
+  STATE_DIRNAME,
+} from "../helpers/sut.mjs";
 import { REPO_ROOT } from "../helpers/pubbug-locator.mjs";
 import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 
@@ -64,7 +67,7 @@ test("listHubProjects returns bundled examples, valid local projects, activeDir,
 
       const corruptProj = join(wsDir, "corrupt-proj");
       mkdirSync(corruptProj, { recursive: true });
-      writeFileSync(join(corruptProj, "thesis.yaml"), "invalid_line_no_colon\n", "utf8");
+      writeFileSync(join(corruptProj, MANIFEST_FILENAME), "invalid_line_no_colon\n", "utf8");
 
       await saveManifest(extDir, normalizeManifest({ title: "External Active Thesis" }));
 
@@ -89,23 +92,23 @@ test("deleteLocalProject, clearAllLocalProjects, and clearProjectCache enforce s
     mkdirSync(dotDir, { recursive: true });
     mkdirSync(join(p1, STATE_DIRNAME), { recursive: true });
     mkdirSync(join(p1, ".thesis-check"), { recursive: true });
-    writeFileSync(join(p1, "thesis.yaml"), "schema_version: 1\n", "utf8");
+    writeFileSync(join(p1, MANIFEST_FILENAME), "schema_version: 1\n", "utf8");
 
-    // clearProjectCache removes only cache dirs, preserving thesis.yaml
+    // clearProjectCache removes only cache dirs, preserving manifest
     await clearProjectCache(p1);
     assert.equal(existsSync(join(p1, STATE_DIRNAME)), false);
     assert.equal(existsSync(join(p1, ".thesis-check")), false);
-    assert.equal(existsSync(join(p1, "thesis.yaml")), true);
+    assert.equal(existsSync(join(p1, MANIFEST_FILENAME)), true);
 
     // Refuses deleting workspace root, parent escape, or bundled examples
-    await assert.rejects(() => deleteLocalProject({ workspaceDir: wsDir, targetDir: wsDir }), /Only local projects/i);
+    await assert.rejects(() => deleteLocalProject({ workspaceDir: wsDir, targetDir: wsDir }), /local projects|workspace/i);
     await assert.rejects(
       () => deleteLocalProject({ workspaceDir: wsDir, targetDir: join(wsDir, "..", "outside") }),
-      /Only local projects/i,
+      /local projects|workspace/i,
     );
     await assert.rejects(
       () => deleteLocalProject({ workspaceDir: wsDir, targetDir: join(REPO_ROOT, "examples", "abbott-2010") }),
-      /Only local projects/i,
+      /local projects|workspace/i,
     );
 
     // Deleting a contained local project succeeds

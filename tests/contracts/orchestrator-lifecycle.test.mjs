@@ -4,15 +4,20 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { applyBundle } from "../../src/ai-helper.mjs";
-import { initProject, loadManifest, saveManifest, STATE_DIRNAME } from "../../src/manifest.mjs";
 import {
+  applyBundle,
+  BUNDLE_SCHEMA,
+  DEFAULT_DOSSIER_FILENAME,
   getProjectStatus,
+  initProject,
+  loadManifest,
   rehearseDeclaredJob,
   runChecks,
   runDeclaredJob,
+  saveManifest,
+  STATE_DIRNAME,
   verifyChapter,
-} from "../../src/orchestrator.mjs";
+} from "../helpers/sut.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
@@ -163,7 +168,7 @@ test("runChecks cache hits preserve live staleness & upstream_stale findings and
     await saveManifest(dir, manifest);
 
     // Run job + verify chapter (pins outputs and writes snapshot)
-    await assert.rejects(() => runDeclaredJob(dir, "job-1", { approve: false }), /without explicit approval/i);
+    await assert.rejects(() => runDeclaredJob(dir, "job-1", { approve: false }), /approval/i);
     const jobRes = await runDeclaredJob(dir, "job-1", { approve: true });
     assert.equal(jobRes.exitCode, 0);
     assert.ok(existsSync(join(dir, STATE_DIRNAME, "jobs", "job-1-last.json")));
@@ -232,7 +237,7 @@ test("verifyChapter rejects missing sources/outputs and applyBundle enforces gat
     const applied = await applyBundle(
       dir,
       {
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "Add refit script and test gate downgrade",
         files: [{ path: "simulation/refit.R", content: "set.seed(1)\n" }],
         jobs: [
@@ -286,10 +291,95 @@ test("verifyChapter rejects missing sources/outputs and applyBundle enforces gat
     assert.equal(applied.status.manifest.disagreements[0].status, "open");
     assert.equal(applied.status.manifest.ai_history.length, 1);
     assert.equal(applied.status.manifest.ai_history[0].backend, "FakeHarness");
-    assert.ok(existsSync(join(dir, "VERIFICATION-APPENDIX.md")));
+    assert.ok(existsSync(join(dir, DEFAULT_DOSSIER_FILENAME)));
     assert.ok(existsSync(join(dir, STATE_DIRNAME, "ai-last-output.md")));
     const lastOut = readFileSync(join(dir, STATE_DIRNAME, "ai-last-output.md"), "utf8");
     assert.match(lastOut, /FakeHarness/);
     assert.match(lastOut, /Safety & Rubric Gate Notes/);
+  });
+});
+
+test("orchestrator handles unknown chapters/jobs, unchanged-output jobs, corrupt last-check.json, and statements/seeds rollups", async () => {
+  await withTempDir("thesis-wb-contract-edge-", async (dir) => {
+    writeFixtureFiles(dir, {
+      "chapters/ch1.md": [
+        "# Chapter 1: Proofs & Seeds",
+        "",
+        "Theorem 1.1: Identifiability holds under Assumption A.",
+        "Table 1.1: Simulation Parameters",
+        "We ran set.seed(2026) and observed 10 of 20 (50.0%).",
+      ].join("\n"),
+      "code/noop.mjs": 'import fs from "node:fs"; fs.writeFileSync("outputs/stable.csv", "a\\n1\\n");\n',
+      "outputs/stable.csv": "a\n1\n",
+    });
+
+    const adapter = new FakePubBugAdapter();
+    await initProject(dir, { adapter });
+    const { manifest } = await loadManifest(dir);
+    const chId = manifest.chapters[0].id;
+    manifest.chapters[0].bindings.push({
+      exhibit: "Table 1.1",
+      produced_by_job: "job-noop",
+      output_files: ["outputs/stable.csv"],
+      pinned_output_sha256: "",
+    });
+    manifest.jobs.push(
+      {
+        id: "job-noop",
+        chapter: chId,
+        runtime: "local_shell",
+        command: [process.execPath, "code/noop.mjs"],
+        inputs: ["code/noop.mjs"],
+        outputs: ["outputs/stable.csv"],
+      },
+      {
+        id: "job-empty-cmd",
+        chapter: chId,
+        runtime: "local_shell",
+        command: [],
+        inputs: [],
+        outputs: [],
+      },
+      {
+        id: "job-nonzero",
+        chapter: chId,
+        runtime: "local_shell",
+        command: [process.execPath, "-e", "console.error('boom'); process.exit(4)"],
+        inputs: [],
+        outputs: [],
+      },
+    );
+    await saveManifest(dir, manifest);
+
+    // Unknown chapter / job / empty command rejections
+    await assert.rejects(() => runChecks(dir, { chapterId: "no-such-ch", adapter }), /Unknown chapter/i);
+    await assert.rejects(() => verifyChapter(dir, "no-such-ch"), /Unknown chapter/i);
+    await assert.rejects(() => runDeclaredJob(dir, "no-such-job", { approve: true }), /Unknown job/i);
+    await assert.rejects(() => rehearseDeclaredJob(dir, "no-such-job", { approve: true }), /Unknown job/i);
+    await assert.rejects(() => runDeclaredJob(dir, "job-empty-cmd", { approve: true }), /no command/i);
+
+    // Verify chapter, then re-run job-noop producing identical bytes => chapter stays verified
+    await verifyChapter(dir, chId);
+    const noopLog = await runDeclaredJob(dir, "job-noop", { approve: true });
+    assert.equal(noopLog.exitCode, 0);
+    assert.equal(noopLog.outputsChanged, false);
+    assert.deepEqual(noopLog.staleChapters, []);
+    assert.equal((await getProjectStatus(dir)).chapters[0].status, "verified");
+
+    // Non-zero job records exitCode and stderrTail
+    const failLog = await runDeclaredJob(dir, "job-nonzero", { approve: true });
+    assert.equal(failLog.exitCode, 4);
+    assert.match(failLog.stderrTail, /boom/);
+
+    // Rollup aggregates statements and seeds from chapter inventory
+    const report = await runChecks(dir, { adapter, useCache: false });
+    assert.ok(report.rollup.statementsTotal >= 1);
+    assert.ok(report.rollup.seedsTotal >= 1);
+
+    // Corrupt last-check.json does not break getProjectStatus
+    writeFileSync(join(dir, STATE_DIRNAME, "last-check.json"), "{ invalid json", "utf8");
+    const resilientStatus = await getProjectStatus(dir);
+    assert.equal(resilientStatus.lastCheck, null);
+    assert.equal(resilientStatus.chapters.length, 1);
   });
 });

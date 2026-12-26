@@ -10,15 +10,14 @@ import {
   evaluateChapterStaleness,
   hashFileList,
   hashFilesCombined,
-} from "../../src/hash-graph.mjs";
-import {
   importReplicationPlan,
   initProject,
   loadManifest,
+  MANIFEST_FILENAME,
   normalizeManifest,
   saveManifest,
   validateManifest,
-} from "../../src/manifest.mjs";
+} from "../helpers/sut.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -170,7 +169,7 @@ test("hashFileList, hashFilesCombined, and computeChapterCacheKey handle sorting
 test("loadManifest, saveManifest, and initProject discover chapters, supplements, lean_dirs, and empty fallback", async () => {
   const dir = makeTempDir("thesis-wb-init-");
   try {
-    await assert.rejects(() => loadManifest(dir), /thesis-workbench init/i);
+    await assert.rejects(() => loadManifest(dir), /manifest|not found|init/i);
 
     // 1. Empty directory => single planned fallback chapter
     const emptyInit = await initProject(dir, { mode: "author_draft" });
@@ -275,7 +274,7 @@ test("importReplicationPlan converts REPLICATION-PLAN.yaml and DISAGREEMENTS.yam
     assert.equal(imported.manifest.disagreements[0].chapter, "ch4-grid");
     assert.equal(imported.manifest.disagreements[0].status, "explained");
     assert.equal(imported.manifest.disagreements[0].hypotheses[1].side, "draft");
-    assert.ok(fs.existsSync(path.join(outDir, "thesis.yaml")));
+    assert.ok(fs.existsSync(path.join(outDir, MANIFEST_FILENAME)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(outDir, { recursive: true, force: true });

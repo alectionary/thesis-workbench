@@ -1,9 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
-import { exportDossier } from "./dossier.mjs";
+import { DEFAULT_DOSSIER_FILENAME, exportDossier } from "./dossier.mjs";
 import { auditIncomingBundle, scanOutboundEgress } from "./gates.mjs";
 import { loadManifest, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import { getProjectStatus, runChecks } from "./orchestrator.mjs";
+
+export const BUNDLE_SCHEMA = "THESIS_WORKBENCH_BUNDLE_V1";
 
 const ALLOWED_BUNDLE_FILE_EXTS = new Set([
   ".r",
@@ -103,7 +105,7 @@ export function buildAiHelperPrompt({
     "```json",
     JSON.stringify(
       {
-        schema: "THESIS_WORKBENCH_BUNDLE_V1",
+        schema: BUNDLE_SCHEMA,
         summary: "Short plain-English summary of what this update adds or resolves",
         files: [
           {
@@ -207,7 +209,7 @@ export function extractBundleFromText(rawText) {
       const parsed = JSON.parse(jsonFences[i][1].trim());
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         if (
-          parsed.schema === "THESIS_WORKBENCH_BUNDLE_V1" ||
+          parsed.schema === BUNDLE_SCHEMA ||
           parsed.files ||
           parsed.disagreements ||
           parsed.blockers ||
@@ -236,7 +238,7 @@ export function extractBundleFromText(rawText) {
   const rMatch = text.match(/```(?:r|R)\s*\n([\s\S]*?)```/);
   if (rMatch) {
     return {
-      schema: "THESIS_WORKBENCH_BUNDLE_V1",
+      schema: BUNDLE_SCHEMA,
       summary: "Imported R script from AI assistant response",
       files: [{ path: "simulation/ai_refit.R", content: rMatch[1] }],
       jobs: [
@@ -254,7 +256,7 @@ export function extractBundleFromText(rawText) {
   const csvMatch = text.match(/```csv\s*\n([\s\S]*?)```/i);
   if (csvMatch) {
     return {
-      schema: "THESIS_WORKBENCH_BUNDLE_V1",
+      schema: BUNDLE_SCHEMA,
       summary: "Imported CSV table from AI assistant response",
       files: [{ path: "outputs/ai_extracted_table.csv", content: csvMatch[1] }],
     };
@@ -426,7 +428,7 @@ export async function applyBundle(
 
   // 6. Automatically re-run offline local PubBug checks and regenerate VERIFICATION-APPENDIX.md!
   const report = await runChecks(rootDir, { pubbugBin, adapter, useCache: true });
-  const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
+  const dossier = await exportDossier(rootDir, DEFAULT_DOSSIER_FILENAME);
   const status = await getProjectStatus(rootDir);
 
   return {

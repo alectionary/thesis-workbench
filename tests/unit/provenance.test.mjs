@@ -6,7 +6,7 @@ import {
   computeChapterBindingCoverage,
   computeProjectBindingCoverage,
   normalizeExhibitLabel,
-} from "../../src/provenance.mjs";
+} from "../helpers/sut.mjs";
 
 test("normalizeExhibitLabel canonicalizes tables, figures, abbreviations, and suffixes", () => {
   assert.equal(normalizeExhibitLabel("Table 3.2: Refined Fit"), "table 3.2");

@@ -5,7 +5,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path
 import { fileURLToPath } from "node:url";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
 import { buildClientCopyPrompt, detectAiBackends, runAutonomousAnalysis, saveSettings } from "./ai-runner.mjs";
-import { exportDossier, generateDossierMarkdown } from "./dossier.mjs";
+import { DEFAULT_DOSSIER_FILENAME, exportDossier, generateDossierMarkdown } from "./dossier.mjs";
 import {
   generateCodecheckCertificateHtml,
   generateCodecheckYaml,
@@ -546,7 +546,7 @@ export function createWorkbenchHandler(
         const format = url.searchParams.get("format") || "markdown";
         const status = await getProjectStatus(rootDir);
         let content = "";
-        let filename = "VERIFICATION-APPENDIX.md";
+        let filename = DEFAULT_DOSSIER_FILENAME;
         let contentType = "text/markdown; charset=utf-8";
         if (format === "codecheck-yml") {
           content = generateCodecheckYaml(status, { projectDir: rootDir });
@@ -848,7 +848,7 @@ export function createWorkbenchHandler(
         }
         const jobLog = await runDeclaredJob(rootDir, String(body.jobId), { approve: true });
         await runChecks(rootDir, { pubbugBin, adapter, useCache: true });
-        const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
+        const dossier = await exportDossier(rootDir, DEFAULT_DOSSIER_FILENAME);
         const status = await getProjectStatus(rootDir);
         sendJson(res, 200, { ok: jobLog.exitCode === 0, jobLog, status, dossierMarkdown: dossier.markdown });
         return;
@@ -862,7 +862,7 @@ export function createWorkbenchHandler(
         }
         const rehearsal = await rehearseDeclaredJob(rootDir, String(body.jobId), { approve: true });
         await runChecks(rootDir, { pubbugBin, adapter, useCache: true });
-        const dossier = await exportDossier(rootDir, "VERIFICATION-APPENDIX.md");
+        const dossier = await exportDossier(rootDir, DEFAULT_DOSSIER_FILENAME);
         const status = await getProjectStatus(rootDir);
         sendJson(res, 200, { ok: rehearsal.deterministic, rehearsal, status, dossierMarkdown: dossier.markdown });
         return;

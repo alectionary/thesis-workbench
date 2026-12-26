@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { PubBugAdapter, resolvePubBugInvocation } from "../../src/pubbug-adapter.mjs";
+import { PubBugAdapter, resolvePubBugInvocation } from "../helpers/sut.mjs";
 import { withTempDir, writeExecutableScript, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 test("resolvePubBugInvocation enforces precedence and wraps .mjs scripts vs native binaries", async () => {
@@ -79,8 +79,20 @@ test("PubBugAdapter strips remote API env vars, enforces PUBBUG_OFFLINE_ONLY=1, 
         "  process.exit(0);",
         "}",
         'if (args[0] === "dissertation" && args[1] === "audit") {',
-        "  console.log(JSON.stringify({ envEcho, totals: { totalFlags: 1 }, chapters: [] }));",
+        "  console.log(JSON.stringify({ envEcho, args, totals: { totalFlags: 1 }, chapters: [] }));",
         "  process.exit(2);",
+        "}",
+        'if (args[0] === "dissertation" && args[1] === "validate") {',
+        "  console.log(JSON.stringify({ valid: true, args, envEcho }));",
+        "  process.exit(0);",
+        "}",
+        'if (args[0] === "dissertation" && args[1] === "lean-audit") {',
+        "  console.log(JSON.stringify({ clean: false, args, findings: [] }));",
+        '  process.exit(args.includes("--strict") ? 2 : 0);',
+        "}",
+        'if (args[0] === "dissertation" && args[1] === "pdf-links") {',
+        "  console.log(JSON.stringify({ clean: false, args, findings: [] }));",
+        '  process.exit(args.includes("--strict") ? 2 : 0);',
         "}",
         'if (args[0] === "dissertation" && args[1] === "fail") {',
         '  console.error("fatal boom");',
@@ -111,11 +123,41 @@ test("PubBugAdapter strips remote API env vars, enforces PUBBUG_OFFLINE_ONLY=1, 
       assert.equal(info1.envEcho.PAPERCVE_API_URL, null);
       assert.equal(info1.envEcho.PUBBUG_OFFLINE_ONLY, "1");
 
-      // 2. Exit code 2 resolves cleanly on dissertationAudit
-      const auditRes = await adapter.dissertationAudit(join(dir, "doc.md"));
+      // 2. Exit code 2 resolves cleanly on dissertationAudit and forwards --chapters & --plan
+      const auditRes = await adapter.dissertationAudit(join(dir, "doc.md"), {
+        chapterIds: ["ch-1", "ch-2"],
+        planPath: join(dir, "plan.json"),
+      });
       assert.equal(auditRes.exitCode, 2);
       assert.equal(auditRes.report.envEcho.PUBBUG_API_URL, null);
       assert.equal(auditRes.report.envEcho.PUBBUG_OFFLINE_ONLY, "1");
+      assert.ok(auditRes.report.args.includes("--chapters"));
+      assert.ok(auditRes.report.args.includes("ch-1,ch-2"));
+      assert.ok(auditRes.report.args.includes("--plan"));
+
+      // 2b. validateCoverage, leanAudit, and pdfLinksAudit forward all CLI flags and handle exit code 2
+      const valRes = await adapter.validateCoverage(join(dir, "inv.json"), {
+        planPath: join(dir, "plan.json"),
+        disagreementsPath: join(dir, "dis.json"),
+        availabilityPath: join(dir, "avail.json"),
+        mode: "author_draft",
+      });
+      assert.equal(valRes.exitCode, 0);
+      for (const flag of ["--plan", "--disagreements", "--availability", "--mode", "author_draft"]) {
+        assert.ok(valRes.validation.args.includes(flag), `Missing forwarded flag ${flag}`);
+      }
+
+      const leanRes = await adapter.leanAudit(join(dir, "proofs"), {
+        inventoryPath: join(dir, "inv.json"),
+        strict: true,
+      });
+      assert.equal(leanRes.exitCode, 2);
+      assert.ok(leanRes.report.args.includes("--inventory"));
+      assert.ok(leanRes.report.args.includes("--strict"));
+
+      const pdfRes = await adapter.pdfLinksAudit(join(dir, "draft.pdf"), { strict: true });
+      assert.equal(pdfRes.exitCode, 2);
+      assert.ok(pdfRes.report.args.includes("--strict"));
 
       // 3. Exit code 1 throws with exitCode/stderr on runDissertationBin
       await assert.rejects(
@@ -153,10 +195,13 @@ test("PubBugAdapter falls back to legacy engineInfo and bin/dissertation.mjs whe
     writeFixtureFiles(dir, {
       "bin/pubbug.mjs": "process.exit(1);\n",
       "bin/dissertation.mjs": [
+        "const args = process.argv.slice(2);",
         "const envEcho = {",
         "  PUBBUG_API_URL: process.env.PUBBUG_API_URL ?? null,",
         "  PUBBUG_OFFLINE_ONLY: process.env.PUBBUG_OFFLINE_ONLY ?? null,",
         "};",
+        'if (args[0] === "audit") { console.log(JSON.stringify({ legacyDiss: true, totals: { totalFlags: 1 }, chapters: [] })); process.exit(2); }',
+        'if (args[0] === "fail") { console.error("legacy boom"); process.exit(1); }',
         "console.log(JSON.stringify({ legacyDiss: true, envEcho, items: [] }));",
       ].join("\n"),
     });
@@ -171,5 +216,15 @@ test("PubBugAdapter falls back to legacy engineInfo and bin/dissertation.mjs whe
     assert.equal(inv.legacyDiss, true);
     assert.equal(inv.envEcho.PUBBUG_API_URL, null);
     assert.equal(inv.envEcho.PUBBUG_OFFLINE_ONLY, "1");
+
+    // Legacy bin/dissertation.mjs allows exit code 2 on audit and throws on exit code 1
+    const legacyAudit = await adapter.dissertationAudit(join(dir, "thesis.md"));
+    assert.equal(legacyAudit.exitCode, 2);
+    assert.equal(legacyAudit.report.legacyDiss, true);
+
+    await assert.rejects(
+      () => adapter.runDissertationBin(["fail"], { allowExitCode2: true }),
+      /legacy boom/i,
+    );
   });
 });

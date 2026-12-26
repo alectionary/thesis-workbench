@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { createProjectFromUpload, createProjectFromUrl } from "../../src/hub.mjs";
+import {
+  createProjectFromUpload,
+  createProjectFromUrl,
+  MANIFEST_FILENAME,
+} from "../helpers/sut.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { buildSyntheticPdf, withTempDir } from "../helpers/workspace-fixtures.mjs";
 
@@ -65,8 +69,8 @@ test("createProjectFromUpload validates extensions/buffers, handles slug collisi
     });
 
     assert.notEqual(first.projectDir, second.projectDir, "Slug collision must allocate unique directory");
-    assert.ok(existsSync(join(first.projectDir, "thesis.yaml")));
-    assert.ok(existsSync(join(second.projectDir, "thesis.yaml")));
+    assert.ok(existsSync(join(first.projectDir, MANIFEST_FILENAME)));
+    assert.ok(existsSync(join(second.projectDir, MANIFEST_FILENAME)));
     assert.equal(first.report.rollup.totalFlags, 0);
   });
 });
@@ -97,7 +101,7 @@ test("createProjectFromUrl enforces SSRF matrix across protocols, IPv4, IPv6, re
     ]) {
       await assert.rejects(
         () => createProjectFromUrl({ workspaceDir: wsDir, inputUrl: blockedUrl, adapter }),
-        /Private\/local network URLs/i,
+        /private|local/i,
         `Expected SSRF block for ${blockedUrl}`,
       );
     }

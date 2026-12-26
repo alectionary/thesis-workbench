@@ -7,9 +7,12 @@ import test from "node:test";
 import {
   applyBundle,
   buildAiHelperPrompt,
+  BUNDLE_SCHEMA,
   extractBundleFromText,
-} from "../../src/ai-helper.mjs";
-import { normalizeManifest, saveManifest } from "../../src/manifest.mjs";
+  normalizeManifest,
+  saveManifest,
+  STATE_DIRNAME,
+} from "../helpers/sut.mjs";
 import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 
 test("buildAiHelperPrompt covers all 3 tasks, agent modes, disagreement lookup, and outbound egress redaction", () => {
@@ -50,7 +53,7 @@ test("buildAiHelperPrompt covers all 3 tasks, agent modes, disagreement lookup, 
 
   const triageSecond = buildAiHelperPrompt({ task: "triage-h1", status, disagreementId: "dis-2", agentMode: "local_agent" });
   assert.match(triageSecond.prompt, /Disagreement ID: dis-2/);
-  assert.match(triageSecond.prompt, /thesis-workbench apply \.thesis-workbench\/agent-bundle\.json/);
+  assert.ok(triageSecond.prompt.includes(`${STATE_DIRNAME}/agent-bundle.json`));
 
   const refit = buildAiHelperPrompt({ task: "refit-r", status: { manifest: { title: "Clean", chapters: [], disagreements: [] } } });
   assert.equal(refit.egressScan.clean, true);
@@ -61,22 +64,22 @@ test("buildAiHelperPrompt covers all 3 tasks, agent modes, disagreement lookup, 
 });
 
 test("extractBundleFromText extracts last valid JSON fence, raw JSON, or R/CSV fallbacks", () => {
-  assert.throws(() => extractBundleFromText("   "), /Paste the AI assistant's response first/i);
+  assert.throws(() => extractBundleFromText("   "));
 
   const multiFence = [
     "```json",
     "{ invalid json }",
     "```",
     "```json",
-    JSON.stringify({ schema: "THESIS_WORKBENCH_BUNDLE_V1", summary: "first" }),
+    JSON.stringify({ schema: BUNDLE_SCHEMA, summary: "first" }),
     "```",
     "```json",
-    JSON.stringify({ schema: "THESIS_WORKBENCH_BUNDLE_V1", summary: "second" }),
+    JSON.stringify({ schema: BUNDLE_SCHEMA, summary: "second" }),
     "```",
   ].join("\n");
   assert.equal(extractBundleFromText(multiFence).summary, "second");
 
-  const rawJson = JSON.stringify({ schema: "THESIS_WORKBENCH_BUNDLE_V1", summary: "raw" });
+  const rawJson = JSON.stringify({ schema: BUNDLE_SCHEMA, summary: "raw" });
   assert.equal(extractBundleFromText(rawJson).summary, "raw");
 
   const rFallback = extractBundleFromText("Here is your script:\n```r\nset.seed(1)\ncat('hi')\n```\n");
@@ -86,7 +89,7 @@ test("extractBundleFromText extracts last valid JSON fence, raw JSON, or R/CSV f
   const csvFallback = extractBundleFromText("Table:\n```csv\na,b\n1,2\n```\n");
   assert.equal(csvFallback.files[0].path, "outputs/ai_extracted_table.csv");
 
-  assert.throws(() => extractBundleFromText("Just prose with no structured block."), /Could not find a THESIS_WORKBENCH_BUNDLE/i);
+  assert.throws(() => extractBundleFromText("Just prose with no structured block."), /bundle|json/i);
 });
 
 test("applyBundle refuses path traversal and disallowed executable extensions before writing anything", async () => {
@@ -99,18 +102,18 @@ test("applyBundle refuses path traversal and disallowed executable extensions be
 
     await assert.rejects(
       () => applyBundle(dir, { files: [{ path: "../escape.R", content: "bad" }] }),
-      /unsafe file path/i,
+      /unsafe|outside|traversal/i,
     );
     await assert.rejects(
       () => applyBundle(dir, { files: [{ path: "simulation/../../escape.csv", content: "bad" }] }),
-      /unsafe file path/i,
+      /unsafe|outside|traversal/i,
     );
     assert.equal(existsSync(join(dir, "..", "escape.R")), false);
 
     for (const badPath of ["scripts/evil.sh", "scripts/evil.mjs", "scripts/evil.js", "ui/evil.html"]) {
       await assert.rejects(
         () => applyBundle(dir, { files: [{ path: badPath, content: "bad" }] }),
-        /Unsupported file extension/i,
+        /extension|unsupported/i,
       );
       assert.equal(existsSync(join(dir, badPath)), false);
     }

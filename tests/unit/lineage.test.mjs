@@ -5,12 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { evaluateChapterStaleness } from "../../src/hash-graph.mjs";
 import {
   attachUpstreamStaleness,
+  evaluateChapterStaleness,
   evaluateJobLineage,
   hashJobInputsAndCommand,
-} from "../../src/lineage.mjs";
+} from "../helpers/sut.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));

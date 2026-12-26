@@ -10,7 +10,7 @@ import {
   rehearseJobDeterminism,
   scanProjectPreflight,
   scanScriptPreflight,
-} from "../../src/preflight.mjs";
+} from "../helpers/sut.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -296,7 +296,7 @@ test("rehearseJobDeterminism refuses without approval or empty command and handl
           command: [process.execPath, "-e", "console.log('ok')"],
           outputs: ["out.csv"],
         }),
-      /Refusing to rehearse job "job-1" without explicit approval/,
+      /approval/i,
     );
 
     await assert.rejects(

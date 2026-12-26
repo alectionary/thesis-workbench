@@ -4,8 +4,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { exportDossier, generateDossierMarkdown } from "../../src/dossier.mjs";
-import { normalizeManifest, saveManifest, STATE_DIRNAME } from "../../src/manifest.mjs";
+import {
+  exportDossier,
+  generateDossierMarkdown,
+  normalizeManifest,
+  saveManifest,
+  STATE_DIRNAME,
+} from "../helpers/sut.mjs";
 import { withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 test("generateDossierMarkdown renders pre-check workspace with all 6 required sections", async () => {

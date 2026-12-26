@@ -7,9 +7,10 @@ import path from "node:path";
 import test from "node:test";
 import {
   auditIncomingBundle,
+  BUNDLE_SCHEMA,
   evaluateTwoHypothesisRubric,
   scanOutboundEgress,
-} from "../../src/gates.mjs";
+} from "../helpers/sut.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -269,7 +270,7 @@ test("auditIncomingBundle downgrades rubric failures and unexecuted job outputs 
     };
 
     const incoming = {
-      schema: "THESIS_WORKBENCH_BUNDLE_V1",
+      schema: BUNDLE_SCHEMA,
       summary: "Refit script and triage proposals",
       files: [{ path: "simulation/refit.R", content: "cat('fit\\n')\n" }],
       jobs: [
@@ -392,7 +393,7 @@ test("auditIncomingBundle allows valid inline rounding triage when job has outpu
     };
 
     const bundle = {
-      schema: "THESIS_WORKBENCH_BUNDLE_V1",
+      schema: BUNDLE_SCHEMA,
       summary: "Inline rounding check with stub script + existing output",
       files: [{ path: "simulation/verify_pilot.R", content: "cat('ok\\n')\n" }],
       jobs: [
