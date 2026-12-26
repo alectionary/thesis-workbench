@@ -294,3 +294,36 @@ test("buildPubBugHandoff omits empty printed/computed clauses in fallback summar
   assert.doesNotMatch(h2.studioPayload.summary, /printed ""/);
   assert.match(h2.studioPayload.summary, /computed "Exact chi2 = 74\.19"/);
 });
+
+test("buildPubBugHandoff strips internal [Gate: ...] annotations from outbound studio summary", () => {
+  const hOnlyGate = buildPubBugHandoff({
+    doi: "10.12794/metadc1404535",
+    title: "Test Thesis",
+    disagreement: {
+      id: "d-gate-only",
+      exhibit: "Table 5 (p. 26)",
+      reported: "AIC = 330233.94",
+      computed: "AIC = 329750.78",
+      resolution:
+        '[Gate: Unrecognized disagreement status "dissertation-error" (valid: open, explained, fixed_in_prose, fixed_in_code, deferred)]',
+    },
+  });
+  assert.equal(hOnlyGate.kind, "studio");
+  assert.doesNotMatch(hOnlyGate.studioPayload.summary, /\[Gate:/);
+  assert.match(hOnlyGate.studioPayload.summary, /Table 5 \(p\. 26\): printed "AIC = 330233\.94" vs computed "AIC = 329750\.78"/);
+
+  const hMixed = buildPubBugHandoff({
+    doi: "10.12794/metadc1404535",
+    title: "Test Thesis",
+    disagreement: {
+      id: "d-gate-mixed",
+      exhibit: "Table 5 (p. 26)",
+      reported: "AIC = 330233.94",
+      computed: "AIC = 329750.78",
+      resolution:
+        "Table 5 prints CAIC under the AIC header. [Gate: Declared compute job output has not been executed locally yet]",
+    },
+  });
+  assert.equal(hMixed.kind, "studio");
+  assert.equal(hMixed.studioPayload.summary, "Table 5 prints CAIC under the AIC header.");
+});

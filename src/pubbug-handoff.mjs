@@ -275,7 +275,10 @@ export function buildPubBugHandoff({
     .filter(Boolean)
     .join(" ");
 
-  const summary = redactOutbound(disagreement?.resolution || fallbackSummary)
+  const cleanResolution = String(disagreement?.resolution || "")
+    .replace(/\s*\[Gate:[^\]]*\]/g, "")
+    .trim();
+  const summary = redactOutbound(cleanResolution || fallbackSummary)
     .trim()
     .slice(0, 4000);
 
