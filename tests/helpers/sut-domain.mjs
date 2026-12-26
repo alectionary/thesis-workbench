@@ -40,6 +40,13 @@ export {
   normalizeExhibitLabel,
 } from "../../src/provenance.mjs";
 export {
+  buildPubBugHandoff,
+  buildTypedProofFromFinding,
+  extractDoiFromUrl,
+  isValidPubBugDoi,
+  normalizeDoi,
+} from "../../src/pubbug-handoff.mjs";
+export {
   MANIFEST_FILENAME,
   STATE_DIRNAME,
   VALID_CHAPTER_STATUSES,

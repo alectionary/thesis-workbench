@@ -381,5 +381,38 @@ test("orchestrator handles unknown chapters/jobs, unchanged-output jobs, corrupt
     const resilientStatus = await getProjectStatus(dir);
     assert.equal(resilientStatus.lastCheck, null);
     assert.equal(resilientStatus.chapters.length, 1);
+
+    // runDeclaredJob & rehearseDeclaredJob update run_count + refresh dossier; verifyChapter blocks open disagreements unless forced
+    const { manifest: m2 } = await loadManifest(dir);
+    m2.jobs[0].design_count = 1;
+    m2.jobs[0].run_count = 0;
+    m2.disagreements.push({
+      id: "dis-open-block",
+      chapter: chId,
+      exhibit: "Table 1.1",
+      reported: "p = .036",
+      computed: "p = .0425",
+      source_detector: "statcheck",
+      status: "open",
+      hypotheses: [],
+      resolution: "",
+    });
+    await saveManifest(dir, m2);
+    writeFileSync(join(dir, DEFAULT_DOSSIER_FILENAME), "STALE_PLACEHOLDER\n", "utf8");
+
+    const runLog2 = await runDeclaredJob(dir, "job-noop", { approve: true });
+    assert.equal(runLog2.exitCode, 0);
+    assert.equal((await loadManifest(dir)).manifest.jobs[0].run_count, 1);
+    const appendix1 = readFileSync(join(dir, DEFAULT_DOSSIER_FILENAME), "utf8");
+    assert.ok(!appendix1.includes("STALE_PLACEHOLDER"));
+    assert.ok(appendix1.includes("1 of 1"));
+
+    const reh2 = await rehearseDeclaredJob(dir, "job-noop", { approve: true });
+    assert.equal(reh2.deterministic, true);
+    assert.ok(readFileSync(join(dir, DEFAULT_DOSSIER_FILENAME), "utf8").includes("deterministic"));
+
+    await assert.rejects(() => verifyChapter(dir, chId), /open disagreement/i);
+    const forced = await verifyChapter(dir, chId, { force: true });
+    assert.equal(forced.status, "verified");
   });
 });

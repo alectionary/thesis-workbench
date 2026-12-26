@@ -148,6 +148,16 @@ test("server routes cover Hub, upload, URL import, asset/preview containment, ve
     assert.equal(disUpdate.json().disagreements[0].status, "explained");
 
     assert.equal((await drv.saveBlocker({ id: "b1", chapter: chId })).statusCode, 200);
+    const metaRes = await drv.saveMetadata({
+      doi: "https://digital.library.unt.edu/ark:/67531/metadc984216/",
+    });
+    assert.equal(metaRes.statusCode, 200);
+    assert.equal(metaRes.json().doi, "10.12794/metadc984216");
+    const handoffRes = await drv.pubbugHandoff({ disagreementId: "d1" });
+    assert.equal(handoffRes.statusCode, 200);
+    assert.equal(handoffRes.json().eligible, true);
+    assert.equal(handoffRes.json().doi, "10.12794/metadc984216");
+    assert.ok(handoffRes.json().url.startsWith("https://pubbug.org/"));
     assert.equal((await drv.getPreflight()).statusCode, 200);
     assert.match((await drv.getDossier()).json().markdown, /Dissertation Verification/);
 

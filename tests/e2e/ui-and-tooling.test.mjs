@@ -1,13 +1,14 @@
 // @tier STANDALONE-HOST
-// @module ui/index.html, scripts/check-hygiene.mjs, install.sh
+// @module ui/index.html, site/index.html, install.sh, install.ps1, desktop/macos/*, scripts/check-hygiene.mjs
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import vm from "node:vm";
 import { REPO_ROOT } from "../helpers/pubbug-locator.mjs";
+import { BUNDLE_SCHEMA } from "../helpers/sut-domain.mjs";
 import { ROUTES } from "../helpers/workbench-driver.mjs";
 import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 
@@ -57,6 +58,65 @@ test("ui/index.html inline script compiles cleanly and every UI /api/* call matc
   }
 });
 
+test("site/index.html inline script compiles cleanly and all referenced local images, docs, and raw installer paths exist", () => {
+  const sitePath = join(REPO_ROOT, "site", "index.html");
+  const html = readFileSync(sitePath, "utf8");
+
+  // 1. Validate every inline <script> block compiles cleanly
+  const scriptBlocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  for (let i = 0; i < scriptBlocks.length; i++) {
+    assert.doesNotThrow(
+      () => new vm.Script(scriptBlocks[i], { filename: `site/index.html#script-${i + 1}` }),
+      `Inline script #${i + 1} in site/index.html failed syntax validation`,
+    );
+  }
+
+  // 2. Every images/*.svg asset referenced by site/index.html must exist in docs/images/ (copied by .github/workflows/pages.yml)
+  const imageRefs = new Set([...html.matchAll(/images\/([a-z0-9._-]+\.(?:svg|png|webp|jpg))/gi)].map((m) => m[1]));
+  for (const img of imageRefs) {
+    assert.ok(
+      existsSync(join(REPO_ROOT, "docs", "images", img)) || existsSync(join(REPO_ROOT, "site", "images", img)),
+      `Landing page references images/${img}, but it is missing from docs/images/ and site/images/`,
+    );
+  }
+
+  // 3. Any thesis-workbench repo file links (blob/main/... or raw.githubusercontent.com/.../main/...) must exist on disk
+  //    (External pubbug.org / dnncha/pubbug links added in Phase 5C are allowed freely without locking copy.)
+  const repoFileRefs = [
+    ...html.matchAll(/https:\/\/github\.com\/alectionary\/thesis-workbench\/blob\/main\/([^\s"'<>#?]+)/g),
+    ...html.matchAll(/https:\/\/raw\.githubusercontent\.com\/alectionary\/thesis-workbench\/main\/([^\s"'<>#?]+)/g),
+  ].map((m) => m[1]);
+  for (const rel of new Set(repoFileRefs)) {
+    assert.ok(
+      existsSync(join(REPO_ROOT, rel)),
+      `Landing page links to ${rel} in this repo, which does not exist`,
+    );
+  }
+});
+
+test("desktop and Windows launchers poll valid server readiness routes (Phase 5B cutover parity)", () => {
+  const serverSrc = readFileSync(join(REPO_ROOT, "src", "server.mjs"), "utf8");
+  const serverApiPaths = new Set(
+    [...serverSrc.matchAll(/url\.pathname\s*===\s*"(\/api\/[^"]+)"/g)].map((m) => m[1]),
+  );
+  const driverApiPaths = new Set(Object.values(ROUTES).filter((r) => r.startsWith("/api/")));
+
+  for (const launcherRel of ["install.ps1", join("desktop", "macos", "ThesisWorkbenchApp.swift")]) {
+    const src = readFileSync(join(REPO_ROOT, launcherRel), "utf8");
+    const polledPaths = new Set([...src.matchAll(/127\.0\.0\.1(?::\d+|:\\\(port\))(\/api\/[a-z0-9/-]+)/gi)].map((m) => m[1]));
+    for (const apiPath of polledPaths) {
+      assert.ok(
+        serverApiPaths.has(apiPath),
+        `${launcherRel} readiness probe polls ${apiPath}, which is not implemented in src/server.mjs`,
+      );
+      assert.ok(
+        driverApiPaths.has(apiPath),
+        `${launcherRel} readiness probe polls ${apiPath}, which is missing from workbench-driver ROUTES`,
+      );
+    }
+  }
+});
+
 test("scripts/check-hygiene.mjs passes clean commit messages and rejects consumer/hostname emails", async () => {
   await withTempDir("thesis-wb-hygiene-", async (dir) => {
     const hygieneScript = join(REPO_ROOT, "scripts", "check-hygiene.mjs");
@@ -93,8 +153,80 @@ test("scripts/check-hygiene.mjs passes clean commit messages and rejects consume
   });
 });
 
-test("install.sh passes bash -n shell syntax validation", { skip: process.platform === "win32" }, async () => {
-  const installerPath = join(REPO_ROOT, "install.sh");
-  const res = await execFileAsync("bash", ["-n", installerPath]);
-  assert.equal(res.stderr, "");
+test("install.sh and desktop/macos/build-mac-app.sh pass bash -n shell syntax validation", { skip: process.platform === "win32" }, async () => {
+  for (const rel of ["install.sh", join("desktop", "macos", "build-mac-app.sh")]) {
+    const res = await execFileAsync("bash", ["-n", join(REPO_ROOT, rel)]);
+    assert.equal(res.stderr, "", `${rel} produced bash -n warnings`);
+  }
+});
+
+test("migration test architecture guard: zero direct src/bin imports, phase-isolated SUT barrels, and driver-routed HTTP tests", async () => {
+  const { readdirSync } = await import("node:fs");
+  const { dirname, relative, resolve } = await import("node:path");
+
+  function walkTests(dir) {
+    const out = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walkTests(abs));
+      else if (entry.name.endsWith(".test.mjs")) out.push(abs);
+    }
+    return out;
+  }
+
+  function collectStaticImports(entryAbs, seen = new Set()) {
+    if (seen.has(entryAbs) || !existsSync(entryAbs)) return seen;
+    seen.add(entryAbs);
+    const src = readFileSync(entryAbs, "utf8");
+    for (const m of src.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)) {
+      collectStaticImports(resolve(dirname(entryAbs), m[1]), seen);
+    }
+    return seen;
+  }
+
+  const phase1Graph = [...collectStaticImports(join(REPO_ROOT, "tests", "helpers", "sut-domain.mjs"))].map((p) =>
+    relative(REPO_ROOT, p).split("\\").join("/"),
+  );
+  const phase2Graph = [...collectStaticImports(join(REPO_ROOT, "tests", "helpers", "sut-workflow.mjs"))].map((p) =>
+    relative(REPO_ROOT, p).split("\\").join("/"),
+  );
+  assert.deepEqual(
+    phase1Graph.filter((p) => /(?:orchestrator|dossier|exporters|ai-helper|pubbug-adapter|hub|ai-runner|server|bin\/)/.test(p)),
+    [],
+    "sut-domain.mjs must not statically pull Phase 2–4 modules",
+  );
+  assert.deepEqual(
+    phase2Graph.filter((p) => /(?:hub|ai-runner|server|bin\/)/.test(p)),
+    [],
+    "sut-workflow.mjs must not statically pull Phase 3–4 host modules",
+  );
+
+  for (const abs of walkTests(join(REPO_ROOT, "tests"))) {
+    const rel = relative(REPO_ROOT, abs).split("\\").join("/");
+    const src = readFileSync(abs, "utf8");
+    assert.equal(
+      /\.\.\/\.\.\/(?:src|bin)\//.test(src),
+      false,
+      `${rel} must import via tests/helpers/sut-*.mjs instead of direct ../../src or ../../bin imports`,
+    );
+    assert.equal(
+      src.includes(BUNDLE_SCHEMA),
+      false,
+      `${rel} must import BUNDLE_SCHEMA instead of hardcoding the schema string`,
+    );
+    if (rel !== "tests/e2e/ui-and-tooling.test.mjs") {
+      assert.equal(
+        /["']\/api\/(?!does-not-exist)/.test(src),
+        false,
+        `${rel} must route HTTP calls through tests/helpers/workbench-driver.mjs`,
+      );
+    }
+    if (rel.startsWith("tests/unit/") || rel.startsWith("tests/contracts/")) {
+      assert.equal(
+        /sut-host\.mjs|sut\.mjs/.test(src),
+        false,
+        `${rel} must import the narrowest phase barrel (sut-domain.mjs or sut-workflow.mjs), not sut-host.mjs`,
+      );
+    }
+  }
 });

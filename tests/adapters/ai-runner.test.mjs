@@ -390,8 +390,16 @@ test("runAutonomousAnalysis supports needsSetup error, gemini_api (with PDF), an
     assert.equal(harnessRes.backend, "claude");
     assert.ok(existsSync(join(dir, "simulation", "local_check.R")));
 
-    // 4. Client copy prompt points to <STATE_DIRNAME>/inbox/analysis-bundle.json
+    // 4. Client copy prompt points to <STATE_DIRNAME>/inbox/analysis-bundle.json and supports extended replication mode
     const copyPrompt = buildClientCopyPrompt(dir, harnessRes.status);
     assert.ok(copyPrompt.includes(join(STATE_DIRNAME, "inbox", "analysis-bundle.json")));
+    const extPrompt = buildClientCopyPrompt(
+      dir,
+      { manifest: { ...harnessRes.status.manifest, doi: "10.12794/metadc1833419" } },
+      { mode: "extended" },
+    );
+    assert.ok(extPrompt.includes("EXTENDED REPLICATION STUDY GOALS"));
+    assert.ok(extPrompt.includes("fixed_in_prose"));
+    assert.ok(extPrompt.includes("10.12794/metadc1833419"));
   });
 });
