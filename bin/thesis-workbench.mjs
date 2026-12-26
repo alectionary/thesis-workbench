@@ -15,6 +15,7 @@ import {
   verifyChapter,
 } from "../src/orchestrator.mjs";
 import { PubBugAdapter } from "../src/pubbug-adapter.mjs";
+import { buildPubBugHandoff, isValidPubBugDoi, normalizeDoi } from "../src/pubbug-handoff.mjs";
 import { startUiServer } from "../src/server.mjs";
 
 const USAGE = [
@@ -24,18 +25,19 @@ const USAGE = [
   "  thesis-workbench init [dir] [--mode author_draft|external_replication] [--pubbug <path>] [--force]",
   "  thesis-workbench status [dir] [--json]",
   "  thesis-workbench check [chapter-id] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
-  "  thesis-workbench verify-chapter <chapter-id> [--dir <dir>] [--json]",
+  "  thesis-workbench verify-chapter <chapter-id> [--dir <dir>] [--force] [--json]",
   "  thesis-workbench run <job-id> [--dir <dir>] --approve [--json]",
   "  thesis-workbench rehearse <job-id> [--dir <dir>] --approve [--json]",
   "  thesis-workbench preflight [--dir <dir>] [--json]",
   "  thesis-workbench apply <bundle.json> [--dir <dir>] [--pubbug <path>] [--json]",
+  "  thesis-workbench submit-pubbug [--dir <dir>] [--doi <doi>] [--id <disagreement-id>] [--json]",
   "  thesis-workbench export [--dir <dir>] [--format markdown|codecheck-yml|codecheck-html|ssde-readme] [--out <file>]",
   "  thesis-workbench import-plan <study-dir> [--out <dir>]",
   "  thesis-workbench app [--port <4321>] [--workspace <dir>] [--open]",
   "  thesis-workbench ui [--dir <dir>] [--port <4321>] [--hub] [--open]",
 ].join("\n");
 
-const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--format", "--port", "--workspace"]);
+const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--format", "--port", "--workspace", "--doi", "--id"]);
 
 function getFlag(argv, name) {
   const idx = argv.indexOf(name);
@@ -149,11 +151,12 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
   if (cmd === "verify-chapter") {
     const chapterId = pos[0];
     if (!chapterId) {
-      console.error("Usage: thesis-workbench verify-chapter <chapter-id> [--dir <dir>]");
+      console.error("Usage: thesis-workbench verify-chapter <chapter-id> [--dir <dir>] [--force]");
       return 1;
     }
     const targetDir = resolve(dirFlag || process.cwd());
-    const res = await verifyChapter(targetDir, chapterId);
+    const force = rest.includes("--force");
+    const res = await verifyChapter(targetDir, chapterId, { force });
     if (jsonMode) {
       console.log(JSON.stringify(res, null, 2));
     } else {
@@ -236,6 +239,53 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
         `  files=${res.applied.filesWritten.length} jobs=${res.applied.jobsUpdated.length} bindings=${res.applied.bindingsAdded.length} disagreements=${res.applied.disagreementsUpdated.length} blockers=${res.applied.blockersUpdated.length}`,
       );
       console.log(`Auto-refreshed checks and updated ${res.dossierPath}`);
+    }
+    return 0;
+  }
+
+  if (cmd === "submit-pubbug") {
+    const targetDir = resolve(dirFlag || pos[0] || process.cwd());
+    const status = await getProjectStatus(targetDir);
+    const manifest = status.manifest || {};
+    const doi = normalizeDoi(getFlag(rest, "--doi") || manifest.doi || "");
+    if (!isValidPubBugDoi(doi)) {
+      console.error(
+        "A valid published DOI (e.g. --doi 10.12794/metadc1833419 or doi: in thesis.yaml) is required to build a PubBug submission link.",
+      );
+      return 1;
+    }
+    const filterId = getFlag(rest, "--id");
+    const handoffs = [];
+    const disList = (manifest.disagreements || []).filter((d) => !filterId || d.id === filterId);
+    for (const d of disList) {
+      handoffs.push({
+        id: d.id,
+        label: d.exhibit || d.id,
+        ...buildPubBugHandoff({ doi, title: manifest.title || "", disagreement: d }),
+      });
+    }
+    if (!filterId || handoffs.length === 0) {
+      const findings = (status.lastCheck?.chapters || []).flatMap((c) =>
+        (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f })),
+      );
+      for (const f of findings) {
+        if (filterId && f.id !== filterId) continue;
+        handoffs.push({
+          id: f.id || f.detector,
+          label: f.label || f.detector,
+          ...buildPubBugHandoff({ doi, title: manifest.title || "", finding: f }),
+        });
+      }
+    }
+    if (jsonMode) {
+      console.log(JSON.stringify({ doi, count: handoffs.length, handoffs }, null, 2));
+    } else if (handoffs.length === 0) {
+      console.log(`No confirmed discrepancies or PubBug flags found for DOI ${doi}.`);
+    } else {
+      console.log(`PubBug review & submission links for DOI ${doi} (review before publishing):`);
+      for (const h of handoffs) {
+        console.log(`  - [${h.kind}] ${h.label}\n    ${h.url}`);
+      }
     }
     return 0;
   }

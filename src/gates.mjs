@@ -361,8 +361,17 @@ export function auditIncomingBundle(projectDir, bundle, manifest = {}) {
       .map((d) => [String(d.id), d]),
   );
 
+const ALLOWED_BUNDLE_DISAGREEMENT_STATUSES = new Set([
+  "open",
+  "fixed_in_prose",
+  "fixed_in_code",
+  "explained",
+  "deferred",
+]);
+
   // Collect missing job outputs and chapters with unexecuted output-producing jobs
   const unexecutedOutputs = new Set();
+  const unexecutedJobIds = new Set();
   const unexecutedJobChapters = new Set();
   const jobs = Array.isArray(sanitizedBundle.jobs) ? sanitizedBundle.jobs : [];
 
@@ -383,8 +392,29 @@ export function auditIncomingBundle(projectDir, bundle, manifest = {}) {
     }
 
     if (hasMissing) {
+      if (job.id) unexecutedJobIds.add(String(job.id));
       const chId = resolveChapter(job.chapter);
       unexecutedJobChapters.add(chId || "__default__");
+    }
+  }
+
+  // Also propagate unexecuted job dependencies to any chapter bound to those jobs or outputs
+  const incomingBindings = Array.isArray(sanitizedBundle.bindings) ? sanitizedBundle.bindings : [];
+  for (const b of incomingBindings) {
+    if (!b || typeof b !== "object") continue;
+    const jobMatch = b.produced_by_job && unexecutedJobIds.has(String(b.produced_by_job));
+    const outMatch = Array.isArray(b.output_files) && b.output_files.some((f) => unexecutedOutputs.has(normalizeRelPath(f)));
+    if (jobMatch || outMatch) {
+      unexecutedJobChapters.add(resolveChapter(b.chapter) || "__default__");
+    }
+  }
+  for (const ch of chapters) {
+    for (const b of Array.isArray(ch?.bindings) ? ch.bindings : []) {
+      const jobMatch = b?.produced_by_job && unexecutedJobIds.has(String(b.produced_by_job));
+      const outMatch = Array.isArray(b?.output_files) && b.output_files.some((f) => unexecutedOutputs.has(normalizeRelPath(f)));
+      if (jobMatch || outMatch) {
+        unexecutedJobChapters.add(resolveChapter(ch.id) || "__default__");
+      }
     }
   }
 
@@ -405,6 +435,24 @@ export function auditIncomingBundle(projectDir, bundle, manifest = {}) {
     const existing = existingById.get(id);
     const disChapter = resolveChapter(d.chapter || existing?.chapter);
     const disChapterKey = disChapter || "__default__";
+
+    if (!ALLOWED_BUNDLE_DISAGREEMENT_STATUSES.has(status)) {
+      const reasonText = `Unrecognized disagreement status "${d.status}" (valid: open, explained, fixed_in_prose, fixed_in_code, deferred)`;
+      d.status = "open";
+      d.resolution = appendGateNote(d.resolution, reasonText);
+      downgradedDisagreements.push({
+        id,
+        chapter: disChapter,
+        previousStatus: status,
+        gate: "invalid_status",
+        reason: reasonText,
+        reasons: [reasonText],
+      });
+      warnings.push(
+        `Disagreement ${id} downgraded from "${status}" to "open": ${reasonText}`,
+      );
+      continue;
+    }
 
     // (a) Enforce strict Two-Hypothesis rubric
     const rubric = evaluateTwoHypothesisRubric(d, { strict: true });

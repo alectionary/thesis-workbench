@@ -645,7 +645,18 @@ export async function runChecks(
   return report;
 }
 
-export async function verifyChapter(projectDir, chapterId) {
+async function refreshExistingDossierIfPresent(rootDir) {
+  const dossierPath = join(rootDir, "VERIFICATION-APPENDIX.md");
+  if (!existsSync(dossierPath)) return;
+  try {
+    const { exportDossier, DEFAULT_DOSSIER_FILENAME } = await import("./dossier.mjs");
+    await exportDossier(rootDir, DEFAULT_DOSSIER_FILENAME);
+  } catch {
+    // Non-fatal: never break core verify/run/rehearse if optional dossier refresh fails
+  }
+}
+
+export async function verifyChapter(projectDir, chapterId, { force = false } = {}) {
   const rootDir = resolve(projectDir);
   const stateDir = await ensureStateDirs(rootDir);
   const { manifest } = await loadManifest(rootDir);
@@ -660,6 +671,15 @@ export async function verifyChapter(projectDir, chapterId) {
   }
   if (staleness.missingOutputCount > 0) {
     throw new Error(`Cannot verify ${chapterId}: one or more bound output_files are missing`);
+  }
+  const openDisagreements = (manifest.disagreements || []).filter(
+    (d) => d.chapter === chapter.id && d.status === "open",
+  );
+  if (openDisagreements.length > 0 && !force) {
+    const ids = openDisagreements.map((d) => d.id).join(", ");
+    throw new Error(
+      `Cannot verify ${chapterId}: ${openDisagreements.length} open disagreement(s) remain (${ids}). Resolve or defer them first, or pass --force.`,
+    );
   }
 
   // Pin every binding's current output hash
@@ -690,6 +710,7 @@ export async function verifyChapter(projectDir, chapterId) {
   chapter.verified_at = new Date().toISOString();
   chapter.verified_source_sha256 = staleness.sourcesCombinedSha256;
   await saveManifest(rootDir, manifest);
+  await refreshExistingDossierIfPresent(rootDir);
 
   return {
     chapterId: chapter.id,
@@ -744,6 +765,10 @@ export async function runDeclaredJob(projectDir, jobId, { approve = false } = {}
 
   job.last_run_at = new Date().toISOString();
   job.last_exit_code = exitCode;
+  if (exitCode === 0) {
+    const targetCount = Math.max(1, Number(job.design_count || 1));
+    job.run_count = Math.max(Number(job.run_count || 0), targetCount);
+  }
   job.last_inputs_sha256 = beforeInputState.inputsSha256;
   job.last_command_sha256 = beforeInputState.commandSha256;
 
@@ -787,6 +812,7 @@ export async function runDeclaredJob(projectDir, jobId, { approve = false } = {}
     `${JSON.stringify(runLog, null, 2)}\n`,
     "utf8",
   );
+  await refreshExistingDossierIfPresent(rootDir);
 
   return runLog;
 }
@@ -805,6 +831,10 @@ export async function rehearseDeclaredJob(projectDir, jobId, { approve = false }
 
   job.last_run_at = rehearsal.rehearsedAt;
   job.last_exit_code = rehearsal.run2.exitCode;
+  if (rehearsal.run2.exitCode === 0) {
+    const targetCount = Math.max(1, Number(job.design_count || 1));
+    job.run_count = Math.max(Number(job.run_count || 0), targetCount);
+  }
   job.last_inputs_sha256 = inputState.inputsSha256;
   job.last_command_sha256 = inputState.commandSha256;
   job.last_rehearsal = {
@@ -819,6 +849,7 @@ export async function rehearseDeclaredJob(projectDir, jobId, { approve = false }
     `${JSON.stringify(rehearsal, null, 2)}\n`,
     "utf8",
   );
+  await refreshExistingDossierIfPresent(rootDir);
 
   return rehearsal;
 }

@@ -20,7 +20,7 @@ import {
   getDefaultWorkspaceDir,
   listHubProjects,
 } from "./hub.mjs";
-import { loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
+import { loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES, VALID_MODES } from "./manifest.mjs";
 import {
   getProjectStatus,
   rehearseDeclaredJob,
@@ -29,6 +29,7 @@ import {
   runProjectPreflight,
   verifyChapter,
 } from "./orchestrator.mjs";
+import { buildPubBugHandoff, isValidPubBugDoi, normalizeDoi } from "./pubbug-handoff.mjs";
 
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
 
@@ -468,8 +469,64 @@ export function createWorkbenchHandler(
           sendJson(res, 400, { error: "chapterId is required" });
           return;
         }
-        const result = await verifyChapter(rootDir, String(body.chapterId));
+        const result = await verifyChapter(rootDir, String(body.chapterId), {
+          force: Boolean(body.force),
+        });
         sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/metadata") {
+        const body = await readJsonBody(req);
+        const { manifest } = await loadManifest(rootDir);
+        if (body.doi !== undefined) {
+          const rawDoi = String(body.doi || "").trim();
+          if (!rawDoi) {
+            delete manifest.doi;
+          } else {
+            const norm = normalizeDoi(rawDoi);
+            if (!isValidPubBugDoi(norm)) {
+              sendJson(res, 400, {
+                error: "Enter a valid published DOI (e.g. 10.12794/metadc1833419) or UNT ARK URL.",
+              });
+              return;
+            }
+            manifest.doi = norm;
+          }
+        }
+        if (body.mode !== undefined && VALID_MODES.has(String(body.mode))) {
+          manifest.mode = String(body.mode);
+        }
+        if (body.title !== undefined && String(body.title).trim()) {
+          manifest.title = String(body.title).trim();
+        }
+        await saveManifest(rootDir, manifest);
+        const status = await getProjectStatus(rootDir);
+        sendJson(res, 200, { ok: true, doi: manifest.doi || "", mode: manifest.mode, status });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/pubbug/handoff") {
+        const body = await readJsonBody(req);
+        const status = await getProjectStatus(rootDir);
+        const manifest = status.manifest || {};
+        const doi = body.doi !== undefined ? String(body.doi) : manifest.doi || "";
+        const disagreement = body.disagreementId
+          ? (manifest.disagreements || []).find((d) => d.id === String(body.disagreementId)) || null
+          : body.disagreement || null;
+        const finding = body.finding || null;
+        const handoff = buildPubBugHandoff({
+          doi,
+          title: manifest.title || "",
+          finding,
+          disagreement,
+          origin: body.origin ? String(body.origin) : "https://pubbug.org",
+        });
+        if (!handoff.eligible) {
+          sendJson(res, 400, { error: handoff.reason, ...handoff });
+          return;
+        }
+        sendJson(res, 200, handoff);
         return;
       }
 
@@ -706,10 +763,12 @@ export function createWorkbenchHandler(
           sendJson(res, 400, { error: "Open a dissertation project first." });
           return;
         }
+        const mode = url.searchParams.get("mode") === "extended" ? "extended" : "standard";
         const status = await getProjectStatus(rootDir);
         await mkdir(join(rootDir, STATE_DIRNAME, "inbox"), { recursive: true });
         sendJson(res, 200, {
-          prompt: buildClientCopyPrompt(rootDir, status),
+          prompt: buildClientCopyPrompt(rootDir, status, { mode }),
+          mode,
           inboxDir: join(rootDir, STATE_DIRNAME, "inbox"),
           projectDir: rootDir,
         });
@@ -741,6 +800,7 @@ export function createWorkbenchHandler(
           await saveSettings({ geminiApiKey: String(body.geminiApiKey).trim() }, ...(settingsPath ? [settingsPath] : []));
         }
         const backend = body.backend ? String(body.backend) : "";
+        const analysisMode = body.mode === "extended" ? "extended" : "standard";
         const label = body.label ? String(body.label) : backend || "AI";
         const runId = `run-${Date.now()}`;
         const startedAt = Date.now();
@@ -776,6 +836,7 @@ export function createWorkbenchHandler(
         // Run asynchronously so UI gets immediate response + live progress polling
         runAutonomousAnalysis(runDir, {
           backend,
+          mode: analysisMode,
           pubbugBin,
           adapter,
           ...(settingsPath ? { settingsPath } : {}),

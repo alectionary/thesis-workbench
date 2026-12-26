@@ -195,8 +195,9 @@ export async function detectAiBackends({
   };
 }
 
-function buildAutonomousPrompt(status) {
+function buildAutonomousPrompt(status, { mode = "standard" } = {}) {
   const manifest = status?.manifest || {};
+  const isExtended = mode === "extended";
   const chapterList = (manifest.chapters || [])
     .map((c) => `- ${c.id}: ${c.title} (status=${c.status}, sources=${(c.sources || []).join(", ")})`)
     .join("\n");
@@ -204,21 +205,34 @@ function buildAutonomousPrompt(status) {
     .flatMap((c) => (c.findings || []).map((f) => `- [${c.chapterId}] (${f.detector}) ${f.label}: ${f.excerpt || ""}`))
     .slice(0, 40)
     .join("\n");
+  const extendedInstructions = isExtended
+    ? [
+        "EXTENDED REPLICATION STUDY GOALS:",
+        "- Locate every printed summary-statistic, descriptive (M/SD/N/skewness/kurtosis), ANOVA/regression, model-fit (chi2/df/CFI/RMSEA/AIC/BIC/SABIC), and correlation/covariance matrix table in the dissertation.",
+        "- Digitize the key printed summary tables into clean CSV files under `simulation/` (summary statistics only — never raw participant rows).",
+        "- Write a self-contained, zero-manual-intervention verification/replication script under `simulation/` (prefer Python 3 standard library or R `lavaan` if installed) that independently recomputes the reported test statistics, p-values, weighted subgroup means, SPSS skewness/kurtosis SEs, model-fit indices, and correlation-matrix positive definiteness, writing `outputs/comparison.csv` (and `outputs/matrix_checks.csv` when correlation/covariance matrices exist).",
+        "- Register the compute job under `jobs` and bind the relevant tables under `bindings` so the user can execute & 2x-rehearse the replication study locally in one click.",
+        "",
+      ]
+    : [];
 
   return [
     "You are an expert quantitative methodologist and reproducibility auditor running inside Thesis Workbench.",
     `Inspect the dissertation source file(s) in this project folder and return ONE JSON object matching ${BUNDLE_SCHEMA}.`,
     "",
     `Dissertation: ${manifest.title || "Untitled"}`,
-    `Mode: ${manifest.mode || "author_draft"}`,
+    ...(manifest.doi ? [`DOI: ${manifest.doi}`] : []),
+    `Mode: ${manifest.mode || "author_draft"}${isExtended ? " (Extended Replication Study)" : ""}`,
     `Chapters:\n${chapterList || "- (single document)"}`,
     existingFindings ? `Existing deterministic PubBug findings:\n${existingFindings}` : "No prior deterministic flags yet.",
     "",
+    ...extendedInstructions,
     "STRICT SCIENTIFIC RULES:",
     '1. For every discrepancy or notable statistical claim you inspect, apply the Two-Hypothesis Rule: test Hypothesis 1 (side: "ours" — could an estimator difference, rounding rule, missing raw-data scaling factor, or formula choice explain it?) BEFORE Hypothesis 2 (side: "draft" — transcription or calculation error in the dissertation).',
-    "2. Never fabricate computed numbers from models you did not execute. If a printed summary table (e.g. correlation matrix + SDs + N) allows refitting models in R (lavaan) or Python, write a clean self-contained script under `simulation/` + declare the job under `jobs` + bind its output CSV under `bindings`.",
-    "3. Identify any software/data blockers (e.g. Mplus/SPSS raw data unavailable) and explicitly note whether printed sufficient statistics exist.",
-    "4. Do NOT write or modify files directly on disk — simply inspect the files and end your reply with ONE fenced ```json block matching this exact schema (Thesis Workbench applies the bundle safely for the user):",
+    '2. Valid disagreement `status` values are strictly: "open", "explained", "fixed_in_prose", "fixed_in_code", or "deferred". Leave status as "open" for any discrepancy whose verification script has not been executed locally yet.',
+    "3. Never fabricate computed numbers from models you did not execute. If a printed summary table (e.g. correlation matrix + SDs + N) allows refitting models in R (lavaan) or Python, write a clean self-contained script under `simulation/` + declare the job under `jobs` + bind its output CSV under `bindings`.",
+    "4. Identify any software/data blockers (e.g. Mplus/SPSS raw data unavailable) and explicitly note whether printed sufficient statistics exist.",
+    "5. Do NOT write or modify files directly on disk — simply inspect the files and end your reply with ONE fenced ```json block matching this exact schema (Thesis Workbench applies the bundle safely for the user):",
     "```json",
     JSON.stringify({
       schema: BUNDLE_SCHEMA,
@@ -430,8 +444,8 @@ export function runSpawnWithStdin(
   });
 }
 
-async function collectProjectParts(projectDir, status) {
-  const parts = [{ text: buildAutonomousPrompt(status) }];
+async function collectProjectParts(projectDir, status, { mode = "standard" } = {}) {
+  const parts = [{ text: buildAutonomousPrompt(status, { mode }) }];
   const seen = new Set();
   const root = resolve(projectDir);
 
@@ -460,6 +474,7 @@ export async function runAutonomousAnalysis(
   projectDir,
   {
     backend = "",
+    mode: analysisMode = "standard",
     pubbugBin,
     adapter,
     apiKeyOverride,
@@ -502,7 +517,7 @@ export async function runAutonomousAnalysis(
     const model = modelOverride || settings.geminiModel || "gemini-2.5-flash";
     usedName = `Gemini API (${model})`;
     onProgress?.(`Sending dissertation to ${usedName}...`);
-    const parts = await collectProjectParts(root, status);
+    const parts = await collectProjectParts(root, status, { mode: analysisMode });
     const endpoint = `${apiBaseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetchImpl(endpoint, {
       method: "POST",
@@ -530,7 +545,7 @@ export async function runAutonomousAnalysis(
     usedName = spec.name;
     onProgress?.(`Starting ${spec.name} inside your dissertation folder...`);
     const searchPath = searchPathOverride !== undefined ? searchPathOverride : await getFullSearchPath();
-    const prompt = buildAutonomousPrompt(status);
+    const prompt = buildAutonomousPrompt(status, { mode: analysisMode });
     const inv = spec.buildInvocation(found.path, prompt);
     const runRes = await spawnRunner(inv.cmd, inv.args, {
       cwd: root,
@@ -565,10 +580,10 @@ export async function runAutonomousAnalysis(
   };
 }
 
-export function buildClientCopyPrompt(projectDir, status) {
+export function buildClientCopyPrompt(projectDir, status, { mode = "standard" } = {}) {
   const root = resolve(projectDir);
   const inboxFile = join(root, STATE_DIRNAME, "inbox", "analysis-bundle.json");
-  const base = buildAutonomousPrompt(status);
+  const base = buildAutonomousPrompt(status, { mode });
   return [
     base,
     "",

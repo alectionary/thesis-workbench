@@ -525,6 +525,8 @@
         </div>
       </div>
 
+      <div id="pubbug-doi-bar" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:13px;"></div>
+
       <div class="dis-list" id="disagreements-body"></div>
 
       <div class="section-header">
@@ -597,6 +599,13 @@
         <button class="btn ghost small" id="btn-close-ai-modal">✕</button>
       </div>
       <div class="modal-body">
+        <label style="display:flex; align-items:flex-start; gap:10px; padding:10px 12px; margin-bottom:12px; background:var(--surface, #f8fafc); border:1px solid var(--border); border-radius:8px; cursor:pointer; font-size:13px;">
+          <input type="checkbox" id="ai-extended-mode" checked style="margin-top:3px;" />
+          <span>
+            <strong>Extended replication study</strong>
+            <span class="meta" style="display:block;">Digitizes printed summary tables into CSVs and writes a self-contained verification script you can run &amp; 2x-rehearse locally.</span>
+          </span>
+        </label>
         <div id="ai-harness-list" class="proj-list" style="margin-bottom:14px;"></div>
 
         <div class="proj-row" id="btn-copy-client-prompt" style="margin-bottom:14px; border-style:dashed;">
@@ -1001,9 +1010,15 @@
       }
     }
 
+    function getSelectedAiMode() {
+      const cb = document.getElementById("ai-extended-mode");
+      return cb && cb.checked ? "extended" : "standard";
+    }
+
     async function copyClientPrompt() {
       try {
-        const data = await api("/api/ai/client-prompt");
+        const mode = getSelectedAiMode();
+        const data = await api(`/api/ai/client-prompt?mode=${encodeURIComponent(mode)}`);
         try { await navigator.clipboard.writeText(data.prompt); } catch {}
         const lbl = document.getElementById("copy-client-label");
         lbl.textContent = "Copied!";
@@ -1060,6 +1075,7 @@
           body: JSON.stringify({
             ...(backend ? { backend } : {}),
             ...(label ? { label } : {}),
+            mode: getSelectedAiMode(),
             ...(keyOverride ? { geminiApiKey: keyOverride } : {}),
           }),
         });
@@ -1354,7 +1370,32 @@
         pfSection.style.display = "none";
       }
 
-      // 3. Disagreements, Findings & Blockers
+      // 3. Disagreements, Findings & Blockers + PubBug DOI bar
+      const currentDoi = String(manifest.doi || "").trim();
+      const hasValidDoi = /^10\.\d{4,9}\/\S+$/i.test(currentDoi);
+      const doiBar = document.getElementById("pubbug-doi-bar");
+      if (doiBar) {
+        if (hasValidDoi) {
+          doiBar.innerHTML = `
+            <div><strong>Published DOI:</strong> <code>${esc(currentDoi)}</code> <span class="meta">· Confirmed true positives can be sent to PubBug for review</span></div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button class="btn ghost small" type="button" onclick="promptEditDoi()">Edit DOI</button>
+            </div>
+          `;
+        } else {
+          doiBar.innerHTML = `
+            <div style="flex:1; min-width:220px;">
+              <strong>Have a published DOI?</strong>
+              <span class="meta">Add a DOI (or UNT link) to enable 1-click PubBug submission for confirmed errors. Unpublished drafts stay local.</span>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input id="doi-inline-input" type="text" placeholder="10.12794/metadc1833419" style="width:210px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; font-size:12px;" />
+              <button class="btn secondary small" type="button" onclick="saveInlineDoi()">Save DOI</button>
+            </div>
+          `;
+        }
+      }
+
       const aiUpdatedIds = new Set(aiHist.flatMap((h) => (Array.isArray(h.disagreements) ? h.disagreements : [])));
       const dis = manifest.disagreements || [];
       document.getElementById("disagreements-body").innerHTML = dis.length
@@ -1373,6 +1414,9 @@
                 </div>
               `;
             }).join("");
+            const submitBtn = hasValidDoi
+              ? `<button class="btn secondary small" type="button" onclick='submitDisagreementToPubBug(${JSON.stringify(d.id)})'>Submit to PubBug ↗</button>`
+              : "";
             return `
               <div class="dis-card status-${esc(d.status)}">
                 <div class="dis-head">
@@ -1381,7 +1425,8 @@
                     <span class="pill ${esc(d.status)}">${esc(fmtDisStatus(d.status, manifest.mode))}</span>
                     ${fmtSourcePill(d, aiUpdatedIds)}
                   </div>
-                  <div style="display:flex; gap:8px; align-items:center;">
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    ${submitBtn}
                     <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
                       ${["open", "explained", "fixed_in_prose", "fixed_in_code", "deferred"]
                         .map((s) => `<option value="${s}" ${d.status === s ? "selected" : ""}>${esc(fmtDisStatus(s, manifest.mode))}</option>`).join("")}
@@ -1420,7 +1465,12 @@
               <td><code>${esc(f.detector)}</code></td>
               <td><strong>${esc(f.label)}</strong></td>
               <td><code>${esc(String(f.excerpt || "").slice(0, 140))}</code></td>
-              <td><button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Investigate</button></td>
+              <td>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Investigate</button>
+                  ${hasValidDoi ? `<button class="btn ghost small" type="button" onclick='submitFindingToPubBug(${JSON.stringify(f)})'>Submit to PubBug ↗</button>` : ""}
+                </div>
+              </td>
             </tr>
           `).join("")
         : `<tr><td colspan="6" class="meta">No automatic flags reported.</td></tr>`;
@@ -1441,6 +1491,70 @@
             </tr>
           `).join("")
         : `<tr><td colspan="6" class="meta">No data or software notes recorded.</td></tr>`;
+    }
+
+    async function saveInlineDoi() {
+      const inp = document.getElementById("doi-inline-input");
+      const val = (inp ? inp.value : "").trim();
+      if (!val) return;
+      try {
+        const res = await api("/api/metadata", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ doi: val }),
+        });
+        currentState = res.status;
+        render();
+        setToast(`Saved DOI ${res.doi}`);
+      } catch (e) {
+        setToast(e.message);
+      }
+    }
+
+    async function promptEditDoi() {
+      const prev = currentState?.manifest?.doi || "";
+      const next = window.prompt("Published DOI (leave blank to clear):", prev);
+      if (next === null) return;
+      try {
+        const res = await api("/api/metadata", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ doi: next.trim() }),
+        });
+        currentState = res.status;
+        render();
+        setToast(res.doi ? `Updated DOI ${res.doi}` : "Cleared DOI");
+      } catch (e) {
+        setToast(e.message);
+      }
+    }
+
+    async function submitDisagreementToPubBug(disagreementId) {
+      try {
+        const res = await api("/api/pubbug/handoff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ disagreementId }),
+        });
+        window.open(res.url, "_blank", "noopener");
+        setToast(`Opened PubBug (${res.kind}) for review.`);
+      } catch (e) {
+        setToast(e.message);
+      }
+    }
+
+    async function submitFindingToPubBug(finding) {
+      try {
+        const res = await api("/api/pubbug/handoff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ finding }),
+        });
+        window.open(res.url, "_blank", "noopener");
+        setToast(`Opened PubBug (${res.kind}) for review.`);
+      } catch (e) {
+        setToast(e.message);
+      }
     }
 
     async function loadState() {

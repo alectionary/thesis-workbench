@@ -14,6 +14,8 @@ export const ROUTES = Object.freeze({
   state: "/api/state",
   check: "/api/check",
   verifyChapter: "/api/verify-chapter",
+  metadata: "/api/metadata",
+  pubbugHandoff: "/api/pubbug/handoff",
   disagreements: "/api/disagreements",
   blockers: "/api/blockers",
   dossier: "/api/dossier",
@@ -81,6 +83,12 @@ export function createWorkbenchDriver(handler, options = {}) {
     },
     verifyChapter(body = {}) {
       return invokeHandler(handler, "POST", routes.verifyChapter, body, mergeHeaders());
+    },
+    saveMetadata(body = {}) {
+      return invokeHandler(handler, "POST", routes.metadata, body, mergeHeaders());
+    },
+    pubbugHandoff(body = {}) {
+      return invokeHandler(handler, "POST", routes.pubbugHandoff, body, mergeHeaders());
     },
     saveDisagreement(body) {
       return invokeHandler(handler, "POST", routes.disagreements, body, mergeHeaders());

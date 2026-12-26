@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { initProject, loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME } from "./manifest.mjs";
 import { runChecks } from "./orchestrator.mjs";
 import { PubBugAdapter } from "./pubbug-adapter.mjs";
+import { extractDoiFromUrl, normalizeDoi } from "./pubbug-handoff.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ALLOWED_UPLOAD_EXTS = new Set([".pdf", ".docx", ".tex", ".qmd", ".rmd", ".md", ".txt"]);
@@ -110,6 +111,7 @@ export async function createProjectFromUpload({
   filename,
   buffer,
   title,
+  doi = "",
   mode = "author_draft",
   pubbugBin = "auto",
   adapter: injectedAdapter,
@@ -143,6 +145,9 @@ export async function createProjectFromUpload({
   const adapter = injectedAdapter || new PubBugAdapter({ pubbugBin });
   const { manifest } = await initProject(projectDir, { mode, pubbugBin, adapter });
   manifest.title = String(title || safeBase.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
+  if (doi) {
+    manifest.doi = normalizeDoi(doi);
+  }
   await saveManifest(projectDir, manifest);
 
   const report = await runChecks(projectDir, { pubbugBin, adapter, useCache: false });
@@ -289,6 +294,7 @@ export async function createProjectFromUrl({
   }
   let pdfBuffer = null;
   let discoveredTitle = "";
+  let discoveredDoi = extractDoiFromUrl(parsed.href) || extractDoiFromUrl(pdfUrl);
   let dispositionName = cdName;
 
   const isBinaryCandidate =
@@ -307,6 +313,7 @@ export async function createProjectFromUrl({
       const html = rawBuf.toString("utf8");
       const found = discoverPdfFromHtml(html, pdfUrl);
       discoveredTitle = found.title;
+      if (!discoveredDoi) discoveredDoi = extractDoiFromUrl(pdfUrl, html);
       if (!found.pdfUrl) {
         throw makeBrowserErr(
           `No direct PDF link found on ${parsed.hostname}. Open the page in your browser, save the PDF, and drop it here.`,
@@ -335,6 +342,7 @@ export async function createProjectFromUrl({
     const html = await firstRes.text();
     const found = discoverPdfFromHtml(html, pdfUrl);
     discoveredTitle = found.title;
+    if (!discoveredDoi) discoveredDoi = extractDoiFromUrl(pdfUrl, html);
     if (!found.pdfUrl) {
       throw makeBrowserErr(
         `No direct PDF link found on ${parsed.hostname}. Open the page in your browser, save the PDF, and drop it here.`,
@@ -375,6 +383,7 @@ export async function createProjectFromUrl({
     filename: fallbackName,
     buffer: pdfBuffer,
     title: discoveredTitle || fallbackName.replace(/\.pdf$/i, ""),
+    ...(discoveredDoi ? { doi: discoveredDoi } : {}),
     mode: "external_replication",
     pubbugBin,
     adapter,

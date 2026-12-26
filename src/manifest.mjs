@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { evaluateTwoHypothesisRubric } from "./gates.mjs";
+import { normalizeDoi } from "./pubbug-handoff.mjs";
 import { parseYaml, stringifyYaml } from "./yaml.mjs";
 
 export const MANIFEST_FILENAME = "thesis.yaml";
@@ -44,6 +45,7 @@ export function normalizeManifest(raw = {}) {
     mode: VALID_MODES.has(raw.mode) ? raw.mode : "author_draft",
     title: String(raw.title || "Untitled Dissertation"),
     author: String(raw.author || ""),
+    ...(raw.doi ? { doi: normalizeDoi(raw.doi) } : {}),
     root_document: raw.root_document ? String(raw.root_document) : "",
     engine: {
       pubbug_bin: String(raw.engine?.pubbug_bin || "auto"),
