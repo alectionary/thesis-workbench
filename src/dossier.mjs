@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { buildAiDisclosure } from "./exporters.mjs";
 import { scanOutboundEgress } from "./gates.mjs";
-import { getProjectStatus } from "./orchestrator.mjs";
+import { getProjectStatus } from "./project-status.mjs";
 
 export const DEFAULT_DOSSIER_FILENAME = "VERIFICATION-APPENDIX.md";
 

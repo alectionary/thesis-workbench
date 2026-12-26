@@ -201,6 +201,38 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
     "sut-workflow.mjs must not statically pull Phase 3–4 host modules",
   );
 
+  // Enforce strict acyclic module graph across src/*.mjs (both static and dynamic imports) for oxlint import/no-cycle compatibility
+  const srcDir = join(REPO_ROOT, "src");
+  const srcFiles = readdirSync(srcDir)
+    .filter((f) => f.endsWith(".mjs"))
+    .map((f) => join(srcDir, f));
+  const adj = new Map();
+  for (const abs of srcFiles) {
+    const s = readFileSync(abs, "utf8");
+    const edges = [
+      ...[...s.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)].map((m) => resolve(dirname(abs), m[1])),
+      ...[...s.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)].map((m) => resolve(dirname(abs), m[1])),
+    ];
+    adj.set(abs, edges);
+  }
+  const cycles = [];
+  for (const start of srcFiles) {
+    const stack = [[start, [start]]];
+    const visited = new Set();
+    while (stack.length > 0) {
+      const [curr, trail] = stack.pop();
+      for (const nxt of adj.get(curr) || []) {
+        if (nxt === start && trail.length > 1) {
+          cycles.push([...trail, start].map((p) => relative(REPO_ROOT, p)).join(" -> "));
+        } else if (!trail.includes(nxt) && !visited.has(nxt)) {
+          visited.add(nxt);
+          stack.push([nxt, [...trail, nxt]]);
+        }
+      }
+    }
+  }
+  assert.deepEqual(cycles, [], `Detected circular imports in src/ (blocks oxlint import/no-cycle): ${cycles.join("; ")}`);
+
   for (const abs of walkTests(join(REPO_ROOT, "tests"))) {
     const rel = relative(REPO_ROOT, abs).split("\\").join("/");
     const src = readFileSync(abs, "utf8");

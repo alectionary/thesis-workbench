@@ -43,8 +43,8 @@ jobs:
         run: npm run test:contracts
       - name: Tier 3 adapter-seam tests (mock CLIs & SSRF guards)
         run: npm run test:adapters
-      - name: Tier 4 standalone host route & CLI tests (offline harness)
-        run: node --test tests/e2e/server-routes.test.mjs tests/e2e/cli-host.test.mjs
+      - name: Tier 4 standalone host route, CLI & cutover parity tests (offline harness)
+        run: node scripts/run-tests.mjs tests/e2e/server-routes.test.mjs tests/e2e/cli-host.test.mjs tests/e2e/ui-and-tooling.test.mjs
       - name: Repo hygiene check (commit identity, hostnames, private paths)
         run: node scripts/check-hygiene.mjs --ci
 

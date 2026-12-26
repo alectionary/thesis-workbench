@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
-import { getProjectStatus } from "./orchestrator.mjs";
+import { getProjectStatus } from "./project-status.mjs";
 import { stringifyYaml } from "./yaml.mjs";
 
 const AI_MARKER_RE = /^(?:ai|ai-helper|gemini|claude|gpt|llm|openai|anthropic)(?:[-_:\s/].*)?$/i;

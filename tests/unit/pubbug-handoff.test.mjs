@@ -87,6 +87,112 @@ test("pubbug-handoff normalizes DOIs + UNT ARKs and builds pre-filled Contribute
   assert.equal(blocked.eligible, false);
 });
 
+test("pubbug-handoff covers t/chi2/r/z parsers, pre-attached proof validation, URL/DC.Identifier DOI extraction, and outbound PII redaction", () => {
+  // 1. Additional DOI extraction branches (URL-embedded DOI, reversed meta attrs, DC.Identifier)
+  assert.equal(
+    extractDoiFromUrl("https://repository.example.edu/items/10.5555/thesis.2024.01/full.pdf"),
+    "10.5555/thesis.2024.01",
+  );
+  assert.equal(
+    extractDoiFromUrl("https://example.edu/item", '<meta content="10.33540/9999" name="citation_doi">'),
+    "10.33540/9999",
+  );
+  assert.equal(
+    extractDoiFromUrl("https://example.edu/item", '<meta name="DC.Identifier.DOI" content="doi:10.1234/abcd.5">'),
+    "10.1234/abcd.5",
+  );
+  assert.equal(extractDoiFromUrl("https://example.edu/no-doi", "<html></html>"), "");
+
+  // 2. t, chi2, r, z, and pre-attached proof validation
+  assert.deepEqual(buildTypedProofFromFinding({ excerpt: "t(48) = -2.50, p = -.02" }), null);
+  assert.deepEqual(buildTypedProofFromFinding({ excerpt: "t(48) = -2.50, p ≤ .02" }), {
+    method: "t",
+    inputs: [-2.5, 48],
+    operator: "<=",
+    reported: "0.02",
+  });
+  assert.deepEqual(buildTypedProofFromFinding({ excerpt: "χ²(3) = 14.2, p ≥ .005" }), {
+    method: "chi2",
+    inputs: [14.2, 3],
+    operator: ">=",
+    reported: "0.005",
+  });
+  assert.deepEqual(buildTypedProofFromFinding({ excerpt: "r[88] = .34, p > .05" }), {
+    method: "r",
+    inputs: [0.34, 88],
+    operator: ">",
+    reported: "0.05",
+  });
+  assert.deepEqual(buildTypedProofFromFinding({ excerpt: "z = -1.96, p = .050" }), {
+    method: "z",
+    inputs: [-1.96],
+    operator: "=",
+    reported: "0.050",
+  });
+
+  // Valid pre-attached proof object vs invalid non-finite or >6 inputs
+  assert.deepEqual(
+    buildTypedProofFromFinding({
+      proof: { method: "percent", inputs: [3, 8], operator: "≤", reported: "-.5" },
+    }),
+    { method: "percent", inputs: [3, 8], operator: "<=", reported: "-0.5" },
+  );
+  assert.equal(
+    buildTypedProofFromFinding({
+      proof: { method: "percent", inputs: ["not-a-number", 8], operator: "=", reported: "0.5" },
+    }),
+    null,
+  );
+  assert.equal(
+    buildTypedProofFromFinding({
+      proof: { method: "sum", inputs: [1, 2, 3, 4, 5, 6, 7], operator: "=", reported: "28" },
+    }),
+    null,
+  );
+
+  // 3. Outbound PII / home-path / secret redaction invariant on both Contribute and Studio handoff URLs
+  const fakeHome = ["", "Users", "alice", "private", "thesis.csv"].join("/");
+  const fakeSecret = "sk-" + "proj_abcdefghijklmnopqrstuvwxyz123456";
+  const fakeEmail = ["student", "private-uni.edu"].join("@");
+
+  const draftHandoff = buildPubBugHandoff({
+    doi: "10.12794/metadc1833419",
+    finding: {
+      chapterId: "ch-2",
+      page: 12,
+      excerpt: `F(1, 100) = 5.20, p = .09 (checked ${fakeHome})`,
+      assumption: `Verified locally using key ${fakeSecret} by ${fakeEmail}`,
+    },
+  });
+  assert.equal(draftHandoff.kind, "contribute");
+  const draftJson = Buffer.from(draftHandoff.url.split("#draft=")[1], "base64url").toString("utf8");
+  assert.doesNotMatch(draftJson, /alice|sk-proj|private-uni\.edu/);
+  assert.match(draftJson, /\[REDACTED_HOME_PATH\]/);
+  assert.match(draftJson, /\[REDACTED_SECRET\]/);
+  assert.match(draftJson, /\[REDACTED_EMAIL\]/);
+
+  const studioHandoff = buildPubBugHandoff({
+    doi: "10.12794/metadc1833419",
+    title: `Draft from ${fakeHome}`,
+    disagreement: {
+      id: "dis-pii",
+      exhibit: "Table 3.1",
+      reported: "CFI = 0.96",
+      computed: "CFI = 0.91",
+      resolution: `Recomputed from ${fakeHome} (${fakeEmail}) with ${fakeSecret}`,
+      hypotheses: [
+        { side: "ours", statement: "Check scaling", outcome: `Tested on ${fakeHome}` },
+      ],
+    },
+  });
+  assert.equal(studioHandoff.kind, "studio");
+  const studioJson = Buffer.from(studioHandoff.url.split("#import=")[1], "base64url").toString("utf8");
+  assert.doesNotMatch(studioJson, /alice|sk-proj|private-uni\.edu/);
+  assert.match(studioJson, /\[REDACTED_HOME_PATH\]/);
+  assert.match(studioJson, /\[REDACTED_SECRET\]/);
+  assert.match(studioJson, /\[REDACTED_EMAIL\]/);
+});
+
 test("gates.mjs propagates unexecuted jobs across cross-chapter bindings and warns on unknown disagreement status", () => {
   const manifest = {
     chapters: [

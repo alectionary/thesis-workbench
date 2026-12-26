@@ -163,7 +163,47 @@ test("CLI executes full workflow across init, status, check, verify-chapter, run
     assert.equal(expYmlHuman.code, 0);
     assert.match(expYmlHuman.stdout, /Wrote codecheck-yml artifact/i);
 
-    // 10. import-plan => 0 (human-readable + JSON) and invalid external_replication status => 2
+    // 10. submit-pubbug (missing DOI => 1; empty vs populated with --doi and --id; JSON & human modes) + verify-chapter --force
+    const noDoiSub = await captureCli(["submit-pubbug", "--dir", dir]);
+    assert.equal(noDoiSub.code, 1);
+
+    const subJson = await captureCli(["submit-pubbug", "--dir", dir, "--doi", "10.12794/metadc1833419", "--json"]);
+    assert.equal(subJson.code, 0);
+    assert.ok(JSON.parse(subJson.stdout).count >= 1);
+
+    const subHuman = await captureCli(["submit-pubbug", "--dir", dir, "--doi", "10.12794/metadc1833419"]);
+    assert.equal(subHuman.code, 0);
+    assert.match(subHuman.stdout, /https:\/\/pubbug\.org\//);
+
+    const subFilteredEmpty = await captureCli([
+      "submit-pubbug",
+      "--dir",
+      dir,
+      "--doi",
+      "10.12794/metadc1833419",
+      "--id",
+      "nonexistent-dis-id",
+    ]);
+    assert.equal(subFilteredEmpty.code, 0);
+    assert.match(subFilteredEmpty.stdout, /No confirmed discrepancies/i);
+
+    // Add an open disagreement to ch1Id: verify-chapter fails without --force and succeeds with --force
+    const mForForce = (await loadManifest(dir)).manifest;
+    mForForce.disagreements.push({
+      id: "dis-cli-open",
+      chapter: ch1Id,
+      exhibit: "Table 1.1",
+      reported: "0.05",
+      computed: "0.06",
+      status: "open",
+    });
+    await saveManifest(dir, mForForce);
+    await assert.rejects(() => captureCli(["verify-chapter", ch1Id, "--dir", dir]), /open disagreement/i);
+    const forcedVer = await captureCli(["verify-chapter", ch1Id, "--dir", dir, "--force"]);
+    assert.equal(forcedVer.code, 0);
+    assert.match(forcedVer.stdout, /Verified/i);
+
+    // 11. import-plan => 0 (human-readable + JSON) and invalid external_replication status => 2
     const planSrc = join(dir, "study-src");
     const planOut = join(dir, "study-out");
     const planOutHuman = join(dir, "study-out-human");

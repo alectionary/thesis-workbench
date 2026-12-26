@@ -6,8 +6,17 @@
  * without requiring API keys or sending unpublished drafts automatically.
  */
 
+import { scanOutboundEgress } from "./gates.mjs";
+
 const DOI_RE = /^10\.\d{4,9}\/[-._;()/:a-z0-9]+$/i;
 const MAX_ENCODED_CHARS = 24_000;
+
+function redactOutbound(text) {
+  const raw = String(text || "");
+  if (!raw) return "";
+  const scan = scanOutboundEgress(raw);
+  return scan.clean ? raw : scan.redactedText;
+}
 
 export function normalizeDoi(raw) {
   const trimmed = String(raw || "").trim();
@@ -41,8 +50,14 @@ export function extractDoiFromUrl(inputUrl, htmlText = "") {
   if (fromUrlArk?.[1]) return `10.12794/${fromUrlArk[1].toLowerCase()}`;
 
   const fromUrlDoi = urlStr.match(/(10\.\d{4,9}\/[-._;()/:a-z0-9]+)/i);
-  if (fromUrlDoi?.[1] && isValidPubBugDoi(fromUrlDoi[1])) {
-    return normalizeDoi(fromUrlDoi[1]);
+  if (fromUrlDoi?.[1]) {
+    const candidate = fromUrlDoi[1]
+      .replace(/\/(?:full|download|pdf|content|view)(?:\.pdf)?$/i, "")
+      .replace(/\.pdf$/i, "")
+      .replace(/\/+$/, "");
+    if (isValidPubBugDoi(candidate)) {
+      return normalizeDoi(candidate);
+    }
   }
 
   if (htmlText) {
@@ -94,15 +109,19 @@ export function buildTypedProofFromFinding(finding) {
     typeof finding.proof === "object" &&
     typeof finding.proof.method === "string" &&
     Array.isArray(finding.proof.inputs) &&
-    finding.proof.inputs.length > 0 &&
+    finding.proof.inputs.length >= 1 &&
+    finding.proof.inputs.length <= 6 &&
     typeof finding.proof.reported === "string"
   ) {
-    return {
-      method: finding.proof.method,
-      inputs: finding.proof.inputs.map(Number),
-      operator: normalizeOp(finding.proof.operator),
-      reported: normalizeReportedDecimal(finding.proof.reported),
-    };
+    const nums = finding.proof.inputs.map(Number);
+    if (nums.every(Number.isFinite)) {
+      return {
+        method: finding.proof.method,
+        inputs: nums,
+        operator: normalizeOp(finding.proof.operator),
+        reported: normalizeReportedDecimal(finding.proof.reported),
+      };
+    }
   }
 
   // Parse statcheck excerpts such as "F(1, 437) = 4.14, p = .036" or "t(1035) = -81, p = .42"
@@ -198,7 +217,7 @@ export function buildPubBugHandoff({
   const sourceItem = disagreement || finding || {};
   const proof = buildTypedProofFromFinding(finding) || buildTypedProofFromFinding(disagreement);
 
-  const location = String(
+  const location = redactOutbound(
     disagreement?.exhibit ||
       (finding?.page
         ? `${finding.chapterId || "Dissertation"}, p. ${finding.page}`
@@ -207,13 +226,13 @@ export function buildPubBugHandoff({
     .trim()
     .slice(0, 120);
 
-  const excerpt = String(
+  const excerpt = redactOutbound(
     disagreement?.reported || finding?.excerpt || finding?.rawMatch || finding?.label || "",
   )
     .trim()
     .slice(0, 400);
 
-  const assumption = String(
+  const assumption = redactOutbound(
     finding?.assumption ||
       disagreement?.hypotheses?.find((h) => String(h?.side || "").toLowerCase() === "ours")
         ?.outcome ||
@@ -224,7 +243,7 @@ export function buildPubBugHandoff({
 
   if (proof && excerpt.length >= 8 && location.length >= 3) {
     const draft = {
-      doi: normDoi,
+      doi: normDoi.slice(0, 120),
       location,
       excerpt,
       assumption: assumption.length >= 8 ? assumption : "Standard two-sided calculation from printed values.",
@@ -245,7 +264,7 @@ export function buildPubBugHandoff({
     };
   }
 
-  const summary = String(
+  const summary = redactOutbound(
     disagreement?.resolution ||
       `${disagreement?.exhibit || finding?.label || "Finding"}: printed "${excerpt}" vs computed "${disagreement?.computed || finding?.explanation || ""}"`,
   )
@@ -264,12 +283,14 @@ export function buildPubBugHandoff({
       );
     }
   }
+  const cleanEvidence = redactOutbound(evidenceLines.join("\n")).slice(0, 8000);
+  const cleanTitle = title ? redactOutbound(title).slice(0, 300) : "";
 
   const studioPayload = {
-    doi: normDoi,
-    ...(title ? { title: String(title).slice(0, 300) } : {}),
+    doi: normDoi.slice(0, 120),
+    ...(cleanTitle ? { title: cleanTitle } : {}),
     summary: summary || "Verified discrepancy from Thesis Workbench.",
-    evidence: evidenceLines.join("\n").slice(0, 8000),
+    evidence: cleanEvidence,
     limitations:
       "Audited from published dissertation PDF and printed summary statistics via Thesis Workbench; human review required before publishing.",
     verdict: "discrepancy",
