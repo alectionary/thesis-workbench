@@ -265,3 +265,32 @@ test("gates.mjs propagates unexecuted jobs across cross-chapter bindings and war
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("buildPubBugHandoff omits empty printed/computed clauses in fallback summary", () => {
+  const h1 = buildPubBugHandoff({
+    doi: "10.7275/16776110",
+    title: "Test Thesis",
+    finding: {
+      detector: "psych_efa_communality",
+      label: "Communality mismatch (i01)",
+      excerpt: "i01 0.66 0.01 0.04 0.48 0.52 1",
+    },
+  });
+  assert.equal(h1.kind, "studio");
+  assert.doesNotMatch(h1.studioPayload.summary, /vs computed ""/);
+  assert.match(h1.studioPayload.summary, /printed "i01 0\.66/);
+
+  const h2 = buildPubBugHandoff({
+    doi: "10.12794/metadc1833438",
+    title: "Test Thesis",
+    disagreement: {
+      id: "d-empty-rep",
+      exhibit: "Table 1",
+      reported: "",
+      computed: "Exact chi2 = 74.19",
+    },
+  });
+  assert.equal(h2.kind, "studio");
+  assert.doesNotMatch(h2.studioPayload.summary, /printed ""/);
+  assert.match(h2.studioPayload.summary, /computed "Exact chi2 = 74\.19"/);
+});

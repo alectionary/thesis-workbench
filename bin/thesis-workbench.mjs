@@ -31,7 +31,7 @@ const USAGE = [
   "  thesis-workbench rehearse <job-id> [--dir <dir>] --approve [--json]",
   "  thesis-workbench preflight [--dir <dir>] [--json]",
   "  thesis-workbench apply <bundle.json> [--dir <dir>] [--pubbug <path>] [--json]",
-  "  thesis-workbench submit-pubbug [--dir <dir>] [--doi <doi>] [--id <disagreement-id>] [--json]",
+  "  thesis-workbench submit-pubbug [--dir <dir>] [--doi <doi>] [--id <disagreement-id>] [--include-raw-flags] [--json]",
   "  thesis-workbench export [--dir <dir>] [--format markdown|codecheck-yml|codecheck-html|ssde-readme] [--out <file>]",
   "  thesis-workbench import-plan <study-dir> [--out <dir>]",
   "  thesis-workbench app [--port <4321>] [--workspace <dir>] [--open]",
@@ -131,8 +131,9 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
             ? "FLAGS   "
             : "CLEAN   ";
         const cacheTag = ch.cached ? " (cached)" : "";
+        const skipTag = ch.skipped && ch.skipReason ? ` (${ch.skipReason})` : "";
         console.log(
-          `  ${tag}  ${ch.chapterId.padEnd(18)}  flags=${ch.totalFlags}  stale=${ch.staleness.staleCount}${cacheTag}`,
+          `  ${tag}  ${ch.chapterId.padEnd(18)}  flags=${ch.totalFlags}  stale=${ch.staleness.staleCount}${cacheTag}${skipTag}`,
         );
       }
       if (report.rollup.sampleAlerts.length > 0) {
@@ -239,6 +240,9 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
       console.log(
         `  files=${res.applied.filesWritten.length} jobs=${res.applied.jobsUpdated.length} bindings=${res.applied.bindingsAdded.length} disagreements=${res.applied.disagreementsUpdated.length} blockers=${res.applied.blockersUpdated.length}`,
       );
+      for (const w of res.applied.gateWarnings || []) {
+        console.log(`  warning: ${w}`);
+      }
       console.log(`Auto-refreshed checks and updated ${res.dossierPath}`);
     }
     return 0;
@@ -256,8 +260,10 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
       return 1;
     }
     const filterId = getFlag(rest, "--id");
+    const includeRawFlags = rest.includes("--include-raw-flags");
     const handoffs = [];
-    const disList = (manifest.disagreements || []).filter((d) => !filterId || d.id === filterId);
+    const allDisagreements = manifest.disagreements || [];
+    const disList = allDisagreements.filter((d) => !filterId || d.id === filterId);
     for (const d of disList) {
       handoffs.push({
         id: d.id,
@@ -265,7 +271,11 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
         ...buildPubBugHandoff({ doi, title: manifest.title || "", disagreement: d }),
       });
     }
-    if (!filterId || handoffs.length === 0) {
+    const shouldIncludeRawFlags =
+      includeRawFlags ||
+      (allDisagreements.length === 0 && !filterId) ||
+      (Boolean(filterId) && handoffs.length === 0);
+    if (shouldIncludeRawFlags) {
       const findings = (status.lastCheck?.chapters || []).flatMap((c) =>
         (c.findings || []).map((f) => ({ chapterId: c.chapterId, ...f })),
       );

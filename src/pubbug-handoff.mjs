@@ -264,10 +264,18 @@ export function buildPubBugHandoff({
     };
   }
 
-  const summary = redactOutbound(
-    disagreement?.resolution ||
-      `${disagreement?.exhibit || finding?.label || "Finding"}: printed "${excerpt}" vs computed "${disagreement?.computed || finding?.explanation || ""}"`,
-  )
+  const fallbackLabel = disagreement?.exhibit || finding?.label || "Finding";
+  const computedText = String(disagreement?.computed || finding?.explanation || "").trim();
+  const fallbackSummary = [
+    `${fallbackLabel}:`,
+    excerpt ? `printed "${excerpt}"` : "",
+    excerpt && computedText ? "vs" : "",
+    computedText ? `computed "${computedText}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const summary = redactOutbound(disagreement?.resolution || fallbackSummary)
     .trim()
     .slice(0, 4000);
 

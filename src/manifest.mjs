@@ -54,7 +54,11 @@ export function normalizeManifest(raw = {}) {
           title: String(ch.title || ch.id || `Chapter ${idx + 1}`),
           status: VALID_CHAPTER_STATUSES.has(ch.status) ? ch.status : "drafting",
           ...(ch.segment_id ? { segment_id: String(ch.segment_id) } : {}),
-          sources: Array.isArray(ch.sources) ? ch.sources.map(String) : [],
+          sources: Array.isArray(ch.sources)
+            ? ch.sources.map(String)
+            : ch.source
+              ? [String(ch.source)]
+              : [],
           supplements: Array.isArray(ch.supplements) ? ch.supplements.map(String) : [],
           checks:
             Array.isArray(ch.checks) && ch.checks.length > 0

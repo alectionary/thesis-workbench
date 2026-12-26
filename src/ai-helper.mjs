@@ -373,7 +373,7 @@ export async function applyBundle(
   // 3. Add or update exhibit-to-output freshness bindings
   for (const b of Array.isArray(gatedBundle.bindings) ? gatedBundle.bindings : []) {
     if (!b || typeof b !== "object") continue;
-    const exhibit = String(b.exhibit || "").trim();
+    const exhibit = String(b.exhibit ?? b.table ?? b.label ?? "").trim();
     const outputFiles = normalizeBindingOutputFiles(b);
     if (!exhibit || outputFiles.length === 0) {
       applied.gateWarnings.push(
@@ -384,7 +384,7 @@ export async function applyBundle(
     const chId = pickChapter(b.chapter || b.chapter_id);
     const ch = manifest.chapters.find((c) => c.id === chId);
     if (!ch) continue;
-    const producedBy = b.produced_by_job || b.job_id;
+    const producedBy = b.produced_by_job || b.job_id || b.job;
     const existing = ch.bindings.find((x) => x.exhibit === exhibit);
     const binding = {
       exhibit,
@@ -406,13 +406,13 @@ export async function applyBundle(
     const next = {
       id,
       chapter: pickChapter(d.chapter || d.chapter_id || existing?.chapter),
-      exhibit: String(d.exhibit ?? existing?.exhibit ?? ""),
-      reported: String(d.reported ?? existing?.reported ?? ""),
+      exhibit: String(d.exhibit ?? d.table ?? d.location ?? existing?.exhibit ?? ""),
+      reported: String(d.reported ?? d.printed ?? d.manuscript ?? existing?.reported ?? ""),
       computed: String(d.computed ?? existing?.computed ?? ""),
       source_detector: String(d.source_detector ?? existing?.source_detector ?? "ai-helper"),
       status,
       hypotheses: Array.isArray(d.hypotheses) ? d.hypotheses : existing?.hypotheses || [],
-      resolution: String(d.resolution ?? existing?.resolution ?? ""),
+      resolution: String(d.resolution ?? d.note ?? d.notes ?? existing?.resolution ?? ""),
       ...(d.evidence_image || existing?.evidence_image
         ? { evidence_image: String(d.evidence_image || existing.evidence_image) }
         : {}),
@@ -420,6 +420,9 @@ export async function applyBundle(
         ? { evidence_caption: String(d.evidence_caption || existing.evidence_caption) }
         : {}),
     };
+    if (!next.reported.trim()) {
+      applied.gateWarnings.push(`Disagreement "${id}" has an empty "reported" field.`);
+    }
     if (existing) Object.assign(existing, next);
     else manifest.disagreements.push(next);
     applied.disagreementsUpdated.push(id);
