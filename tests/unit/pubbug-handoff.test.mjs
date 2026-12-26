@@ -33,13 +33,20 @@ test("pubbug-handoff normalizes DOIs + UNT ARKs and builds pre-filled Contribute
     "10.33540/2190",
   );
 
-  // Typed statcheck proof -> /contribute#draft=...
+  // Typed statcheck proof -> /contribute#draft=... (both round parens and APA square brackets)
   const proof = buildTypedProofFromFinding({ excerpt: "F(1, 437) = 4.14, p = .036" });
   assert.deepEqual(proof, {
     method: "F",
     inputs: [4.14, 1, 437],
     operator: "=",
     reported: "0.036",
+  });
+  const bracketProof = buildTypedProofFromFinding({ excerpt: "F[1, 1189] = 0.851, p < .001" });
+  assert.deepEqual(bracketProof, {
+    method: "F",
+    inputs: [0.851, 1, 1189],
+    operator: "<",
+    reported: "0.001",
   });
 
   const handoff = buildPubBugHandoff({

@@ -110,7 +110,7 @@ export function buildTypedProofFromFinding(finding) {
   if (!text) return null;
 
   const fMatch = text.match(
-    /\bF\s*\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\)\s*=\s*(-?\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
+    /\bF\s*[\[(]\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*[\])]\s*=\s*(-?\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
   );
   if (fMatch) {
     return {
@@ -122,7 +122,7 @@ export function buildTypedProofFromFinding(finding) {
   }
 
   const tMatch = text.match(
-    /\bt\s*\(\s*(\d+(?:\.\d+)?)\s*\)\s*=\s*(-?\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
+    /\bt\s*[\[(]\s*(\d+(?:\.\d+)?)\s*[\])]\s*=\s*(-?\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
   );
   if (tMatch) {
     return {
@@ -134,7 +134,7 @@ export function buildTypedProofFromFinding(finding) {
   }
 
   const chiMatch = text.match(
-    /(?:χ\s*[2²]|chi[- ]?(?:2|square))\s*\(\s*(\d+(?:\.\d+)?)\s*\)\s*=\s*(\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
+    /(?:χ\s*[2²]|chi[- ]?(?:2|square))\s*[\[(]\s*(\d+(?:\.\d+)?)\s*[\])]\s*=\s*(\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
   );
   if (chiMatch) {
     return {
@@ -146,7 +146,7 @@ export function buildTypedProofFromFinding(finding) {
   }
 
   const rMatch = text.match(
-    /\br\s*\(\s*(\d+(?:\.\d+)?)\s*\)\s*=\s*(-?\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
+    /\br\s*[\[(]\s*(\d+(?:\.\d+)?)\s*[\])]\s*=\s*(-?\d*\.?\d+)\s*[,;]\s*p\s*(=|<|>|<=|>=|≤|≥)\s*(0?\.\d+)/i,
   );
   if (rMatch) {
     return {
