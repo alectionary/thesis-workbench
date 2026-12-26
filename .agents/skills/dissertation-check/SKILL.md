@@ -57,3 +57,14 @@ Use this skill when an author wants to check an **in-progress dissertation** cha
    thesis-workbench export --out VERIFICATION-APPENDIX.md
    ```
    Always keep Section 6 (*Explicit Unchecked Scope & Limitations*) intact.
+
+7. **Autonomous PubBug Improvement & ROI Triage Gate (When Auditing Published Dissertations):**
+   When a dissertation replication uncovers a PubBug false positive, inventory/segmentation bug, or missed finding (false negative), evaluate the candidate upstream fix **yourself** before proposing or building it—do not ask the user to triage low-value detector ideas:
+   - **Inspect existing PubBug code first (`src/lib/forensics/`):** Confirm whether PubBug already has a detector for that error class and *why* it missed (deliberate anti-FP threshold, multi-line PDF cell wrapping, parser/caption-indexing blind spot, or a genuinely absent mathematical identity).
+   - **Score ROI across four dimensions:**
+     1. *Real-world incidence* (recurs across dissertations/papers vs. one-off formatting quirk).
+     2. *False-positive risk* (zero-assumption algebraic identity vs. heuristic requiring brittle PDF layout guesses or loosening calibrated anti-FP margins).
+     3. *Blast radius & PR size* (focused ~20–80 line fix/guard vs. invasive parser rewrite).
+     4. *Empirical corpus gate* (must achieve `0` new FPs and `0` TP regressions across archived local dissertations before opening a PR).
+   - **Decision rule:** Pursue **only High or Medium ROI improvements, or tiny, clean, near-zero-FP PRs**. Autonomously **skip/drop** low-ROI or high-FP-risk ideas (such as loosening calibrated anti-FP thresholds, re-stitching arbitrarily wrapped multi-line PDF cells, or niche checks with rare incidence) and briefly note what was skipped only if relevant.
+   - **Queued submissions:** Hold verified dissertation findings in `QUEUED-FINDINGS-INDEX.md` and never publish automatically without explicit human approval.
