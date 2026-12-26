@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { applyBundle, extractBundleFromText } from "../src/ai-helper.mjs";
 import { exportDossier } from "../src/dossier.mjs";
 import { exportStandardArtifact } from "../src/exporters.mjs";
@@ -365,7 +366,8 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
   return 1;
 }
 
-if (import.meta.url === new URL(process.argv[1], "file://").href || process.argv[1]?.endsWith("thesis-workbench.mjs")) {
+const invokedHref = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
+if (import.meta.url === invokedHref || process.argv[1]?.endsWith("thesis-workbench.mjs")) {
   runCli(process.argv.slice(2))
     .then((code) => {
       if (typeof code === "number") process.exitCode = code;

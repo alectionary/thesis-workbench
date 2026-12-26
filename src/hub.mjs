@@ -154,7 +154,7 @@ export async function createProjectFromUpload({
   return { projectDir, manifest, report };
 }
 
-function isBlockedHost(hostname) {
+export function isBlockedHost(hostname) {
   const raw = String(hostname || "").toLowerCase().trim();
   const h = raw.replace(/^\[|\]$/g, "");
   if (!h) return true;
@@ -168,10 +168,15 @@ function isBlockedHost(hostname) {
   ) {
     return true;
   }
-  if (/^127\./.test(h) || /^10\./.test(h) || /^169\.254\./.test(h) || /^192\.168\./.test(h)) return true;
+  if (/^0\./.test(h) || /^127\./.test(h) || /^10\./.test(h) || /^169\.254\./.test(h) || /^192\.168\./.test(h)) {
+    return true;
+  }
   if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
-  if (/^::ffff:(?:127\.|10\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[0-1])\.|0\.0\.0\.0)/.test(h)) return true;
-  if (/^(?:fc|fd|fe80)[0-9a-f]*:/i.test(h)) return true;
+  // Carrier-grade NAT / shared address space (RFC 6598: 100.64.0.0/10, e.g. Tailscale)
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+  // Block all IPv4-mapped IPv6 (WHATWG URL normalizes ::ffff:127.0.0.1 to hex ::ffff:7f00:1)
+  if (h.startsWith("::ffff:")) return true;
+  if (/^(?:fc|fd|fe[89ab])[0-9a-f]*:/i.test(h)) return true;
   return false;
 }
 
@@ -335,6 +340,9 @@ export async function createProjectFromUrl({
         );
       }
       pdfUrl = pdfRes.url || targetParsed.href;
+      if (isBlockedHost(new URL(pdfUrl).hostname)) {
+        throw new Error("Redirect target points to a blocked local address.");
+      }
       dispositionName = extractDispositionFilename(pdfRes.headers.get("content-disposition")) || dispositionName;
       pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
     }
@@ -364,6 +372,9 @@ export async function createProjectFromUrl({
       );
     }
     pdfUrl = pdfRes.url || targetParsed.href;
+    if (isBlockedHost(new URL(pdfUrl).hostname)) {
+      throw new Error("Redirect target points to a blocked local address.");
+    }
     dispositionName = extractDispositionFilename(pdfRes.headers.get("content-disposition")) || dispositionName;
     pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
   }

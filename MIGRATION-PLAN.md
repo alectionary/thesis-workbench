@@ -46,9 +46,9 @@ Every phase of the migration MUST preserve these invariants under automated test
 - **Offline-by-default deterministic engine:** `manifest.engine.allow_network` is normalized and validated as `false`; any subprocess boundary strips `PUBBUG_API_URL` and `PAPERCVE_API_URL` and sets `PUBBUG_OFFLINE_ONLY=1`, and in-process calls invoke strictly local forensic functions (`dissertation-inventory.ts`, `local-dossier.ts`, `lean-audit.ts`, `pdf-links-audit.ts`).
 - **Loopback-only server binding & cross-origin defense:** Local HTTP endpoints bind exclusively to `"127.0.0.1"` (never `0.0.0.0` or `::`) and MUST enforce `Host`, `Origin`, and session/CSRF token validation matching `bin/pubbug-studio.mjs` (`isAuthorized`) so arbitrary websites cannot trigger local checks or reads via browser requests or DNS rebinding.
 - **Explicit human `--approve` execution gate:** `runDeclaredJob` and `rehearseDeclaredJob` refuse execution unless `approve: true` / `--approve` is explicitly supplied by the user; `applyBundle` registers jobs in `thesis.yaml` without ever executing them.
-- **Mandatory outbound PII / secret / participant-table egress redaction:** `scanOutboundEgress` runs unconditionally on generated AI prompts (`buildAiHelperPrompt`) and exported dossiers (`generateDossierMarkdown`), redacting POSIX/Windows personal home paths, API tokens (`AIza...`, `sk-...`, `ghp_...`, `Bearer ...`), SSNs, non-allowlisted emails, and flagging raw participant-level CSV/TSV tables (`>= 8` rows with identifier columns such as `participant_id`, `subject_id`, `mrn`, `dob`, `ssn`).
+- **Mandatory outbound PII / secret / participant-table egress redaction:** `scanOutboundEgress` runs unconditionally on generated AI prompts (`buildAiHelperPrompt`), exported dossiers (`generateDossierMarkdown`), and 1-click PubBug handoff URLs (`buildPubBugHandoff`), redacting POSIX/Windows personal home paths, API tokens (`AIza...`, `sk-...`, `ghp_...`, `Bearer ...`), SSNs, non-allowlisted emails, and flagging raw participant-level CSV/TSV tables (`>= 8` rows with identifier columns such as `participant_id`, `subject_id`, `mrn`, `dob`, `ssn`).
 - **`0o600` local settings permissions:** Any persisted user AI configuration / API key file is written with `0o600` permissions on POSIX filesystems.
-- **SSRF & magic-header validation on URL ingestion:** Remote dissertation fetches reject non-HTTP(S) schemes, loopback, RFC1918, link-local (`169.254.0.0/16`, `fe80::/10`), ULA (`fc00::/7`), CGNAT (`100.64.0.0/10`), IPv4-mapped IPv6 (`::ffff:...`), `.local`/`.internal` hosts, and post-redirect private targets, and verify the `%PDF-` magic header before creating a project.
+- **SSRF & magic-header validation on URL ingestion:** Remote dissertation fetches reject non-HTTP(S) schemes, loopback, `0.0.0.0/8`, RFC1918, link-local (`169.254.0.0/16`, `fe80::/10`), ULA (`fc00::/7`), CGNAT (`100.64.0.0/10`), all IPv4-mapped IPv6 (`::ffff:...`, including WHATWG URL hex-normalized forms like `[::ffff:7f00:1]`), `.local`/`.internal` hosts, and both first-hop and second-hop (`citation_pdf_url`) post-redirect private targets, and verify the `%PDF-` magic header before creating a project.
 - **Strict filesystem containment:** `applyBundle` (whitelisted extensions only), `/api/asset`, `/api/preview`, `.tex` `\input`/`\include`/`\subfile` expansion, and Hub project deletion reject symlinks/paths escaping the project or workspace root.
 
 ---
@@ -67,15 +67,16 @@ Ported TypeScript modules under `src/lib/` in `dnncha/pubbug` must satisfy three
 
 | `thesis-workbench` Source | Strategy | Target Path(s) in `dnncha/pubbug` | Exact Ownership & Deduplication Notes |
 | :--- | :--- | :--- | :--- |
+| `src/constants.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/types.ts` | Zero-dependency Phase 1 leaf constants (`MANIFEST_FILENAME`, `STATE_DIRNAME`, `VALID_MODES`, `VALID_CHAPTER_STATUSES`, `VALID_DISAGREEMENT_STATUSES`) kept separate from `manifest.ts` so Phase 1 pure domain modules & tests have zero Phase 2 dependencies. |
 | `src/yaml.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/yaml.ts` | Zero-dependency YAML 1.2 subset (`parseYaml`, `stringifyYaml`). Note: `dnncha/pubbug` currently has no YAML parser in `package.json`. |
 | `src/hash-graph.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/hash-graph.ts` | `sha256File`, `sha256Text`, `hashFileList`, `hashFilesCombined`, `evaluateChapterStaleness`, `computeChapterCacheKey`. |
 | `src/lineage.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/lineage.ts` | `hashJobInputsAndCommand`, `evaluateJobLineage`, `attachUpstreamStaleness`. |
-| `src/manifest.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/manifest.ts` | `normalizeManifest`, `validateManifest`, `loadManifest`, `saveManifest`, `initProject`, `importReplicationPlan`. Defaults to `InProcessPubBugEngineAdapter` instead of dynamic-importing `pubbug-adapter.mjs`. |
+| `src/manifest.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/manifest.ts` | `normalizeManifest` (including optional normalized top-level `manifest.doi` and `job.run_count`), `validateManifest`, `loadManifest`, `saveManifest`, `initProject`, `importReplicationPlan`. Defaults to `InProcessPubBugEngineAdapter` instead of dynamic-importing `pubbug-adapter.mjs`. |
 | `src/preflight.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/preflight.ts` | `scanScriptPreflight`, `scanProjectPreflight`, `buildCleanRehearsalEnv`, `rehearseJobDeterminism`. Kept distinct from `src/lib/forensics/code-audit.ts` (portability/determinism vs. ML/statistical validity). |
 | `src/exporters.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/exporters.ts` | `buildAiDisclosure`, `generateCodecheckYaml`, `generateCodecheckCertificateHtml`, `generateSsdeReadmeMarkdown`, `exportStandardArtifact`. |
 | `src/dossier.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/dossier.ts` | `generateDossierMarkdown`, `exportDossier`, `DEFAULT_DOSSIER_FILENAME`. Calls `scanOutboundEgress` unconditionally before returning Markdown. |
-| `src/ai-helper.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/ai-helper.ts` | `BUNDLE_SCHEMA`, `buildAiHelperPrompt`, `extractBundleFromText`, `applyBundle`, `resolveSafeTarget`. |
-| `src/orchestrator.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/orchestrator.ts` | `getProjectStatus`, `runChecks`, `verifyChapter`, `runDeclaredJob`, `rehearseDeclaredJob`, `runProjectPreflight`. Swaps default `PubBugAdapter` for `InProcessPubBugEngineAdapter` while preserving optional `{ adapter }` DI for contract tests. |
+| `src/ai-helper.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/ai-helper.ts` | `BUNDLE_SCHEMA`, `buildAiHelperPrompt`, `extractBundleFromText`, `applyBundle` (with string-command argv parsing and `chapter_id`/`job_id`/`output`/`outputs` binding alias normalization), `resolveSafeTarget`. |
+| `src/orchestrator.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/orchestrator.ts` | `getProjectStatus`, `runChecks` (single-call monolithic PDF chapter batching), `verifyChapter` (including `{ force }` override for open disagreements), `runDeclaredJob` (auto-incrementing `run_count`), `rehearseDeclaredJob`, `runProjectPreflight`. Swaps default `PubBugAdapter` for `InProcessPubBugEngineAdapter` while preserving optional `{ adapter }` DI for contract tests. |
 | `src/provenance.mjs` | **`MERGE-INTO-EXISTING`** + **`PORT-DIRECT`** | `src/lib/forensics/dissertation-inventory.ts` + `src/lib/dissertation-workspace/provenance.ts` | Merge `normalizeExhibitLabel` (and `exhibitKeysMatch`) into `dissertation-inventory.ts` so `validateInventoryCoverage` and `validateDisagreementRecords` can match `"Table 3.2: Refined Fit"` / `"Fig. 1"` canonically; keep `computeChapterBindingCoverage` and `computeProjectBindingCoverage` in `provenance.ts` importing `normalizeExhibitLabel`. |
 | `src/pubbug-handoff.mjs` | **`MERGE-INTO-EXISTING`** + **`PORT-DIRECT`** | `src/lib/dissertation-workspace/pubbug-handoff.ts` (calling `encodeDraftHandoff` / `encodeStudioImport` in `src/lib/handoff.ts`) | DOI/UNT-ARK normalization, APA `()`/`[]` typed-proof extraction, `scanOutboundEgress` PII redaction, and DOI-gated handoff URL builder. Delegate wire encoding to `src/lib/handoff.ts` in Phase 2 so only one encoder exists. |
 | `src/project-status.mjs` | **`PORT-DIRECT`** | `src/lib/dissertation-workspace/project-status.ts` | Leaf status aggregator (`getProjectStatus`) separated from `orchestrator.ts` so `dossier.ts`, `exporters.ts`, and `orchestrator.ts` form a strict DAG with zero `import/no-cycle` violations. |
@@ -172,12 +173,13 @@ Each phase below is sized as a single, independently reviewable pull request in 
   - Create `src/lib/dissertation-workspace/egress.ts` (`scanOutboundEgress`)
   - Create `src/lib/dissertation-workspace/gates.ts` (`evaluateTwoHypothesisRubric`, `auditIncomingBundle`)
   - Create `src/lib/dissertation-workspace/preflight.ts` (`scanScriptPreflight`, `scanProjectPreflight`, `buildCleanRehearsalEnv`, `rehearseJobDeterminism`)
-  - Create `src/lib/dissertation-workspace/types.ts` (shared strict TS interfaces with explicit `| undefined` optional fields for `exactOptionalPropertyTypes: true`).
+  - Create `src/lib/dissertation-workspace/pubbug-handoff.ts` (`normalizeDoi`, `isValidPubBugDoi`, `extractDoiFromUrl`, `buildTypedProofFromFinding`, `buildPubBugHandoff`, delegating wire encoding to `src/lib/handoff.ts`)
+  - Create `src/lib/dissertation-workspace/types.ts` (ports `src/constants.mjs` + shared strict TS interfaces with explicit `| undefined` optional fields for `exactOptionalPropertyTypes: true`).
   - Update `docs/peer-projects.md` if needed to credit MIT peer inspiration (`reproai` / `repkit`) for `preflight.ts`, per `AGENTS.md` provenance rules.
   - Create `scripts/dissertation-workspace-unit.test.mjs` (loads TS modules via `./load-engine.mjs`) and register the signal in `NET.md`.
 - **Behavioral Changes:** None to existing `pubbug` CLI, Next.js pages, or MCP tools. Pure library addition.
 - **Verification Gate:**
-  - Point `tests/helpers/sut.mjs` Tier 1 exports at `dnncha/pubbug/src/lib/dissertation-workspace/*.ts` via `scripts/load-engine.mjs`: all 10 `tests/unit/*.test.mjs` suites (except `manifest`/`dossier`/`exporters`/`ai-helper` orchestrator-coupled calls, which complete in Phase 2) pass unchanged.
+  - Point `tests/helpers/sut-domain.mjs` exports at `dnncha/pubbug/src/lib/dissertation-workspace/*.ts` via `scripts/load-engine.mjs`: all 7 Phase-1 `tests/unit/*.test.mjs` suites (`yaml`, `hash-graph`, `lineage`, `gates`, `preflight`, `provenance`, `pubbug-handoff`, out of 11 Tier 1 suites total) plus `tests/contracts/handoff-schema-contract.test.mjs` pass unchanged with zero Phase 2–4 imports.
   - In `dnncha/pubbug`: `corepack pnpm typecheck`, `corepack pnpm check` (`oxlint --type-aware`), `python3 scripts/netcheck.py NET.md`, and `node --test scripts/dissertation-workspace-unit.test.mjs scripts/dissertation-inventory.test.mjs scripts/cli-mcp-dissertation-wiring.test.mjs`.
 - **Rollback / Coexistence:** Self-contained new files under `src/lib/dissertation-workspace/` plus backwards-compatible helper extraction in `net-safety.ts` and `dissertation-inventory.ts`; revertible in one commit with zero user-facing impact.
 
@@ -203,8 +205,8 @@ Each phase below is sized as a single, independently reviewable pull request in 
   - Workspace checks (`initProject`, `runChecks`, `applyBundle`, `createProjectFromUpload`, `createProjectFromUrl`) execute 100% in-process with zero `child_process.execFile` overhead for PubBug detectors (typically 5–10× faster on multi-chapter dissertations because `pdfjs-dist` and TypeScript compilation initialize once per process).
   - `engineInfo.resolvedPath` reports `"in-process"` while `engineInfo.engineHash` remains a 16-hex SHA-256 digest compatible with existing `.thesis-workbench/cache/*.json` keys.
 - **Verification Gate:**
-  - All 10 Tier 1 (`PORTABLE`) unit suites and both Tier 2 (`CONTRACT`) suites (`engine-adapter-contract.test.mjs`, `orchestrator-lifecycle.test.mjs`) pass against `InProcessPubBugEngineAdapter` with only `tests/helpers/sut.mjs` updated.
-  - In `dnncha/pubbug`: `corepack pnpm typecheck`, `corepack pnpm check` (verifying `import/no-cycle` across `manifest` ↔ `orchestrator` ↔ `dossier` ↔ `exporters` ↔ `ai-helper`), `corepack pnpm test`.
+  - All 11 Tier 1 (`PORTABLE`) unit suites and all 3 Tier 2 (`CONTRACT`) suites (`engine-adapter-contract.test.mjs`, `orchestrator-lifecycle.test.mjs`, `handoff-schema-contract.test.mjs`) pass against `InProcessPubBugEngineAdapter` with only `tests/helpers/sut-domain.mjs` and `tests/helpers/sut-workflow.mjs` updated.
+  - In `dnncha/pubbug`: `corepack pnpm typecheck`, `corepack pnpm check` (verifying `import/no-cycle` across `manifest` ↔ `project-status` ↔ `orchestrator` ↔ `dossier` ↔ `exporters` ↔ `ai-helper`), `corepack pnpm test`.
 - **Rollback / Coexistence:** `bin/pubbug.mjs` and `bin/dissertation.mjs` external CLI flags and JSON outputs remain byte-identical (verified by `scripts/cli-mcp-dissertation-wiring.test.mjs`).
 
 ---
@@ -221,7 +223,7 @@ Each phase below is sized as a single, independently reviewable pull request in 
   - `--pubbug <path>` CLI flag becomes a deprecated no-op (accepted silently for backwards compatibility, since the engine now runs in-process).
   - Exit codes preserved: `0` = clean/valid, `1` = usage/runtime/missing-approval error (or non-zero job exit on `run`), `2` = verification/staleness/preflight/determinism/validation findings (`status`, `check`, `rehearse`, `preflight`).
 - **Verification Gate:**
-  - Adapt `runCli` export in `sut.mjs` to invoke `runDissertationCli(argv)` from `bin/dissertation.mjs`; `tests/e2e/cli-host.test.mjs` and `scripts/cli-mcp-dissertation-wiring.test.mjs` must both pass 100%.
+  - Adapt `runCli` and `CLI_INVOCATION` in `tests/helpers/sut-host.mjs` to invoke `runDissertationCli(argv)` from `bin/dissertation.mjs`; `tests/e2e/cli-host.test.mjs` and `scripts/cli-mcp-dissertation-wiring.test.mjs` must both pass 100%.
   - Run `corepack pnpm validate` (`pnpm check && pnpm test`) and `for f in bin/*.mjs; do node --check "$f"; done`.
 - **Rollback / Coexistence:** Existing `pubbug dissertation <inventory|audit|validate|lean-audit|pdf-links>` invocations are untouched and tested by `scripts/cli-mcp-dissertation-wiring.test.mjs`.
 
@@ -231,8 +233,8 @@ Each phase below is sized as a single, independently reviewable pull request in 
 
 - **Scope:** Integrate the local HTTP workspace handler and optional AI runner according to the chosen `REPLACE-OR-COMPANION` path (Section 2.4) while upgrading loopback HTTP security to `bin/pubbug-studio.mjs` standards.
 - **Files Created / Modified in `dnncha/pubbug`:**
-  - Create `src/lib/dissertation-workspace/ai-runner.ts` (ports `loadSettings`/`saveSettings` with `0o600` chmod, `detectAiBackends`, `buildClientCopyPrompt`, and `runAutonomousAnalysis`, reusing `ENV_ALLOWLIST` and NDJSON event parsers aligned with `bin/pubbug-studio.mjs`).
-  - Create `src/lib/dissertation-workspace/server.ts` (ports `createWorkbenchHandler` with **mandatory loopback security hardening**: verify `Host` matches `127.0.0.1:<port>`, reject cross-origin `POST` requests without a valid `Origin` + `X-PubBug` / `X-PubBug-Session` token, and keep path-contained `/asset` and `/preview` handlers).
+  - Create `src/lib/dissertation-workspace/ai-runner.ts` (ports `loadSettings`/`saveSettings` with `0o600` chmod, `detectAiBackends`, `buildClientCopyPrompt`, and `runAutonomousAnalysis` including `{ mode: "standard" | "extended" }`, reusing `ENV_ALLOWLIST` and NDJSON event parsers aligned with `bin/pubbug-studio.mjs`).
+  - Create `src/lib/dissertation-workspace/server.ts` (ports `createWorkbenchHandler` with configurable `apiPrefix`, `uiHtmlPath`, and `examplesDir` — all already supported as DI options in `src/server.mjs` so zero `import.meta.url` or binary example assets are needed — plus **mandatory loopback security hardening** matching `bin/pubbug-studio.mjs`'s `isAuthorized(req)`: verify `Host` matches `127.0.0.1:<port>` and require same-origin `Origin` + `X-PubBug` token or paired `https://pubbug.org` `Origin` + `X-PubBug-Session` token across all routes including `/metadata`, `/pubbug/handoff`, `/asset`, and `/preview`).
   - **If Option A (Fold into `Studio` + `pubbug-studio.mjs`):**
     - Mount `/workspace/*` routes inside `bin/pubbug-studio.mjs` (`127.0.0.1:3976`) behind `isAuthorized(req)`.
     - Add a Dissertation Workspace view under `src/app/studio` / `src/components/Studio.tsx` (`?mode=dissertation`) and update `src/lib/domain/surface-architecture.ts` (do NOT touch `src/app/workbench`).
@@ -243,7 +245,7 @@ Each phase below is sized as a single, independently reviewable pull request in 
   - HTTP routes move under `/workspace/api/*` (Option A on port `3976`) or remain `/api/*` on `127.0.0.1:4321` with mandatory `Host` + `X-PubBug` CSRF header enforcement (Option B).
   - Default local settings path shifts from `~/.thesis-workbench/settings.json` to `~/.pubbug/workspace-settings.json` (with automatic read fallback to `~/.thesis-workbench/settings.json` if present).
 - **Verification Gate:**
-  - Update `ROUTES` (and auth header injection) in `tests/helpers/workbench-driver.mjs`: all route contract tests in `server-routes.test.mjs`, `ai-runner.test.mjs`, and `hub-ingestion.test.mjs` pass.
+  - Update `ROUTES` (via `prefixRoutes("/workspace/api")`) and `DEFAULT_HEADERS` (`Origin` + `X-PubBug` / `X-PubBug-Session`) in `tests/helpers/workbench-driver.mjs`: all route contract tests in `server-routes.test.mjs`, `ai-runner.test.mjs`, and `hub-ingestion.test.mjs` pass.
   - Run `bash scripts/gate.sh` in `dnncha/pubbug` (Next.js production build + Playwright E2E suites `check-contributions.sh`, `check-workbench.sh`, `check-studio.sh`).
 - **Rollback / Coexistence:** Local workspace endpoints remain opt-in (only active when the user launches Companion or `pubbug dissertation ui`); `pubbug.org` SSR/Vercel routes incur zero server-side filesystem access.
 
@@ -304,35 +306,36 @@ The table below lists concrete architectural and naming decisions to confirm wit
 
 ### 5.1 Phase-Aligned Migration Seams (`sut-*.mjs`, `engine-contract-suite.mjs`, `workbench-driver.mjs`)
 
-`thesis-workbench`'s 20 test files are isolated from internal file paths, subprocess invocation details, and route prefixes through phase-scoped helpers (zero direct `../../src/` or `../../bin/` imports in any test file):
+`thesis-workbench`'s 22 test files are isolated from internal file paths, subprocess invocation details, and route prefixes through phase-scoped helpers (zero direct `../../src/` or `../../bin/` imports in any test file):
 
 1. **Phase-aligned SUT barrels (`sut-domain.mjs` → `sut-workflow.mjs` → `sut-host.mjs`):**
-   - **Phase 1 (`tests/helpers/sut-domain.mjs`):** Pure domain modules only (`yaml`, `hash-graph`, `lineage`, `gates`, `preflight`, `provenance`, shared constants) with **zero** static Phase 2–4 imports, so all 6 Phase 1 unit tests (`yaml`, `hash-graph`, `lineage`, `gates`, `preflight`, `provenance`) run immediately in `dnncha/pubbug` via `scripts/load-engine.mjs` before any orchestrator, CLI, or Studio code exists.
-   - **Phase 2 (`tests/helpers/sut-workflow.mjs`):** Adds `manifest`, `exporters`, `dossier`, `ai-helper`, `orchestrator`, and the engine adapter — zero Phase 3–4 host imports.
+   - **Phase 1 (`tests/helpers/sut-domain.mjs`):** Pure domain modules only (`yaml`, `hash-graph`, `lineage`, `gates`, `preflight`, `provenance`, `pubbug-handoff`, shared constants) with **zero** static Phase 2–4 imports, so all 7 Phase 1 unit tests (`yaml`, `hash-graph`, `lineage`, `gates`, `preflight`, `provenance`, `pubbug-handoff`) run immediately in `dnncha/pubbug` via `scripts/load-engine.mjs` before any orchestrator, CLI, or Studio code exists.
+   - **Phase 2 (`tests/helpers/sut-workflow.mjs`):** Adds `manifest`, `project-status`, `exporters`, `dossier`, `ai-helper`, `orchestrator`, and the engine adapter — zero Phase 3–4 host imports.
    - **Phases 3–4 (`tests/helpers/sut-host.mjs`):** Adds `hub`, `ai-runner`, `server`, `runCli`, and `CLI_INVOCATION` (`{ command, baseArgs }`).
    ```js
-   // Example Phase 1 swap in sut-domain.mjs inside dnncha/pubbug:
+   // Example Phase 1 swap in sut-domain.mjs inside dnncha/pubbug
+   // (Note: scripts/load-engine.mjs resolves "@/" directly to dnncha/pubbug's src/):
    import { require as tsReq } from "../../scripts/load-engine.mjs";
 
-   export const { parseYaml, stringifyYaml } = tsReq("../src/lib/dissertation-workspace/yaml.ts");
+   export const { parseYaml, stringifyYaml } = tsReq("@/lib/dissertation-workspace/yaml");
    export const {
      computeChapterCacheKey,
      evaluateChapterStaleness,
      hashFileList,
      hashFilesCombined,
      sha256File,
-   } = tsReq("../src/lib/dissertation-workspace/hash-graph.ts");
+   } = tsReq("@/lib/dissertation-workspace/hash-graph");
    ```
 2. **Reusable Engine Contract Runner (`tests/helpers/engine-contract-suite.mjs`):**
    Exports `registerEngineContractSuite(name, createAdapter)` directly so Phase 2 can invoke it on `InProcessPubBugEngineAdapter` in 3 lines without duplicating or editing contract assertions.
 3. **Behavioral HTTP Driver (`tests/helpers/workbench-driver.mjs`):**
-   All 29 HTTP endpoints are centralized in `ROUTES`, and `createWorkbenchDriver(handler, { routes, defaultHeaders })` automatically injects loopback auth/CSRF headers (`Host`, `X-PubBug` / `X-PubBug-Session`) across every request in Phase 4.
+   All 31 HTTP endpoints (`/` + 30 `/api/*` routes) are centralized in `ROUTES` (with `prefixRoutes("/workspace/api")` for Phase 4 Option A), and `DEFAULT_HEADERS` / `createWorkbenchDriver(handler, { routes, defaultHeaders })` automatically injects loopback auth/CSRF headers (`Host`, `Origin`, `X-PubBug` / `X-PubBug-Session`) across every request.
 
 ### 5.2 Four-Tier Fate Matrix Across Migration Phases
 
 | Tier & Suite(s) | Current Files (`thesis-workbench`) | Phase 1 (Pure Lib) | Phase 2 (In-Process Adapter) | Phase 3 (Unified CLI) | Phase 4–5 (Studio/UI & Packaging) | Target Test File in `dnncha/pubbug` |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Tier 1: `PORTABLE`**<br>(6 Phase-1 pure suites + 4 Phase-2 workflow suites) | Phase 1 (`sut-domain`): `tests/unit/{yaml,hash-graph,lineage,gates,preflight,provenance}.test.mjs`<br>Phase 2 (`sut-workflow`): `tests/unit/{manifest,exporters,dossier,ai-helper}.test.mjs` | **All 6 Phase-1 suites MUST STAY GREEN UNCHANGED** (zero Phase 2–4 imports) | **All 10 suites MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | `scripts/dissertation-workspace-unit.test.mjs` |
+| **Tier 1: `PORTABLE`**<br>(7 Phase-1 pure suites + 4 Phase-2 workflow suites) | Phase 1 (`sut-domain`): `tests/unit/{yaml,hash-graph,lineage,gates,preflight,provenance,pubbug-handoff}.test.mjs`<br>Phase 2 (`sut-workflow`): `tests/unit/{manifest,exporters,dossier,ai-helper}.test.mjs` | **All 7 Phase-1 suites MUST STAY GREEN UNCHANGED** (zero Phase 2–4 imports) | **All 11 suites MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | `scripts/dissertation-workspace-unit.test.mjs` |
 | **Tier 2: `CONTRACT`**<br>(3 dual-mode invariant suites) | `tests/contracts/{engine-adapter-contract,orchestrator-lifecycle,handoff-schema-contract}.test.mjs` (backed by `engine-contract-suite.mjs`) | Runs in `thesis-workbench` against CLI `PubBugAdapter` & live `src/lib/handoff.ts` | **MUST STAY GREEN**, invoking `registerEngineContractSuite` on `InProcessPubBugEngineAdapter` alongside `FakePubBugAdapter` and verifying `decodeDraftHandoff`/`decodeStudioImport` Zod compatibility | **MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | `scripts/dissertation-workspace-contracts.test.mjs` |
 | **Tier 3: `ADAPTER-SEAM`**<br>(4 boundary characterization suites) | `tests/adapters/pubbug-adapter.test.mjs`<br>`tests/adapters/hub-workspace.test.mjs`<br>`tests/adapters/hub-ingestion.test.mjs`<br>`tests/adapters/ai-runner.test.mjs` | Unchanged in `thesis-workbench` | `pubbug-adapter.test.mjs` **EVOLVES / RETIRES** into CLI offline-lock tests (`scripts/workbench-upstream-seam.test.mjs`); `hub-workspace` & `hub-ingestion` test `net-safety.ts` + `hub.ts` (with `examplesDir: null`) | Preserved | `ai-runner.test.mjs` **EVOLVES** to assert unified `pubbug-studio.mjs` / `ai-runner.ts` lockdown flags, `0o600` settings, & NDJSON streaming | `scripts/workbench-upstream-seam.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
 | **Tier 4: `STANDALONE-HOST`**<br>(4 host & E2E suites) | `tests/e2e/cli-host.test.mjs`<br>`tests/e2e/server-routes.test.mjs`<br>`tests/e2e/ui-and-tooling.test.mjs`<br>`tests/e2e/pubbug-live-seam.test.mjs` | Unchanged in `thesis-workbench` | Synthetic E2E workflow tests in `pubbug-live-seam.test.mjs` port cleanly; binary `examples/` fixture tests stay standalone per D8 | `cli-host.test.mjs` **ADAPTS** via `CLI_INVOCATION` in `sut-host.mjs` to `pubbug dissertation <subcmd>` (exit codes `0`/`1`/`2` preserved) | `server-routes.test.mjs` **ADAPTS** via `workbench-driver.mjs` (`ROUTES` + `defaultHeaders`); `ui-and-tooling.test.mjs` guards Phase 5B/5C cutover (`install.sh` & `build-mac-app.sh` syntax, `install.ps1` / `ThesisWorkbenchApp.swift` readiness-probe parity, `site/index.html` script & asset integrity) without locking marketing prose, then retires from `dnncha/pubbug` under Option A | `scripts/dissertation-workspace-cli.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |

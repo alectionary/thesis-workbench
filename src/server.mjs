@@ -131,12 +131,17 @@ export function createWorkbenchHandler(
     pubbugBin,
     adapter,
     workspaceDir = getDefaultWorkspaceDir(),
+    examplesDir,
+    uiHtmlPath = UI_HTML_PATH,
     startOnHub = false,
     settingsPath,
     fetchImpl,
     aiRunnerOptions = {},
+    apiPrefix = "/api",
   } = {},
 ) {
+  const cleanApiPrefix = String(apiPrefix || "/api").replace(/\/+$/, "") || "/api";
+  const hubListOpts = examplesDir !== undefined ? { examplesDir } : {};
   let rootDir = projectDir ? resolve(projectDir) : null;
   if (rootDir && !existsSync(join(rootDir, MANIFEST_FILENAME))) {
     rootDir = null;
@@ -260,17 +265,24 @@ export function createWorkbenchHandler(
   }
 
   return async (req, res) => {
-    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const rawUrl = new URL(req.url || "/", "http://127.0.0.1");
+    const pathname =
+      cleanApiPrefix !== "/api" && rawUrl.pathname.startsWith(`${cleanApiPrefix}/`)
+        ? `/api${rawUrl.pathname.slice(cleanApiPrefix.length)}`
+        : cleanApiPrefix !== "/api" && rawUrl.pathname.startsWith("/api/")
+          ? "/__unmounted__"
+          : rawUrl.pathname;
+    const url = { pathname, searchParams: rawUrl.searchParams };
     try {
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-        const html = await readFile(UI_HTML_PATH, "utf8");
+        const html = await readFile(uiHtmlPath, "utf8");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(html);
         return;
       }
 
       if (req.method === "GET" && url.pathname === "/api/hub/projects") {
-        const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir });
+        const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir, ...hubListOpts });
         const hasLiveRun = Boolean(activeAiRun && activeAiRun.state === "running");
         sendJson(res, 200, {
           startOnHub: hasLiveRun ? false : Boolean(startOnHub || !rootDir),
@@ -286,13 +298,13 @@ export function createWorkbenchHandler(
         if (body.all === true) {
           const resClear = await clearAllLocalProjects({ workspaceDir: hubDir });
           if (rootDir && !relative(hubDir, rootDir).startsWith("..")) rootDir = null;
-          const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir });
+          const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir, ...hubListOpts });
           sendJson(res, 200, { ok: true, ...resClear, projects });
           return;
         }
         const resDel = await deleteLocalProject({ workspaceDir: hubDir, targetDir: body.dir });
         if (rootDir && resolve(rootDir) === resDel.deleted) rootDir = null;
-        const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir });
+        const projects = await listHubProjects({ workspaceDir: hubDir, activeDir: rootDir, ...hubListOpts });
         sendJson(res, 200, { ok: true, ...resDel, projects });
         return;
       }
@@ -315,7 +327,7 @@ export function createWorkbenchHandler(
         const body = await readJsonBody(req);
         const target = body.dir ? resolve(String(body.dir)) : null;
         if (!target || !existsSync(join(target, MANIFEST_FILENAME))) {
-          sendJson(res, 404, { error: "Selected folder does not contain a thesis.yaml project" });
+          sendJson(res, 404, { error: `Selected folder does not contain a ${MANIFEST_FILENAME} project` });
           return;
         }
         rootDir = target;
@@ -415,7 +427,7 @@ export function createWorkbenchHandler(
           sendJson(res, 200, {
             kind: "pdf",
             path: safe.rel,
-            assetUrl: `/api/asset?path=${encodeURIComponent(safe.rel)}`,
+            assetUrl: `${cleanApiPrefix}/asset?path=${encodeURIComponent(safe.rel)}`,
           });
           return;
         }
@@ -938,17 +950,32 @@ export function createWorkbenchHandler(
 
 export async function startUiServer(
   projectDir,
-  { port = 4321, pubbugBin, adapter, workspaceDir, startOnHub = false, settingsPath, fetchImpl, aiRunnerOptions } = {},
+  {
+    port = 4321,
+    pubbugBin,
+    adapter,
+    workspaceDir,
+    examplesDir,
+    uiHtmlPath,
+    startOnHub = false,
+    settingsPath,
+    fetchImpl,
+    aiRunnerOptions,
+    apiPrefix,
+  } = {},
 ) {
   const server = createServer(
     createWorkbenchHandler(projectDir, {
       pubbugBin,
       adapter,
       workspaceDir,
+      examplesDir,
+      uiHtmlPath,
       startOnHub,
       settingsPath,
       fetchImpl,
       aiRunnerOptions,
+      apiPrefix,
     }),
   );
   await new Promise((resolveListen, rejectListen) => {

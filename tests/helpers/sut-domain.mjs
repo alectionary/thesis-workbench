@@ -52,4 +52,4 @@ export {
   VALID_CHAPTER_STATUSES,
   VALID_DISAGREEMENT_STATUSES,
   VALID_MODES,
-} from "../../src/manifest.mjs";
+} from "../../src/constants.mjs";

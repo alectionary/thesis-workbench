@@ -155,7 +155,13 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
     assert.match(dossier.markdown, /Explicit Unchecked Scope & Limitations/);
     assert.match(dossier.markdown, /ch3-discussion/);
 
-    const drv = createWorkbenchDriver(createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG }));
+    const drv = createWorkbenchDriver(
+      createWorkbenchHandler(dir, {
+        pubbugBin: ENGINE_SEAM_PUBBUG,
+        workspaceDir: dir,
+        settingsPath: path.join(dir, ".e2e-settings.json"),
+      }),
+    );
     const htmlRes = await drv.getUi();
     assert.equal(htmlRes.statusCode, 200);
     assert.match(htmlRes.body, /<!doctype html>|<html/i);
@@ -241,7 +247,13 @@ test("Abbott (2010) external replication example validates strictly and runs cle
     const pinnedBindings = ch3.staleness.bindings.filter((b) => b.pinned_output_sha256);
     assert.ok(pinnedBindings.length >= 3 && pinnedBindings.every((b) => b.state === "in_sync"), "Pinned Abbott 2010 CSVs should be in sync");
 
-    const drv = createWorkbenchDriver(createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG }));
+    const drv = createWorkbenchDriver(
+      createWorkbenchHandler(dir, {
+        pubbugBin: ENGINE_SEAM_PUBBUG,
+        workspaceDir: dir,
+        settingsPath: path.join(dir, ".e2e-settings.json"),
+      }),
+    );
     const imgRes = await drv.getAsset("evidence/refined_fit.png");
     assert.equal(imgRes.statusCode, 200);
     assert.equal(imgRes.headers["Content-Type"], "image/png");
@@ -642,7 +654,13 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
     assert.equal(staleStatus.chapters[0].status, "stale");
     assert.equal(staleStatus.summary.upstreamStaleBindings, 1);
 
-    const drv = createWorkbenchDriver(createWorkbenchHandler(dir, { pubbugBin: ENGINE_SEAM_PUBBUG }));
+    const drv = createWorkbenchDriver(
+      createWorkbenchHandler(dir, {
+        pubbugBin: ENGINE_SEAM_PUBBUG,
+        workspaceDir: dir,
+        settingsPath: path.join(dir, ".e2e-settings.json"),
+      }),
+    );
     const pfRes = await drv.getPreflight();
     assert.equal(pfRes.statusCode, 200);
     const pfJson = pfRes.json();

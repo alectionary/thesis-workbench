@@ -18,6 +18,7 @@ export {
   deleteLocalProject,
   discoverPdfFromHtml,
   getDefaultWorkspaceDir,
+  isBlockedHost,
   listHubProjects,
 } from "../../src/hub.mjs";
 export {

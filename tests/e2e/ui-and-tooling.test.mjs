@@ -174,31 +174,36 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
     return out;
   }
 
-  function collectStaticImports(entryAbs, seen = new Set()) {
+  function collectTransitiveImports(entryAbs, seen = new Set()) {
     if (seen.has(entryAbs) || !existsSync(entryAbs)) return seen;
     seen.add(entryAbs);
     const src = readFileSync(entryAbs, "utf8");
     for (const m of src.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)) {
-      collectStaticImports(resolve(dirname(entryAbs), m[1]), seen);
+      collectTransitiveImports(resolve(dirname(entryAbs), m[1]), seen);
+    }
+    for (const m of src.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)) {
+      collectTransitiveImports(resolve(dirname(entryAbs), m[1]), seen);
     }
     return seen;
   }
 
-  const phase1Graph = [...collectStaticImports(join(REPO_ROOT, "tests", "helpers", "sut-domain.mjs"))].map((p) =>
+  const phase1Graph = [...collectTransitiveImports(join(REPO_ROOT, "tests", "helpers", "sut-domain.mjs"))].map((p) =>
     relative(REPO_ROOT, p).split("\\").join("/"),
   );
-  const phase2Graph = [...collectStaticImports(join(REPO_ROOT, "tests", "helpers", "sut-workflow.mjs"))].map((p) =>
+  const phase2Graph = [...collectTransitiveImports(join(REPO_ROOT, "tests", "helpers", "sut-workflow.mjs"))].map((p) =>
     relative(REPO_ROOT, p).split("\\").join("/"),
   );
   assert.deepEqual(
-    phase1Graph.filter((p) => /(?:orchestrator|dossier|exporters|ai-helper|pubbug-adapter|hub|ai-runner|server|bin\/)/.test(p)),
+    phase1Graph.filter((p) =>
+      /(?:manifest|project-status|orchestrator|dossier|exporters|ai-helper|pubbug-adapter|hub|ai-runner|server|bin\/)/.test(p),
+    ),
     [],
-    "sut-domain.mjs must not statically pull Phase 2–4 modules",
+    "sut-domain.mjs must not statically or dynamically pull Phase 2–4 modules",
   );
   assert.deepEqual(
     phase2Graph.filter((p) => /(?:hub|ai-runner|server|bin\/)/.test(p)),
     [],
-    "sut-workflow.mjs must not statically pull Phase 3–4 host modules",
+    "sut-workflow.mjs must not statically or dynamically pull Phase 3–4 host modules",
   );
 
   // Enforce strict acyclic module graph across src/*.mjs (both static and dynamic imports) for oxlint import/no-cycle compatibility
@@ -233,9 +238,21 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
   }
   assert.deepEqual(cycles, [], `Detected circular imports in src/ (blocks oxlint import/no-cycle): ${cycles.join("; ")}`);
 
+  const planText = readFileSync(join(REPO_ROOT, "MIGRATION-PLAN.md"), "utf8");
+  const mapText = readFileSync(join(REPO_ROOT, "tests", "MIGRATION-MAP.md"), "utf8");
+  for (const abs of srcFiles) {
+    const rel = relative(REPO_ROOT, abs).split("\\").join("/");
+    assert.ok(planText.includes(`\`${rel}\``), `MIGRATION-PLAN.md is missing module entry for ${rel}`);
+    assert.ok(mapText.includes(`\`${rel}\``), `tests/MIGRATION-MAP.md is missing module entry for ${rel}`);
+  }
+
   for (const abs of walkTests(join(REPO_ROOT, "tests"))) {
     const rel = relative(REPO_ROOT, abs).split("\\").join("/");
+    const baseName = rel.split("/").pop().replace(/\.test\.mjs$/, "");
+    assert.ok(planText.includes(baseName), `MIGRATION-PLAN.md is missing test suite ${rel}`);
     const src = readFileSync(abs, "utf8");
+    assert.match(src, /^\/\/ @tier\s+(?:PORTABLE|CONTRACT|ADAPTER-SEAM|STANDALONE-HOST)$/m, `${rel} missing valid @tier header`);
+    assert.match(src, /^\/\/ @module\s+.+$/m, `${rel} missing @module header`);
     assert.equal(
       /\.\.\/\.\.\/(?:src|bin)\//.test(src),
       false,
@@ -246,6 +263,13 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
       false,
       `${rel} must import BUNDLE_SCHEMA instead of hardcoding the schema string`,
     );
+    for (const m of src.matchAll(/(?:createWorkbenchHandler|startUiServer)\s*\([\s\S]{0,300}?\)/g)) {
+      const snippet = m[0];
+      assert.ok(
+        snippet.includes("workspaceDir") && snippet.includes("settingsPath"),
+        `${rel} calls createWorkbenchHandler/startUiServer without isolated workspaceDir + settingsPath`,
+      );
+    }
     if (rel !== "tests/e2e/ui-and-tooling.test.mjs") {
       assert.equal(
         /["']\/api\/(?!does-not-exist)/.test(src),

@@ -13,7 +13,7 @@ import {
   STATE_DIRNAME,
 } from "../helpers/sut-workflow.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
-import { createWorkbenchDriver } from "../helpers/workbench-driver.mjs";
+import { createWorkbenchDriver, prefixRoutes, ROUTES } from "../helpers/workbench-driver.mjs";
 import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 test("server routes cover Hub, upload, URL import, asset/preview containment, verification, exports, and jobs", async () => {
@@ -332,6 +332,7 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
           return { error: { message: "cancelled" } };
         },
       });
+      await new Promise((r) => setTimeout(r, 10));
     }
 
     // Last-output endpoint returns applied summary, and synthesizes fallback when ai-last-output.md is absent
@@ -458,5 +459,47 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
     } finally {
       await new Promise((res) => live.server.close(res));
     }
+
+    // 6. Phase 4 migration simulation: mounting handler at /workspace/api with prefixRoutes, injected uiHtmlPath/examplesDir, and X-PubBug headers
+    let observedHeaders = null;
+    const customUiPath = join(dir, "custom-studio-shell.html");
+    writeFileSync(customUiPath, "<!doctype html><html><body>Injected Studio Shell</body></html>", "utf8");
+    const basePrefixedHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      examplesDir: null,
+      uiHtmlPath: customUiPath,
+      settingsPath,
+      apiPrefix: "/workspace/api",
+      aiRunnerOptions: { searchPath: "", env: {} },
+    });
+    const prefixedHandler = async (req, res) => {
+      observedHeaders = req.headers;
+      return basePrefixedHandler(req, res);
+    };
+    const studioDrv = createWorkbenchDriver(prefixedHandler, {
+      routes: prefixRoutes("/workspace/api"),
+      defaultHeaders: {
+        host: "127.0.0.1:3976",
+        origin: "http://127.0.0.1:3976",
+        "x-pubbug": "test-csrf-token",
+      },
+    });
+    writeFixtureFiles(dir, { "outputs/relocated.pdf": buildSyntheticPdf([{ lines: ["Relocated"] }]) });
+    const relocatedUi = await studioDrv.getUi();
+    assert.equal(relocatedUi.statusCode, 200);
+    assert.match(relocatedUi.body, /Injected Studio Shell/);
+    const relocatedHub = await studioDrv.listHubProjects();
+    assert.equal(relocatedHub.statusCode, 200);
+    assert.equal(relocatedHub.json().projects.some((p) => p.kind === "example"), false);
+    const relocatedState = await studioDrv.getState();
+    assert.equal(relocatedState.statusCode, 200);
+    assert.equal(observedHeaders["x-pubbug"], "test-csrf-token");
+    assert.equal(observedHeaders.origin, "http://127.0.0.1:3976");
+    const relocatedPdfPrev = await studioDrv.getPreview("outputs/relocated.pdf");
+    assert.equal(relocatedPdfPrev.statusCode, 200);
+    assert.ok(relocatedPdfPrev.json().assetUrl.startsWith("/workspace/api/asset?path="));
+    // Unmounted base ROUTES.state returns 404 when mounted under /workspace/api
+    assert.equal((await studioDrv.request("GET", ROUTES.state)).statusCode, 404);
   });
 });

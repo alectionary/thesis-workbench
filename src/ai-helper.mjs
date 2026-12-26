@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { DEFAULT_DOSSIER_FILENAME, exportDossier } from "./dossier.mjs";
 import { auditIncomingBundle, BUNDLE_SCHEMA, scanOutboundEgress } from "./gates.mjs";
-import { loadManifest, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
+import { loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import { getProjectStatus, runChecks } from "./orchestrator.mjs";
 
 export { BUNDLE_SCHEMA };
@@ -170,13 +170,13 @@ export function buildAiHelperPrompt({
       ? [
           "",
           "LOCAL AGENT AUTO-UPDATE STEPS (RUN AUTOMATICALLY WITHOUT MANUAL FORM FILLING):",
-          "1. Write the bundle JSON to `.thesis-workbench/agent-bundle.json` inside the dissertation project folder.",
-          "2. Run `thesis-workbench apply .thesis-workbench/agent-bundle.json` (this atomically saves files, updates `thesis.yaml`, re-runs offline local PubBug checks, and regenerates `VERIFICATION-APPENDIX.md`).",
+          `1. Write the bundle JSON to \`${STATE_DIRNAME}/agent-bundle.json\` inside the dissertation project folder.`,
+          `2. Run \`thesis-workbench apply ${STATE_DIRNAME}/agent-bundle.json\` (this atomically saves files, updates \`${MANIFEST_FILENAME}\`, re-runs offline local PubBug checks, and regenerates \`${DEFAULT_DOSSIER_FILENAME}\`).`,
           "3. If a new R/Python compute script needs to run, show the exact command and ask the user for approval before running `thesis-workbench run <job-id> --approve`, then run `thesis-workbench check && thesis-workbench export` so the report refreshes automatically.",
         ].join("\n")
       : [
           "",
-          "After you respond, I will paste your message back into Thesis Workbench and click 'Apply & Auto-Update Report' to save any scripts/CSVs, update the triage cards, re-run offline checks, and regenerate VERIFICATION-APPENDIX.md automatically.",
+          `After you respond, I will paste your message back into Thesis Workbench and click 'Apply & Auto-Update Report' to save any scripts/CSVs, update the triage cards, re-run offline checks, and regenerate ${DEFAULT_DOSSIER_FILENAME} automatically.`,
         ].join("\n");
 
   const rawPrompt = `${taskInstructions}\n\n${baseRules}\n\n${bundleFormat}\n${localAgentFooter}`;

@@ -14,6 +14,7 @@ import {
   saveManifest,
   STATE_DIRNAME,
 } from "../helpers/sut-workflow.mjs";
+import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 
 test("buildAiHelperPrompt covers all 3 tasks, agent modes, disagreement lookup, and outbound egress redaction", () => {
@@ -95,6 +96,7 @@ test("extractBundleFromText extracts last valid JSON fence, raw JSON, or R/CSV f
 
 test("applyBundle refuses path traversal and disallowed executable extensions before writing anything", async () => {
   await withTempDir("thesis-wb-ai-safe-", async (dir) => {
+    const adapter = new FakePubBugAdapter();
     const manifest = normalizeManifest({
       title: "Safe Bundle Test",
       chapters: [{ id: "ch-1", title: "Ch 1", status: "planned" }],
@@ -102,18 +104,18 @@ test("applyBundle refuses path traversal and disallowed executable extensions be
     await saveManifest(dir, manifest);
 
     await assert.rejects(
-      () => applyBundle(dir, { files: [{ path: "../escape.R", content: "bad" }] }),
+      () => applyBundle(dir, { files: [{ path: "../escape.R", content: "bad" }] }, { adapter }),
       /unsafe|outside|traversal/i,
     );
     await assert.rejects(
-      () => applyBundle(dir, { files: [{ path: "simulation/../../escape.csv", content: "bad" }] }),
+      () => applyBundle(dir, { files: [{ path: "simulation/../../escape.csv", content: "bad" }] }, { adapter }),
       /unsafe|outside|traversal/i,
     );
     assert.equal(existsSync(join(dir, "..", "escape.R")), false);
 
     for (const badPath of ["scripts/evil.sh", "scripts/evil.mjs", "scripts/evil.js", "ui/evil.html"]) {
       await assert.rejects(
-        () => applyBundle(dir, { files: [{ path: badPath, content: "bad" }] }),
+        () => applyBundle(dir, { files: [{ path: badPath, content: "bad" }] }, { adapter }),
         /extension|unsupported/i,
       );
       assert.equal(existsSync(join(dir, badPath)), false);
@@ -123,39 +125,44 @@ test("applyBundle refuses path traversal and disallowed executable extensions be
 
 test("applyBundle normalizes string commands and binding aliases and warns on empty commands or incomplete bindings", async () => {
   await withTempDir("thesis-wb-ai-norm-", async (dir) => {
+    const adapter = new FakePubBugAdapter();
     const manifest = normalizeManifest({
       title: "Bundle Normalization Test",
       chapters: [{ id: "ch-1", title: "Ch 1", status: "drafting" }],
     });
     await saveManifest(dir, manifest);
 
-    const res = await applyBundle(dir, {
-      jobs: [
-        {
-          id: "job-str",
-          chapter_id: "ch-1",
-          command: "python3 scripts/run.py --label 'Table 1'",
-          outputs: ["outputs/t1.csv"],
-        },
-        {
-          id: "job-empty",
-          chapter: "ch-1",
-          outputs: ["outputs/t2.csv"],
-        },
-      ],
-      bindings: [
-        {
-          chapter_id: "ch-1",
-          exhibit: "Table 1",
-          job_id: "job-str",
-          output: "outputs/t1.csv",
-        },
-        {
-          chapter: "ch-1",
-          exhibit: "Table 2",
-        },
-      ],
-    });
+    const res = await applyBundle(
+      dir,
+      {
+        jobs: [
+          {
+            id: "job-str",
+            chapter_id: "ch-1",
+            command: "python3 scripts/run.py --label 'Table 1'",
+            outputs: ["outputs/t1.csv"],
+          },
+          {
+            id: "job-empty",
+            chapter: "ch-1",
+            outputs: ["outputs/t2.csv"],
+          },
+        ],
+        bindings: [
+          {
+            chapter_id: "ch-1",
+            exhibit: "Table 1",
+            job_id: "job-str",
+            output: "outputs/t1.csv",
+          },
+          {
+            chapter: "ch-1",
+            exhibit: "Table 2",
+          },
+        ],
+      },
+      { adapter },
+    );
 
     assert.deepEqual(res.applied.bindingsAdded, ["ch-1:Table 1"]);
     assert.ok(

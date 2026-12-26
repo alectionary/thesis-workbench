@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { createProjectFromUpload, createProjectFromUrl } from "../helpers/sut-host.mjs";
+import { createProjectFromUpload, createProjectFromUrl, isBlockedHost } from "../helpers/sut-host.mjs";
 import { MANIFEST_FILENAME } from "../helpers/sut-domain.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { buildSyntheticPdf, withTempDir } from "../helpers/workspace-fixtures.mjs";
@@ -83,13 +83,25 @@ test("createProjectFromUrl enforces SSRF matrix across protocols, IPv4, IPv6, re
       );
     }
 
-    // Blocked private/local hostnames (including bracketed IPv6 loopback and 0.0.0.0)
+    // Blocked private/local hostnames (including WHATWG hex-normalized ::ffff:..., CGNAT, ULA, link-local, and 0.0.0.0/8)
+    assert.equal(isBlockedHost("8.8.8.8"), false);
+    assert.equal(isBlockedHost("100.63.255.255"), false);
+    assert.equal(isBlockedHost("100.128.0.1"), false);
+    assert.equal(isBlockedHost(""), true);
+
     for (const blockedUrl of [
       "http://localhost:8080/a.pdf",
       "http://127.0.0.1:4321/a.pdf",
       "http://[::1]:4321/a.pdf",
+      "http://[::ffff:127.0.0.1]:4321/a.pdf",
+      "http://[::ffff:169.254.169.254]/a.pdf",
+      "http://[fd00::1]/a.pdf",
+      "http://[fe80::1]/a.pdf",
       "http://0.0.0.0/a.pdf",
+      "http://0.1.2.3/a.pdf",
       "http://10.0.0.1/a.pdf",
+      "http://100.64.0.1/a.pdf",
+      "http://100.127.255.254/a.pdf",
       "http://169.254.169.254/latest/meta-data/",
       "http://192.168.1.10/a.pdf",
       "http://172.16.0.5/a.pdf",
@@ -139,6 +151,39 @@ test("createProjectFromUrl enforces SSRF matrix across protocols, IPv4, IPv6, re
               return '<html><head><meta name="citation_pdf_url" content="http://127.0.0.1/evil.pdf" /></head></html>';
             },
           }),
+        }),
+      /blocked local address/i,
+    );
+
+    // Second-hop redirect: public citation_pdf_url that HTTP-redirects to loopback/companion must be blocked
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "https://public.example.edu/item/2",
+          adapter,
+          fetchImpl: async (url) => {
+            if (String(url).endsWith("/item/2")) {
+              return {
+                ok: true,
+                status: 200,
+                url: "https://public.example.edu/item/2",
+                headers: new Headers({ "content-type": "text/html" }),
+                async text() {
+                  return '<html><head><meta name="citation_pdf_url" content="https://public.example.edu/dl/2" /></head></html>';
+                },
+              };
+            }
+            return {
+              ok: true,
+              status: 200,
+              url: "http://127.0.0.1:3976/secret.pdf",
+              headers: new Headers({ "content-type": "application/pdf" }),
+              async arrayBuffer() {
+                return buildSyntheticPdf([{ lines: ["secret"] }]);
+              },
+            };
+          },
         }),
       /blocked local address/i,
     );
@@ -258,6 +303,7 @@ test("createProjectFromUrl handles direct PDF, HTML discovery, and browser-downl
     assert.ok(octetStream.manifest.root_document.includes("quinn-2014.pdf"));
 
     // 6. Slow/hanging repository hits AbortSignal timeout and returns clean browser-download guidance
+    //    (Keep a ref'd timer until abort fires because Node 22's AbortSignal.timeout uses an unref'd timer.)
     await assert.rejects(
       () =>
         createProjectFromUrl({
@@ -267,7 +313,9 @@ test("createProjectFromUrl handles direct PDF, HTML discovery, and browser-downl
           fetchTimeoutMs: 25,
           fetchImpl: async (_url, opts) =>
             new Promise((_resolve, reject) => {
+              const keepAlive = setTimeout(() => {}, 2000);
               opts?.signal?.addEventListener("abort", () => {
+                clearTimeout(keepAlive);
                 const err = new Error("The operation was aborted due to timeout");
                 err.name = "TimeoutError";
                 reject(err);

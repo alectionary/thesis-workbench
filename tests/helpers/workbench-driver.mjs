@@ -43,6 +43,20 @@ export const ROUTES = Object.freeze({
   aiClientPrompt: "/api/ai/client-prompt",
 });
 
+export const DEFAULT_HEADERS = Object.freeze({
+  host: "127.0.0.1:4321",
+  origin: "http://127.0.0.1:4321",
+});
+
+export function prefixRoutes(apiPrefix = "/api", baseRoutes = ROUTES) {
+  const cleanPrefix = String(apiPrefix || "/api").replace(/\/+$/, "");
+  const mapped = {};
+  for (const [key, val] of Object.entries(baseRoutes)) {
+    mapped[key] = val.startsWith("/api/") ? `${cleanPrefix}${val.slice(4)}` : val;
+  }
+  return Object.freeze(mapped);
+}
+
 function withQuery(basePath, params = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
@@ -60,7 +74,9 @@ export function createWorkbenchDriver(handler, options = {}) {
     typeof options === "object" &&
     ("routes" in options || "defaultHeaders" in options);
   const routes = isOptionsObj ? options.routes || ROUTES : options.ui ? options : ROUTES;
-  const defaultHeaders = isOptionsObj ? options.defaultHeaders || {} : {};
+  const defaultHeaders = isOptionsObj
+    ? { ...DEFAULT_HEADERS, ...(options.defaultHeaders || {}) }
+    : DEFAULT_HEADERS;
   const mergeHeaders = (headers = {}) => ({ ...defaultHeaders, ...headers });
 
   return {

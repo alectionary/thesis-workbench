@@ -1,31 +1,28 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
+import {
+  MANIFEST_FILENAME,
+  STATE_DIRNAME,
+  VALID_CHAPTER_STATUSES,
+  VALID_DISAGREEMENT_STATUSES,
+  VALID_MODES,
+} from "./constants.mjs";
 import { evaluateTwoHypothesisRubric } from "./gates.mjs";
 import { normalizeDoi } from "./pubbug-handoff.mjs";
 import { parseYaml, stringifyYaml } from "./yaml.mjs";
 
-export const MANIFEST_FILENAME = "thesis.yaml";
-export const VALID_MODES = new Set(["author_draft", "external_replication"]);
-export const VALID_CHAPTER_STATUSES = new Set([
-  "planned",
-  "drafting",
-  "ready",
-  "verified",
-  "stale",
-]);
-export const VALID_DISAGREEMENT_STATUSES = new Set([
-  "open",
-  "fixed_in_prose",
-  "fixed_in_code",
-  "explained",
-  "deferred",
-]);
+export {
+  MANIFEST_FILENAME,
+  STATE_DIRNAME,
+  VALID_CHAPTER_STATUSES,
+  VALID_DISAGREEMENT_STATUSES,
+  VALID_MODES,
+};
 
 const DOC_EXTENSIONS = new Set([".tex", ".pdf", ".docx", ".qmd", ".rmd", ".md", ".txt"]);
 const SUPPLEMENT_EXTENSIONS = new Set([".csv", ".tsv", ".xlsx", ".r", ".py", ".ipynb", ".inp", ".out", ".sas", ".do", ".jl", ".bib"]);
-export const STATE_DIRNAME = ".thesis-workbench";
-const SKIP_DIRS = new Set([".git", ".thesis-workbench", ".thesis-check", "node_modules", ".next", ".lake", "dist", "build"]);
+const SKIP_DIRS = new Set([".git", STATE_DIRNAME, ".thesis-workbench", ".thesis-check", "node_modules", ".next", ".lake", "dist", "build"]);
 
 function normalizeRel(projectDir, filePath) {
   return relative(projectDir, filePath).split("\\").join("/");

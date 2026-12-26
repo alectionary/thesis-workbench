@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import {
   importReplicationPlan,
   initProject,
@@ -89,16 +90,17 @@ test("normalizeManifest and validateManifest enforce offline privacy lock and st
 
 test("loadManifest, saveManifest, and initProject discover chapters, supplements, lean_dirs, and empty fallback", async () => {
   const dir = makeTempDir("thesis-wb-init-");
+  const adapter = new FakePubBugAdapter();
   try {
     await assert.rejects(() => loadManifest(dir), /manifest|not found|init/i);
 
     // 1. Empty directory => single planned fallback chapter
-    const emptyInit = await initProject(dir, { mode: "author_draft" });
+    const emptyInit = await initProject(dir, { mode: "author_draft", adapter });
     assert.equal(emptyInit.manifest.chapters.length, 1);
     assert.equal(emptyInit.manifest.chapters[0].status, "planned");
 
     // Existing manifest refuses overwrite unless force: true
-    await assert.rejects(() => initProject(dir, { mode: "author_draft" }), /already exists/i);
+    await assert.rejects(() => initProject(dir, { mode: "author_draft", adapter }), /already exists/i);
 
     // 2. Multi-chapter directory with matching supplements & nested .lean directories
     fs.mkdirSync(path.join(dir, "chapters"), { recursive: true });
@@ -110,7 +112,7 @@ test("loadManifest, saveManifest, and initProject discover chapters, supplements
     fs.writeFileSync(path.join(dir, "proofs", "Main.lean"), "theorem t : True := trivial\n", "utf8");
     fs.writeFileSync(path.join(dir, "proofs", "sub", "Aux.lean"), "theorem a : True := trivial\n", "utf8");
 
-    const multiInit = await initProject(dir, { mode: "author_draft", force: true });
+    const multiInit = await initProject(dir, { mode: "author_draft", force: true, adapter });
     assert.equal(multiInit.manifest.chapters.length, 2);
     const ch2 = multiInit.manifest.chapters.find((c) => c.sources.includes("chapters/ch2-results.md"));
     assert.ok(ch2);
