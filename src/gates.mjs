@@ -393,7 +393,7 @@ const ALLOWED_BUNDLE_DISAGREEMENT_STATUSES = new Set([
 
     if (hasMissing) {
       if (job.id) unexecutedJobIds.add(String(job.id));
-      const chId = resolveChapter(job.chapter);
+      const chId = resolveChapter(job.chapter || job.chapter_id);
       unexecutedJobChapters.add(chId || "__default__");
     }
   }
@@ -402,10 +402,17 @@ const ALLOWED_BUNDLE_DISAGREEMENT_STATUSES = new Set([
   const incomingBindings = Array.isArray(sanitizedBundle.bindings) ? sanitizedBundle.bindings : [];
   for (const b of incomingBindings) {
     if (!b || typeof b !== "object") continue;
-    const jobMatch = b.produced_by_job && unexecutedJobIds.has(String(b.produced_by_job));
-    const outMatch = Array.isArray(b.output_files) && b.output_files.some((f) => unexecutedOutputs.has(normalizeRelPath(f)));
+    const producedBy = b.produced_by_job || b.job_id;
+    const rawOutputs = b.output_files ?? b.outputs ?? b.output;
+    const bindingOutputs = Array.isArray(rawOutputs)
+      ? rawOutputs
+      : typeof rawOutputs === "string" && rawOutputs.trim()
+        ? [rawOutputs]
+        : [];
+    const jobMatch = producedBy && unexecutedJobIds.has(String(producedBy));
+    const outMatch = bindingOutputs.some((f) => unexecutedOutputs.has(normalizeRelPath(f)));
     if (jobMatch || outMatch) {
-      unexecutedJobChapters.add(resolveChapter(b.chapter) || "__default__");
+      unexecutedJobChapters.add(resolveChapter(b.chapter || b.chapter_id) || "__default__");
     }
   }
   for (const ch of chapters) {

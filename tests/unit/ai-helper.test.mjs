@@ -9,6 +9,7 @@ import {
   buildAiHelperPrompt,
   BUNDLE_SCHEMA,
   extractBundleFromText,
+  loadManifest,
   normalizeManifest,
   saveManifest,
   STATE_DIRNAME,
@@ -117,5 +118,61 @@ test("applyBundle refuses path traversal and disallowed executable extensions be
       );
       assert.equal(existsSync(join(dir, badPath)), false);
     }
+  });
+});
+
+test("applyBundle normalizes string commands and binding aliases and warns on empty commands or incomplete bindings", async () => {
+  await withTempDir("thesis-wb-ai-norm-", async (dir) => {
+    const manifest = normalizeManifest({
+      title: "Bundle Normalization Test",
+      chapters: [{ id: "ch-1", title: "Ch 1", status: "drafting" }],
+    });
+    await saveManifest(dir, manifest);
+
+    const res = await applyBundle(dir, {
+      jobs: [
+        {
+          id: "job-str",
+          chapter_id: "ch-1",
+          command: "python3 scripts/run.py --label 'Table 1'",
+          outputs: ["outputs/t1.csv"],
+        },
+        {
+          id: "job-empty",
+          chapter: "ch-1",
+          outputs: ["outputs/t2.csv"],
+        },
+      ],
+      bindings: [
+        {
+          chapter_id: "ch-1",
+          exhibit: "Table 1",
+          job_id: "job-str",
+          output: "outputs/t1.csv",
+        },
+        {
+          chapter: "ch-1",
+          exhibit: "Table 2",
+        },
+      ],
+    });
+
+    assert.deepEqual(res.applied.bindingsAdded, ["ch-1:Table 1"]);
+    assert.ok(
+      res.applied.gateWarnings.some((w) => /job-empty/i.test(w) && /empty command/i.test(w)),
+      "Expected warning for job with empty command",
+    );
+    assert.ok(
+      res.applied.gateWarnings.some((w) => /Table 2/i.test(w) && /output_files/i.test(w)),
+      "Expected warning for skipped binding missing output_files",
+    );
+
+    const { manifest: saved } = await loadManifest(dir);
+    const jobStr = saved.jobs.find((j) => j.id === "job-str");
+    assert.deepEqual(jobStr.command, ["python3", "scripts/run.py", "--label", "Table 1"]);
+    assert.equal(jobStr.chapter, "ch-1");
+    const binding = saved.chapters[0].bindings.find((b) => b.exhibit === "Table 1");
+    assert.equal(binding.produced_by_job, "job-str");
+    assert.deepEqual(binding.output_files, ["outputs/t1.csv"]);
   });
 });

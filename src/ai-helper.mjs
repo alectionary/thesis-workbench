@@ -267,6 +267,47 @@ export function extractBundleFromText(rawText) {
   );
 }
 
+function parseCommandArgv(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x ?? "").trim()).filter(Boolean);
+  }
+  if (typeof raw !== "string") return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  const tokens = [];
+  let cur = "";
+  let quote = null;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (cur) {
+        tokens.push(cur);
+        cur = "";
+      }
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) tokens.push(cur);
+  return tokens;
+}
+
+function normalizeBindingOutputFiles(b) {
+  const raw = b?.output_files ?? b?.outputs ?? b?.output;
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x ?? "").trim()).filter(Boolean);
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    return [raw.trim()];
+  }
+  return [];
+}
+
 export async function applyBundle(
   projectDir,
   bundle,
@@ -291,7 +332,7 @@ export async function applyBundle(
     disagreementsUpdated: [],
     blockersUpdated: [],
     downgradedDisagreements: gateResult.downgradedDisagreements,
-    gateWarnings: gateResult.warnings,
+    gateWarnings: [...gateResult.warnings],
   };
 
   // 1. Write declared project files safely inside rootDir
@@ -306,11 +347,17 @@ export async function applyBundle(
   // 2. Register or update declared compute jobs (never silently executed!)
   for (const j of Array.isArray(gatedBundle.jobs) ? gatedBundle.jobs : []) {
     if (!j || !j.id) continue;
+    const command = parseCommandArgv(j.command ?? j.cmd);
+    if (command.length === 0) {
+      applied.gateWarnings.push(
+        `Job ${j.id} registered with an empty command; provide command as an argv array or command string so thesis-workbench run can execute it.`,
+      );
+    }
     const entry = {
       id: String(j.id),
-      chapter: pickChapter(j.chapter),
+      chapter: pickChapter(j.chapter || j.chapter_id),
       runtime: String(j.runtime || "local_shell"),
-      command: Array.isArray(j.command) ? j.command.map(String) : [],
+      command,
       inputs: Array.isArray(j.inputs) ? j.inputs.map(String) : [],
       outputs: Array.isArray(j.outputs) ? j.outputs.map(String) : [],
       ...(j.design_count !== undefined ? { design_count: Number(j.design_count) } : {}),
@@ -325,15 +372,24 @@ export async function applyBundle(
 
   // 3. Add or update exhibit-to-output freshness bindings
   for (const b of Array.isArray(gatedBundle.bindings) ? gatedBundle.bindings : []) {
-    if (!b || !b.exhibit || !Array.isArray(b.output_files) || b.output_files.length === 0) continue;
-    const chId = pickChapter(b.chapter);
+    if (!b || typeof b !== "object") continue;
+    const exhibit = String(b.exhibit || "").trim();
+    const outputFiles = normalizeBindingOutputFiles(b);
+    if (!exhibit || outputFiles.length === 0) {
+      applied.gateWarnings.push(
+        `Skipped exhibit binding${exhibit ? ` "${exhibit}"` : ""}: missing exhibit label or output_files.`,
+      );
+      continue;
+    }
+    const chId = pickChapter(b.chapter || b.chapter_id);
     const ch = manifest.chapters.find((c) => c.id === chId);
     if (!ch) continue;
-    const existing = ch.bindings.find((x) => x.exhibit === b.exhibit);
+    const producedBy = b.produced_by_job || b.job_id;
+    const existing = ch.bindings.find((x) => x.exhibit === exhibit);
     const binding = {
-      exhibit: String(b.exhibit),
-      ...(b.produced_by_job ? { produced_by_job: String(b.produced_by_job) } : {}),
-      output_files: b.output_files.map(String),
+      exhibit,
+      ...(producedBy ? { produced_by_job: String(producedBy) } : {}),
+      output_files: outputFiles,
       pinned_output_sha256: existing?.pinned_output_sha256 || "",
     };
     if (existing) Object.assign(existing, binding);
@@ -349,7 +405,7 @@ export async function applyBundle(
     const existing = manifest.disagreements.find((x) => x.id === id);
     const next = {
       id,
-      chapter: pickChapter(d.chapter || existing?.chapter),
+      chapter: pickChapter(d.chapter || d.chapter_id || existing?.chapter),
       exhibit: String(d.exhibit ?? existing?.exhibit ?? ""),
       reported: String(d.reported ?? existing?.reported ?? ""),
       computed: String(d.computed ?? existing?.computed ?? ""),
