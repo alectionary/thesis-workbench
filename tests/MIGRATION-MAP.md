@@ -1,6 +1,6 @@
 # Test Architecture & PubBug Migration Map
 
-This test suite is organized into **4 explicit migration tiers** so that every test protects `thesis-workbench` against regressions today *and* gives an unambiguous signal if/when `thesis-workbench` is migrated into production [`dnncha/pubbug`](https://github.com/dnncha/pubbug).
+This test suite is organized into **4 explicit migration tiers** so that every test protects `thesis-workbench` against regressions today *and* gives an unambiguous signal if/when `thesis-workbench` is migrated into production [`dnncha/pubbug`](https://github.com/dnncha/pubbug). For the full phase-by-phase technical migration plan, see [MIGRATION-PLAN.md](../MIGRATION-PLAN.md).
 
 Both `thesis-workbench` and production `pubbug` use Node's built-in `node:test` + `node:assert/strict` runner (Node `>= 22`, invoked via `scripts/run-tests.mjs` so directory expansion works identically on Node 22 LTS, Node 24+, macOS, Linux, and Windows).
 
