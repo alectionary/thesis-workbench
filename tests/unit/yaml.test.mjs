@@ -2,7 +2,7 @@
 // @module src/yaml.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseYaml, stringifyYaml } from "../helpers/sut.mjs";
+import { parseYaml, stringifyYaml } from "../helpers/sut-domain.mjs";
 
 test("parseYaml and stringifyYaml round-trip a full thesis.yaml manifest", () => {
   const sample = {

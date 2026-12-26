@@ -4,15 +4,14 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { createWorkbenchHandler, startUiServer } from "../helpers/sut-host.mjs";
 import {
   BUNDLE_SCHEMA,
-  createWorkbenchHandler,
   initProject,
   loadManifest,
   saveManifest,
-  startUiServer,
   STATE_DIRNAME,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { createWorkbenchDriver } from "../helpers/workbench-driver.mjs";
 import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
@@ -45,7 +44,9 @@ test("server routes cover Hub, upload, URL import, asset/preview containment, ve
       },
     });
 
-    const drv = createWorkbenchDriver(handler);
+    const drv = createWorkbenchDriver(handler, {
+      defaultHeaders: { host: "127.0.0.1:4321" },
+    });
 
     // 1. UI root + no-project state fallback + hub listing
     const uiRes = await drv.getUi();
@@ -219,7 +220,9 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
       aiRunnerOptions: { searchPath: "", env: {} },
     });
 
-    const drv = createWorkbenchDriver(handler);
+    const drv = createWorkbenchDriver(handler, {
+      defaultHeaders: { host: "127.0.0.1:4321" },
+    });
 
     // 1. Crashed running state recovers to "interrupted"
     const recovered = await drv.getAiRunStatus();

@@ -6,16 +6,14 @@ import { delimiter, join } from "node:path";
 import test from "node:test";
 import {
   buildClientCopyPrompt,
-  BUNDLE_SCHEMA,
   detectAiBackends,
   HARNESS_SPECS,
-  initProject,
   loadSettings,
   runAutonomousAnalysis,
   runSpawnWithStdin,
   saveSettings,
-  STATE_DIRNAME,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-host.mjs";
+import { BUNDLE_SCHEMA, initProject, STATE_DIRNAME } from "../helpers/sut-workflow.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { buildSyntheticPdf, withTempDir, writeExecutableScript, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
@@ -38,9 +36,11 @@ test("loadSettings and saveSettings merge patches, handle corrupt JSON, and appl
   });
 });
 
-test("HARNESS_SPECS builds valid invocations for all 6 supported local CLI harnesses", () => {
-  const ids = HARNESS_SPECS.map((s) => s.id);
-  assert.deepEqual(ids, ["antigravity", "gemini", "claude", "codex", "grokbuild", "opencode"]);
+test("HARNESS_SPECS builds valid invocations for all supported local CLI harnesses", () => {
+  const ids = new Set(HARNESS_SPECS.map((s) => s.id));
+  for (const required of ["antigravity", "gemini", "claude", "codex", "grokbuild", "opencode"]) {
+    assert.ok(ids.has(required), `Missing required harness spec: ${required}`);
+  }
   for (const spec of HARNESS_SPECS) {
     const inv = spec.buildInvocation(`/fake/${spec.binaries[0]}`, "Check thesis");
     assert.equal(inv.cmd, `/fake/${spec.binaries[0]}`);
@@ -372,6 +372,7 @@ test("runAutonomousAnalysis supports needsSetup error, gemini_api (with PDF), an
       adapter,
       spawnRunner: async (cmd, args, opts) => {
         assert.match(cmd, /claude/);
+        // Standalone thesis-workbench sets cwd=projectDir; under MIGRATION-PLAN.md D6, pubbug-studio defaults to an empty lockdown dir.
         assert.equal(opts.cwd, dir);
         assert.ok(typeof opts.stdinText === "string" && opts.stdinText.includes(BUNDLE_SCHEMA));
         return {

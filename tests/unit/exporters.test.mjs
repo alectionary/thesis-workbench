@@ -13,7 +13,7 @@ import {
   generateSsdeReadmeMarkdown,
   MANIFEST_FILENAME,
   parseYaml,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 
 function makeSampleStatus(overrides = {}) {
   const base = {

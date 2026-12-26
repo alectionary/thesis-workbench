@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
+export const BUNDLE_SCHEMA = "THESIS_WORKBENCH_BUNDLE_V1";
+
 const DEFAULT_ALLOWED_DOMAINS = [
   "users.noreply.github.com",
   "example.com",

@@ -1,4 +1,4 @@
-// @tier PORTABLE
+// @tier ADAPTER-SEAM
 // @module src/hub.mjs
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -11,11 +11,13 @@ import {
   discoverPdfFromHtml,
   getDefaultWorkspaceDir,
   listHubProjects,
+} from "../helpers/sut-host.mjs";
+import {
   MANIFEST_FILENAME,
   normalizeManifest,
   saveManifest,
   STATE_DIRNAME,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 import { REPO_ROOT } from "../helpers/pubbug-locator.mjs";
 import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 
@@ -58,7 +60,7 @@ test("discoverPdfFromHtml resolves citation_pdf_url, DigitalCommons viewcontent,
   assert.equal(empty.title, "No PDF");
 });
 
-test("listHubProjects returns bundled examples, valid local projects, activeDir, and skips corrupt manifests", async () => {
+test("listHubProjects supports injectable examplesDir (or null), lists valid local/active projects, and skips corrupt manifests", async () => {
   await withTempDir("thesis-wb-hub-list-", async (wsDir) => {
     await withTempDir("thesis-wb-ext-active-", async (extDir) => {
       const localProj = join(wsDir, "my-thesis");
@@ -71,6 +73,7 @@ test("listHubProjects returns bundled examples, valid local projects, activeDir,
 
       await saveManifest(extDir, normalizeManifest({ title: "External Active Thesis" }));
 
+      // 1. Default standalone repo examplesDir includes bundled examples
       const projects = await listHubProjects({ workspaceDir: wsDir, activeDir: extDir });
       assert.ok(projects.some((p) => p.kind === "example" && /Example Dissertation/i.test(p.title)));
       assert.ok(projects.some((p) => p.title === "Local Thesis" && p.kind === "local"));
@@ -78,6 +81,11 @@ test("listHubProjects returns bundled examples, valid local projects, activeDir,
       assert.ok(active);
       assert.equal(active.active, true);
       assert.ok(!projects.some((p) => p.dir === corruptProj));
+
+      // 2. examplesDir: null omits binary repo examples cleanly (MIGRATION-PLAN.md D8/D10)
+      const noExamples = await listHubProjects({ workspaceDir: wsDir, activeDir: extDir, examplesDir: null });
+      assert.equal(noExamples.some((p) => p.kind === "example"), false);
+      assert.ok(noExamples.some((p) => p.title === "Local Thesis" && p.kind === "local"));
     });
   });
 });
@@ -100,7 +108,7 @@ test("deleteLocalProject, clearAllLocalProjects, and clearProjectCache enforce s
     assert.equal(existsSync(join(p1, ".thesis-check")), false);
     assert.equal(existsSync(join(p1, MANIFEST_FILENAME)), true);
 
-    // Refuses deleting workspace root, parent escape, or bundled examples
+    // Refuses deleting workspace root, parent escape, or external directories
     await assert.rejects(() => deleteLocalProject({ workspaceDir: wsDir, targetDir: wsDir }), /local projects|workspace/i);
     await assert.rejects(
       () => deleteLocalProject({ workspaceDir: wsDir, targetDir: join(wsDir, "..", "outside") }),

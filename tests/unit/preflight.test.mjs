@@ -10,7 +10,7 @@ import {
   rehearseJobDeterminism,
   scanProjectPreflight,
   scanScriptPreflight,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-domain.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));

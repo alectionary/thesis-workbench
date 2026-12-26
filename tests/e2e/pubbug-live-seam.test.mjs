@@ -6,24 +6,26 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  BUNDLE_SCHEMA,
   createProjectFromUrl,
   createWorkbenchHandler,
-  DEFAULT_DOSSIER_FILENAME,
   discoverPdfFromHtml,
+  runAutonomousGeminiAnalysis,
+} from "../helpers/sut-host.mjs";
+import {
+  BUNDLE_SCHEMA,
+  DEFAULT_DOSSIER_FILENAME,
   exportDossier,
   getProjectStatus,
   importReplicationPlan,
   initProject,
   loadManifest,
   PubBugAdapter,
-  runAutonomousGeminiAnalysis,
   runChecks,
   runDeclaredJob,
   saveManifest,
   STATE_DIRNAME,
   verifyChapter,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 import { createWorkbenchDriver } from "../helpers/workbench-driver.mjs";
 import { REPO_ROOT, requireLivePubBug, resolveLivePubBugBin } from "../helpers/pubbug-locator.mjs";
 
@@ -192,6 +194,7 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
   }
 });
 
+// Standalone repo fixture (see MIGRATION-PLAN.md Decision D8)
 test("psychometric dissertation example runs clean E2E check against local PubBug", { skip: LIVE_SKIP }, async () => {
   assertLivePubBugAvailable();
   const srcExample = path.join(REPO_ROOT, "examples", "psychometric-dissertation");
@@ -218,6 +221,7 @@ test("psychometric dissertation example runs clean E2E check against local PubBu
   }
 });
 
+// Standalone repo fixture with binary PNG crops (see MIGRATION-PLAN.md Decision D8)
 test("Abbott (2010) external replication example validates strictly and runs cleanly via local PubBug", { skip: LIVE_SKIP }, async () => {
   assertLivePubBugAvailable();
   const srcExample = path.join(REPO_ROOT, "examples", "abbott-2010");
@@ -435,8 +439,8 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
             computed: "p = 0.00241",
             status: "explained",
             hypotheses: [
-              { side: "ours", statement: "Rounding to 4 decimals", tested: true, outcome: "Matches exactly" },
-              { side: "draft", statement: "Typo in text", tested: true, outcome: "Refuted" },
+              { side: "ours", statement: "Rounding to 4 decimals", tested: true, outcome: "Matches printed value at 4 decimals" },
+              { side: "draft", statement: "Typo in text", tested: true, outcome: "Refuted by rounding verification" },
             ],
             resolution: "4-decimal rounding; consistent.",
           },
@@ -491,8 +495,8 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
                               computed: "p = 0.00241",
                               status: "explained",
                               hypotheses: [
-                                { side: "ours", statement: "Rounding", tested: true, outcome: "Matches" },
-                                { side: "draft", statement: "Typo", tested: true, outcome: "Refuted" },
+                                { side: "ours", statement: "Rounding", tested: true, outcome: "Matches printed value at 4 decimals" },
+                                { side: "draft", statement: "Typo", tested: true, outcome: "Refuted by rounding verification" },
                               ],
                               resolution: "Rounding only.",
                             },

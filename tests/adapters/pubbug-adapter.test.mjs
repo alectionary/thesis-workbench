@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { PubBugAdapter, resolvePubBugInvocation } from "../helpers/sut.mjs";
+import { PubBugAdapter, resolvePubBugInvocation } from "../helpers/sut-workflow.mjs";
 import { withTempDir, writeExecutableScript, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 test("resolvePubBugInvocation enforces precedence and wraps .mjs scripts vs native binaries", async () => {

@@ -281,13 +281,16 @@ The table below lists concrete architectural and naming decisions to confirm wit
 
 ## 5. Test Portability & Verification Strategy During Migration
 
-### 5.1 Two-File Migration Seam (`sut.mjs` & `workbench-driver.mjs`)
+### 5.1 Phase-Aligned Migration Seams (`sut-*.mjs`, `engine-contract-suite.mjs`, `workbench-driver.mjs`)
 
-`thesis-workbench`'s 19 test files are isolated from internal file paths and route prefixes through two centralized helpers:
+`thesis-workbench`'s 20 test files are isolated from internal file paths, subprocess invocation details, and route prefixes through phase-scoped helpers (zero direct `../../src/` or `../../bin/` imports in any test file):
 
-1. **`tests/helpers/sut.mjs` → `scripts/load-engine.mjs` bridge:**
-   Zero test files import `../../src/*` directly. During Phases 1–3, `sut.mjs` swaps module re-exports to `dnncha/pubbug`'s TypeScript implementation via `scripts/load-engine.mjs`:
+1. **Phase-aligned SUT barrels (`sut-domain.mjs` → `sut-workflow.mjs` → `sut-host.mjs`):**
+   - **Phase 1 (`tests/helpers/sut-domain.mjs`):** Pure domain modules only (`yaml`, `hash-graph`, `lineage`, `gates`, `preflight`, `provenance`, shared constants) with **zero** static Phase 2–4 imports, so all 6 Phase 1 unit tests (`yaml`, `hash-graph`, `lineage`, `gates`, `preflight`, `provenance`) run immediately in `dnncha/pubbug` via `scripts/load-engine.mjs` before any orchestrator, CLI, or Studio code exists.
+   - **Phase 2 (`tests/helpers/sut-workflow.mjs`):** Adds `manifest`, `exporters`, `dossier`, `ai-helper`, `orchestrator`, and the engine adapter — zero Phase 3–4 host imports.
+   - **Phases 3–4 (`tests/helpers/sut-host.mjs`):** Adds `hub`, `ai-runner`, `server`, `runCli`, and `CLI_INVOCATION` (`{ command, baseArgs }`).
    ```js
+   // Example Phase 1 swap in sut-domain.mjs inside dnncha/pubbug:
    import { require as tsReq } from "../../scripts/load-engine.mjs";
 
    export const { parseYaml, stringifyYaml } = tsReq("../src/lib/dissertation-workspace/yaml.ts");
@@ -298,19 +301,20 @@ The table below lists concrete architectural and naming decisions to confirm wit
      hashFilesCombined,
      sha256File,
    } = tsReq("../src/lib/dissertation-workspace/hash-graph.ts");
-   // ...remaining workspace barrel exports + InProcessPubBugEngineAdapter
    ```
-2. **`tests/helpers/workbench-driver.mjs` → HTTP route & CSRF bridge:**
-   All 29 HTTP endpoints are centralized in `ROUTES`. In Phase 4, updating `ROUTES` (e.g., `/api/*` → `/workspace/api/*`) and injecting the loopback `Host` + `X-PubBug` session header in `createWorkbenchDriver()` adapts the entire HTTP suite without rewriting assertions across test files.
+2. **Reusable Engine Contract Runner (`tests/helpers/engine-contract-suite.mjs`):**
+   Exports `registerEngineContractSuite(name, createAdapter)` directly so Phase 2 can invoke it on `InProcessPubBugEngineAdapter` in 3 lines without duplicating or editing contract assertions.
+3. **Behavioral HTTP Driver (`tests/helpers/workbench-driver.mjs`):**
+   All 29 HTTP endpoints are centralized in `ROUTES`, and `createWorkbenchDriver(handler, { routes, defaultHeaders })` automatically injects loopback auth/CSRF headers (`Host`, `X-PubBug` / `X-PubBug-Session`) across every request in Phase 4.
 
 ### 5.2 Four-Tier Fate Matrix Across Migration Phases
 
 | Tier & Suite(s) | Current Files (`thesis-workbench`) | Phase 1 (Pure Lib) | Phase 2 (In-Process Adapter) | Phase 3 (Unified CLI) | Phase 4–5 (Studio/UI & Packaging) | Target Test File in `dnncha/pubbug` |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Tier 1: `PORTABLE`**<br>(10 pure domain unit suites) | `tests/unit/{yaml,lineage,gates,preflight,provenance,hub}.test.mjs` + `manifest-and-staleness`, `exporters`, `dossier`, `ai-helper` | **MUST STAY GREEN UNCHANGED** (first 6 suites run immediately; remaining 4 join in Phase 2) | **MUST STAY GREEN UNCHANGED** (all 10 suites 100% green) | **MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | `scripts/dissertation-workspace-unit.test.mjs` |
-| **Tier 2: `CONTRACT`**<br>(2 dual-mode invariant suites) | `tests/contracts/{engine-adapter-contract,orchestrator-lifecycle}.test.mjs` | Runs in `thesis-workbench` against CLI `PubBugAdapter` | **MUST STAY GREEN**, swapping live adapter from `PubBugAdapter` to `InProcessPubBugEngineAdapter` alongside `FakePubBugAdapter` | **MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | `scripts/dissertation-workspace-contracts.test.mjs` |
-| **Tier 3: `ADAPTER-SEAM`**<br>(3 boundary characterization suites) | `tests/adapters/pubbug-adapter.test.mjs`<br>`tests/adapters/hub-ingestion.test.mjs`<br>`tests/adapters/ai-runner.test.mjs` | Unchanged in `thesis-workbench` | `pubbug-adapter.test.mjs` **EVOLVES / RETIRES** into CLI offline-lock tests (already covered by `scripts/workbench-upstream-seam.test.mjs`); `hub-ingestion` tests `net-safety.ts` + `hub.ts` | Preserved | `ai-runner.test.mjs` **EVOLVES** to assert unified `pubbug-studio.mjs` / `ai-runner.ts` lockdown flags, `0o600` settings, & NDJSON streaming | `scripts/workbench-upstream-seam.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
-| **Tier 4: `STANDALONE-HOST`**<br>(4 host & E2E suites) | `tests/e2e/cli-host.test.mjs`<br>`tests/e2e/server-routes.test.mjs`<br>`tests/e2e/ui-and-tooling.test.mjs`<br>`tests/e2e/pubbug-live-seam.test.mjs` | Unchanged in `thesis-workbench` | E2E workflow assertions in `pubbug-live-seam.test.mjs` run against synthetic text/PDF dissertation fixtures | `cli-host.test.mjs` **ADAPTS** prefix to `pubbug dissertation <subcmd>` (exit codes `0`/`1`/`2` preserved) | `server-routes.test.mjs` **ADAPTS** via `workbench-driver.mjs` (`ROUTES` + `Host`/`X-PubBug` auth); standalone `install.sh` / `ui/index.html` script checks **RETIRE** if Option A folds UI into Next.js `Studio` (or stay green under Option B) | `scripts/dissertation-workspace-cli.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
+| **Tier 1: `PORTABLE`**<br>(6 Phase-1 pure suites + 4 Phase-2 workflow suites) | Phase 1 (`sut-domain`): `tests/unit/{yaml,hash-graph,lineage,gates,preflight,provenance}.test.mjs`<br>Phase 2 (`sut-workflow`): `tests/unit/{manifest,exporters,dossier,ai-helper}.test.mjs` | **All 6 Phase-1 suites MUST STAY GREEN UNCHANGED** (zero Phase 2–4 imports) | **All 10 suites MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | `scripts/dissertation-workspace-unit.test.mjs` |
+| **Tier 2: `CONTRACT`**<br>(2 dual-mode invariant suites) | `tests/contracts/{engine-adapter-contract,orchestrator-lifecycle}.test.mjs` (backed by `engine-contract-suite.mjs`) | Runs in `thesis-workbench` against CLI `PubBugAdapter` | **MUST STAY GREEN**, invoking `registerEngineContractSuite` on `InProcessPubBugEngineAdapter` alongside `FakePubBugAdapter` | **MUST STAY GREEN UNCHANGED** | **MUST STAY GREEN UNCHANGED** | `scripts/dissertation-workspace-contracts.test.mjs` |
+| **Tier 3: `ADAPTER-SEAM`**<br>(4 boundary characterization suites) | `tests/adapters/pubbug-adapter.test.mjs`<br>`tests/adapters/hub-workspace.test.mjs`<br>`tests/adapters/hub-ingestion.test.mjs`<br>`tests/adapters/ai-runner.test.mjs` | Unchanged in `thesis-workbench` | `pubbug-adapter.test.mjs` **EVOLVES / RETIRES** into CLI offline-lock tests (`scripts/workbench-upstream-seam.test.mjs`); `hub-workspace` & `hub-ingestion` test `net-safety.ts` + `hub.ts` (with `examplesDir: null`) | Preserved | `ai-runner.test.mjs` **EVOLVES** to assert unified `pubbug-studio.mjs` / `ai-runner.ts` lockdown flags, `0o600` settings, & NDJSON streaming | `scripts/workbench-upstream-seam.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
+| **Tier 4: `STANDALONE-HOST`**<br>(4 host & E2E suites) | `tests/e2e/cli-host.test.mjs`<br>`tests/e2e/server-routes.test.mjs`<br>`tests/e2e/ui-and-tooling.test.mjs`<br>`tests/e2e/pubbug-live-seam.test.mjs` | Unchanged in `thesis-workbench` | Synthetic E2E workflow tests in `pubbug-live-seam.test.mjs` port cleanly; binary `examples/` fixture tests stay standalone per D8 | `cli-host.test.mjs` **ADAPTS** via `CLI_INVOCATION` in `sut-host.mjs` to `pubbug dissertation <subcmd>` (exit codes `0`/`1`/`2` preserved) | `server-routes.test.mjs` **ADAPTS** via `workbench-driver.mjs` (`ROUTES` + `defaultHeaders`); standalone `install.sh` / `ui/index.html` checks **RETIRE** under Option A (or stay green under Option B) | `scripts/dissertation-workspace-cli.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
 
 ### 5.3 Integration into `dnncha/pubbug` CI & `NET.md`
 

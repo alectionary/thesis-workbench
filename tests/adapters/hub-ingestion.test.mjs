@@ -4,11 +4,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  createProjectFromUpload,
-  createProjectFromUrl,
-  MANIFEST_FILENAME,
-} from "../helpers/sut.mjs";
+import { createProjectFromUpload, createProjectFromUrl } from "../helpers/sut-host.mjs";
+import { MANIFEST_FILENAME } from "../helpers/sut-domain.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { buildSyntheticPdf, withTempDir } from "../helpers/workspace-fixtures.mjs";
 

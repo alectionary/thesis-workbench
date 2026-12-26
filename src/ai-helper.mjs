@@ -1,11 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { DEFAULT_DOSSIER_FILENAME, exportDossier } from "./dossier.mjs";
-import { auditIncomingBundle, scanOutboundEgress } from "./gates.mjs";
+import { auditIncomingBundle, BUNDLE_SCHEMA, scanOutboundEgress } from "./gates.mjs";
 import { loadManifest, saveManifest, STATE_DIRNAME, VALID_DISAGREEMENT_STATUSES } from "./manifest.mjs";
 import { getProjectStatus, runChecks } from "./orchestrator.mjs";
 
-export const BUNDLE_SCHEMA = "THESIS_WORKBENCH_BUNDLE_V1";
+export { BUNDLE_SCHEMA };
 
 const ALLOWED_BUNDLE_FILE_EXTS = new Set([
   ".r",

@@ -10,7 +10,7 @@ import {
   BUNDLE_SCHEMA,
   evaluateTwoHypothesisRubric,
   scanOutboundEgress,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-domain.mjs";
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -421,8 +421,8 @@ test("auditIncomingBundle allows valid inline rounding triage when job has outpu
           computed: "p = 0.00241",
           status: "explained",
           hypotheses: [
-            { side: "ours", statement: "Rounding to 4 decimals", tested: true, outcome: "Matches exactly" },
-            { side: "draft", statement: "Typo in text", tested: true, outcome: "Refuted" },
+            { side: "ours", statement: "Rounding to 4 decimals", tested: true, outcome: "Matches printed value at 4 decimals" },
+            { side: "draft", statement: "Typo in text", tested: true, outcome: "Refuted by rounding verification" },
           ],
           resolution: "4-decimal rounding; consistent.",
         },

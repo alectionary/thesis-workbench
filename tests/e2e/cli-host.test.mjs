@@ -6,19 +6,17 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
+import { CLI_INVOCATION, runCli } from "../helpers/sut-host.mjs";
 import {
   BUNDLE_SCHEMA,
   loadManifest,
   MANIFEST_FILENAME,
-  runCli,
   saveManifest,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
-import { REPO_ROOT } from "../helpers/pubbug-locator.mjs";
 import { withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 const execFileAsync = promisify(execFile);
-const CLI_PATH = join(REPO_ROOT, "bin", "thesis-workbench.mjs");
 
 async function captureCli(argv, opts = {}) {
   const out = [];
@@ -193,10 +191,12 @@ test("CLI executes full workflow across init, status, check, verify-chapter, run
   });
 });
 
-test("CLI subprocess smoke check executes bin/thesis-workbench.mjs and enforces --approve lock", async () => {
+test("CLI subprocess smoke check executes configured CLI invocation and enforces --approve lock", async () => {
   await withTempDir("thesis-wb-cli-proc-", async (dir) => {
-    const help = await execFileAsync(process.execPath, [CLI_PATH, "--help"]);
-    assert.match(help.stdout, /thesis-workbench/);
+    const help = await execFileAsync(CLI_INVOCATION.command, [...CLI_INVOCATION.baseArgs, "--help"]);
+    for (const verb of ["init", "status", "check", "verify-chapter", "export"]) {
+      assert.ok(help.stdout.includes(verb), `Expected --help output to list "${verb}"`);
+    }
 
     writeFixtureFiles(dir, {
       [MANIFEST_FILENAME]: [
@@ -215,15 +215,17 @@ test("CLI subprocess smoke check executes bin/thesis-workbench.mjs and enforces 
     });
 
     await assert.rejects(
-      () => execFileAsync(process.execPath, [CLI_PATH, "run", "j1", "--dir", dir]),
+      () => execFileAsync(CLI_INVOCATION.command, [...CLI_INVOCATION.baseArgs, "run", "j1", "--dir", dir]),
       (err) => err.code === 1 && /approval/i.test(err.stderr),
     );
 
-    // Subprocess `app --port 0` binds cleanly to 127.0.0.1 and shuts down on SIGTERM
+    // Subprocess `app --port 0` binds cleanly to 127.0.0.1 and shuts down on SIGTERM (standalone host check)
     const startupStdout = await new Promise((resolvePromise, rejectPromise) => {
-      const child = spawn(process.execPath, [CLI_PATH, "app", "--port", "0", "--workspace", dir], {
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      const child = spawn(
+        CLI_INVOCATION.command,
+        [...CLI_INVOCATION.baseArgs, "app", "--port", "0", "--workspace", dir],
+        { stdio: ["ignore", "pipe", "pipe"] },
+      );
       let out = "";
       let err = "";
       const timer = setTimeout(() => {

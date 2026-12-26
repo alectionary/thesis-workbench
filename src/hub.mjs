@@ -38,7 +38,11 @@ function uniqueProjectDir(workspaceDir, baseSlug) {
   return candidate;
 }
 
-export async function listHubProjects({ workspaceDir = getDefaultWorkspaceDir(), activeDir = null } = {}) {
+export async function listHubProjects({
+  workspaceDir = getDefaultWorkspaceDir(),
+  activeDir = null,
+  examplesDir = join(PACKAGE_ROOT, "examples"),
+} = {}) {
   const projects = [];
   const seen = new Set();
 
@@ -66,19 +70,22 @@ export async function listHubProjects({ workspaceDir = getDefaultWorkspaceDir(),
     }
   };
 
-  // Bundled showcase walkthroughs shipped with Thesis Workbench
-  await tryAdd(
-    join(PACKAGE_ROOT, "examples", "abbott-2010"),
-    "example",
-    "Sample psychometric dissertation · 9 factor models, page crops & interactive checks",
-    "Explore an Example Dissertation",
-  );
-  await tryAdd(
-    join(PACKAGE_ROOT, "examples", "psychometric-dissertation"),
-    "example",
-    "Sample thesis draft · see how statistical flags and outdated-table alerts work",
-    "Explore an In-Progress Draft Example",
-  );
+  // Bundled showcase walkthroughs shipped with Thesis Workbench (omitted when examplesDir is null)
+  if (examplesDir) {
+    const resolvedExamples = resolve(examplesDir);
+    await tryAdd(
+      join(resolvedExamples, "abbott-2010"),
+      "example",
+      "Sample psychometric dissertation · 9 factor models, page crops & interactive checks",
+      "Explore an Example Dissertation",
+    );
+    await tryAdd(
+      join(resolvedExamples, "psychometric-dissertation"),
+      "example",
+      "Sample thesis draft · see how statistical flags and outdated-table alerts work",
+      "Explore an In-Progress Draft Example",
+    );
+  }
 
   // Currently opened project if outside defaults
   if (activeDir) {

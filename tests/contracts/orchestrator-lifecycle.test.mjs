@@ -17,7 +17,7 @@ import {
   saveManifest,
   STATE_DIRNAME,
   verifyChapter,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 

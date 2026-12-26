@@ -10,7 +10,7 @@ import {
   normalizeManifest,
   saveManifest,
   STATE_DIRNAME,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 import { withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 test("generateDossierMarkdown renders pre-check workspace with all 6 required sections", async () => {

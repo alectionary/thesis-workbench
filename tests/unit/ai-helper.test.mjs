@@ -12,7 +12,7 @@ import {
   normalizeManifest,
   saveManifest,
   STATE_DIRNAME,
-} from "../helpers/sut.mjs";
+} from "../helpers/sut-workflow.mjs";
 import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 
 test("buildAiHelperPrompt covers all 3 tasks, agent modes, disagreement lookup, and outbound egress redaction", () => {

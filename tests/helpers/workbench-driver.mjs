@@ -1,11 +1,11 @@
 /**
  * Behavioral HTTP host driver for Tier 4 server tests.
  *
- * MIGRATION GUIDE:
- * All standalone HTTP endpoint paths are centralized in `ROUTES` below.
- * If Thesis Workbench routes are mounted under a different prefix in `dnncha/pubbug`
- * (e.g. `/api/studio/thesis/*` or Next.js route handlers), update ONLY `ROUTES`
- * (or swap the underlying transport call) instead of editing URLs across E2E tests.
+ * MIGRATION GUIDE (Phase 4):
+ * - All standalone HTTP endpoint paths are centralized in `ROUTES` below.
+ * - Pass `defaultHeaders` (e.g., `{ host: "127.0.0.1:3976", "x-pubbug": token }`
+ *   per MIGRATION-PLAN.md Decision D5) once when creating the driver so every
+ *   request automatically carries the required loopback auth/CSRF headers.
  */
 import { invokeHandler, invokeRawHandler } from "./http-harness.mjs";
 
@@ -52,107 +52,118 @@ function withQuery(basePath, params = {}) {
   return encoded ? `${basePath}?${encoded}` : basePath;
 }
 
-export function createWorkbenchDriver(handler, routes = ROUTES) {
+export function createWorkbenchDriver(handler, options = {}) {
+  const isOptionsObj =
+    options &&
+    typeof options === "object" &&
+    ("routes" in options || "defaultHeaders" in options);
+  const routes = isOptionsObj ? options.routes || ROUTES : options.ui ? options : ROUTES;
+  const defaultHeaders = isOptionsObj ? options.defaultHeaders || {} : {};
+  const mergeHeaders = (headers = {}) => ({ ...defaultHeaders, ...headers });
+
   return {
     routes,
+    defaultHeaders,
     request(method, urlPath, body, headers) {
-      return invokeHandler(handler, method, urlPath, body, headers);
+      return invokeHandler(handler, method, urlPath, body, mergeHeaders(headers));
     },
     requestRaw(method, urlPath, rawBuffer, headers) {
-      return invokeRawHandler(handler, method, urlPath, rawBuffer, headers);
+      return invokeRawHandler(handler, method, urlPath, rawBuffer, mergeHeaders(headers));
     },
     getUi() {
-      return invokeHandler(handler, "GET", routes.ui);
+      return invokeHandler(handler, "GET", routes.ui, undefined, mergeHeaders());
     },
     getState() {
-      return invokeHandler(handler, "GET", routes.state);
+      return invokeHandler(handler, "GET", routes.state, undefined, mergeHeaders());
     },
     check(body = {}) {
-      return invokeHandler(handler, "POST", routes.check, body);
+      return invokeHandler(handler, "POST", routes.check, body, mergeHeaders());
     },
     verifyChapter(body = {}) {
-      return invokeHandler(handler, "POST", routes.verifyChapter, body);
+      return invokeHandler(handler, "POST", routes.verifyChapter, body, mergeHeaders());
     },
     saveDisagreement(body) {
-      return invokeHandler(handler, "POST", routes.disagreements, body);
+      return invokeHandler(handler, "POST", routes.disagreements, body, mergeHeaders());
     },
     saveBlocker(body) {
-      return invokeHandler(handler, "POST", routes.blockers, body);
+      return invokeHandler(handler, "POST", routes.blockers, body, mergeHeaders());
     },
     getDossier() {
-      return invokeHandler(handler, "GET", routes.dossier);
+      return invokeHandler(handler, "GET", routes.dossier, undefined, mergeHeaders());
     },
     exportArtifact(format, { raw = false } = {}) {
       return invokeHandler(
         handler,
         "GET",
         withQuery(routes.export, { format, ...(raw ? { raw: "1" } : {}) }),
+        undefined,
+        mergeHeaders(),
       );
     },
     getPreflight() {
-      return invokeHandler(handler, "GET", routes.preflight);
+      return invokeHandler(handler, "GET", routes.preflight, undefined, mergeHeaders());
     },
     getAsset(relPath) {
-      return invokeHandler(handler, "GET", withQuery(routes.asset, { path: relPath }));
+      return invokeHandler(handler, "GET", withQuery(routes.asset, { path: relPath }), undefined, mergeHeaders());
     },
     getPreview(relPath) {
-      return invokeHandler(handler, "GET", withQuery(routes.preview, { path: relPath }));
+      return invokeHandler(handler, "GET", withQuery(routes.preview, { path: relPath }), undefined, mergeHeaders());
     },
     clearCache() {
-      return invokeHandler(handler, "POST", routes.clearCache);
+      return invokeHandler(handler, "POST", routes.clearCache, undefined, mergeHeaders());
     },
     runJob(body) {
-      return invokeHandler(handler, "POST", routes.runJob, body);
+      return invokeHandler(handler, "POST", routes.runJob, body, mergeHeaders());
     },
     rehearseJob(body) {
-      return invokeHandler(handler, "POST", routes.rehearseJob, body);
+      return invokeHandler(handler, "POST", routes.rehearseJob, body, mergeHeaders());
     },
     listHubProjects() {
-      return invokeHandler(handler, "GET", routes.hubProjects);
+      return invokeHandler(handler, "GET", routes.hubProjects, undefined, mergeHeaders());
     },
     openHubProject(dir) {
-      return invokeHandler(handler, "POST", routes.hubOpen, { dir });
+      return invokeHandler(handler, "POST", routes.hubOpen, { dir }, mergeHeaders());
     },
     uploadToHub(buffer, { filename = "dissertation.pdf", title = "" } = {}) {
       const headers = { "x-filename": encodeURIComponent(filename) };
       if (title) headers["x-title"] = encodeURIComponent(title);
-      return invokeRawHandler(handler, "POST", routes.hubUpload, buffer, headers);
+      return invokeRawHandler(handler, "POST", routes.hubUpload, buffer, mergeHeaders(headers));
     },
     importHubUrl(url) {
-      return invokeHandler(handler, "POST", routes.hubImportUrl, { url });
+      return invokeHandler(handler, "POST", routes.hubImportUrl, { url }, mergeHeaders());
     },
     deleteHubProject(body) {
-      return invokeHandler(handler, "POST", routes.hubDelete, body);
+      return invokeHandler(handler, "POST", routes.hubDelete, body, mergeHeaders());
     },
     getAiStatus() {
-      return invokeHandler(handler, "GET", routes.aiStatus);
+      return invokeHandler(handler, "GET", routes.aiStatus, undefined, mergeHeaders());
     },
     saveAiSettings(body) {
-      return invokeHandler(handler, "POST", routes.aiSettings, body);
+      return invokeHandler(handler, "POST", routes.aiSettings, body, mergeHeaders());
     },
     getAiPrompt(params = {}) {
-      return invokeHandler(handler, "GET", withQuery(routes.aiPrompt, params));
+      return invokeHandler(handler, "GET", withQuery(routes.aiPrompt, params), undefined, mergeHeaders());
     },
     applyAi(body) {
-      return invokeHandler(handler, "POST", routes.aiApply, body);
+      return invokeHandler(handler, "POST", routes.aiApply, body, mergeHeaders());
     },
     startAiRun(body = {}) {
-      return invokeHandler(handler, "POST", routes.aiRun, body);
+      return invokeHandler(handler, "POST", routes.aiRun, body, mergeHeaders());
     },
     getAiRunStatus() {
-      return invokeHandler(handler, "GET", routes.aiRunStatus);
+      return invokeHandler(handler, "GET", routes.aiRunStatus, undefined, mergeHeaders());
     },
     cancelAiRun() {
-      return invokeHandler(handler, "POST", routes.aiCancel);
+      return invokeHandler(handler, "POST", routes.aiCancel, undefined, mergeHeaders());
     },
     dismissAiRun() {
-      return invokeHandler(handler, "POST", routes.aiDismiss);
+      return invokeHandler(handler, "POST", routes.aiDismiss, undefined, mergeHeaders());
     },
     getAiLastOutput() {
-      return invokeHandler(handler, "GET", routes.aiLastOutput);
+      return invokeHandler(handler, "GET", routes.aiLastOutput, undefined, mergeHeaders());
     },
     getAiClientPrompt() {
-      return invokeHandler(handler, "GET", routes.aiClientPrompt);
+      return invokeHandler(handler, "GET", routes.aiClientPrompt, undefined, mergeHeaders());
     },
   };
 }
