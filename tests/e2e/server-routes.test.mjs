@@ -503,3 +503,101 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
     assert.equal((await studioDrv.request("GET", ROUTES.state)).statusCode, 404);
   });
 });
+
+test("GET /api/page-preview enforces path/type/page validation, caches 2x PNG renders, and returns 501 when no renderer is available", async () => {
+  await withTempDir("thesis-wb-page-prev-", async (dir) => {
+    const settingsPath = join(dir, ".test-settings.json");
+    const adapter = new FakePubBugAdapter();
+    const twoPagePdf = buildSyntheticPdf([
+      { lines: ["Chapter 1: Printed Page 1", "Table 1.1 Mean = 4.20"] },
+      { lines: ["Chapter 2: Printed Page 2", "Table 2.1 Mean = 3.85"] },
+    ]);
+    writeFixtureFiles(dir, {
+      "chapters/thesis.pdf": twoPagePdf,
+      "chapters/not-a-pdf.txt": "plain text",
+      "chapters/fake.pdf": "this is not really a pdf",
+    });
+    await initProject(dir, { adapter });
+
+    const handler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+    });
+    const drv = createWorkbenchDriver(handler, {
+      defaultHeaders: { host: "127.0.0.1:4321" },
+    });
+
+    // 1. Validation & path-traversal rejection
+    assert.equal((await drv.getPagePreview("", 1)).statusCode, 400);
+    assert.equal((await drv.getPagePreview("../secret.pdf", 1)).statusCode, 403);
+    assert.equal((await drv.getPagePreview("chapters/../../etc/passwd.pdf", 1)).statusCode, 403);
+    assert.equal((await drv.getPagePreview("chapters/not-a-pdf.txt", 1)).statusCode, 400);
+    assert.equal((await drv.getPagePreview("chapters/fake.pdf", 1)).statusCode, 400);
+    assert.equal((await drv.getPagePreview("chapters/thesis.pdf", 0)).statusCode, 400);
+    assert.equal((await drv.getPagePreview("chapters/thesis.pdf", -2)).statusCode, 400);
+    assert.equal((await drv.getPagePreview("chapters/thesis.pdf", "1.5")).statusCode, 400);
+    assert.equal((await drv.getPagePreview("chapters/thesis.pdf", "abc")).statusCode, 400);
+    assert.equal((await drv.getPagePreview("chapters/thesis.pdf", "")).statusCode, 400);
+    assert.equal((await drv.getPagePreview("chapters/missing.pdf", 1)).statusCode, 404);
+
+    // 2. Real PNG rendering (or clean 501 if running on a minimal headless CI host without pdftoppm/gs/PDFKit)
+    const p1Res = await drv.getPagePreview("chapters/thesis.pdf", 1);
+    if (p1Res.statusCode === 200) {
+      assert.equal(p1Res.headers["Content-Type"], "image/png");
+      assert.equal(p1Res.headers["X-Page-Preview-Cache"], "miss");
+      assert.ok(p1Res.rawBody.length > 100, "Expected non-trivial rendered PNG image");
+      assert.deepEqual(
+        [...p1Res.rawBody.subarray(0, 4)],
+        [0x89, 0x50, 0x4e, 0x47],
+        "Rendered page preview must start with PNG magic bytes",
+      );
+
+      // Second request hits disk cache under .thesis-workbench/cache/page-previews/<hash>-p1.png
+      const { readdirSync } = await import("node:fs");
+      const cacheFiles = readdirSync(join(dir, STATE_DIRNAME, "cache", "page-previews"));
+      assert.ok(
+        cacheFiles.some((f) => /^[a-f0-9]{16}-p1\.png$/.test(f)),
+        `Expected cached PNG in page-previews/, got: ${cacheFiles.join(", ")}`,
+      );
+      const p1Cached = await drv.getPagePreview("chapters/thesis.pdf", 1);
+      assert.equal(p1Cached.statusCode, 200);
+      assert.equal(p1Cached.headers["X-Page-Preview-Cache"], "hit");
+      assert.equal(p1Cached.rawBody.length, p1Res.rawBody.length);
+
+      // Page 2 renders distinctly
+      const p2Res = await drv.getPagePreview("chapters/thesis.pdf", 2);
+      assert.equal(p2Res.statusCode, 200);
+      assert.deepEqual([...p2Res.rawBody.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+
+      // Out-of-range page rejected with 400
+      const p99Res = await drv.getPagePreview("chapters/thesis.pdf", 99);
+      assert.equal(p99Res.statusCode, 400);
+      assert.match(p99Res.json().error, /page 99/i);
+    } else {
+      assert.equal(p1Res.statusCode, 501);
+      assert.equal(p1Res.json().code, "pdf_renderer_unavailable");
+    }
+
+    // 3. Explicit no-renderer host simulation always returns clean JSON 501
+    const noRendererHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      pdfRendererOptions: { searchPath: "", disableMacPdfKit: true },
+    });
+    const noRendererDrv = createWorkbenchDriver(noRendererHandler, {
+      defaultHeaders: { host: "127.0.0.1:4321" },
+    });
+    // Use a fresh PDF so it doesn't hit the cache created above
+    writeFixtureFiles(dir, {
+      "chapters/fresh-for-501.pdf": buildSyntheticPdf([{ lines: ["Page 1 only"] }]),
+    });
+    const unavailRes = await noRendererDrv.getPagePreview("chapters/fresh-for-501.pdf", 1);
+    assert.equal(unavailRes.statusCode, 501);
+    assert.equal(unavailRes.json().code, "pdf_renderer_unavailable");
+    assert.match(unavailRes.json().error, /PDF renderer/i);
+  });
+});

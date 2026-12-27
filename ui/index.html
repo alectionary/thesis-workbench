@@ -236,6 +236,77 @@
       background: #fffbeb; border: 1px solid #fde68a; color: #78350f;
       border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px;
     }
+    .coverage-warning-banner {
+      display: none;
+      background: var(--warn-bg);
+      border: 1px solid #fcd34d;
+      border-left: 4px solid var(--warn);
+      color: #78350f;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    .coverage-warning-banner.visible { display: block; }
+    .coverage-warning-head {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;
+    }
+    .coverage-warning-sections {
+      margin-top: 6px; font-size: 12.5px; opacity: 0.9;
+    }
+
+    .modal-card.wide { max-width: 1180px; }
+    .page-inspector-layout {
+      display: grid;
+      grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.45fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .page-inspector-context {
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .page-inspector-field-label {
+      font-size: 11px; font-weight: 650; text-transform: uppercase;
+      letter-spacing: 0.03em; color: var(--muted); margin-bottom: 2px;
+    }
+    .page-inspector-stage {
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .page-inspector-toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .page-inspector-nav {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .page-inspector-canvas {
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .page-inspector-canvas img {
+      max-width: 100%; height: auto; border-radius: 6px;
+      border: 1px solid var(--border); background: #fff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    }
+    .page-inspector-error {
+      background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+      border-radius: 8px; padding: 14px 16px; font-size: 13px; max-width: 520px;
+    }
 
     pre {
       background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
@@ -358,7 +429,7 @@
       .offline-pill { display: none; }
     }
     @media (max-width: 780px) {
-      .dis-body, .compare-row { grid-template-columns: 1fr; }
+      .dis-body, .compare-row, .page-inspector-layout { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -447,6 +518,8 @@
       </div>
       <div class="summary-strip" id="summary-strip"></div>
     </div>
+
+    <div class="coverage-warning-banner" id="coverage-warning-banner" role="alert"></div>
 
     <section class="panel active" id="panel-chapters">
       <div class="grid" id="chapters-grid"></div>
@@ -650,6 +723,9 @@
     let currentState = null;
     let hubMode = false;
     let currentAiPrompt = "";
+    let pageInspectorPayloads = [];
+    let activePagePreviewUrl = "";
+    let activePageInspectorState = null;
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -839,13 +915,183 @@
       if (tabName === "dossier") loadDossier();
     }
 
-    function openModal(title, subtitle, html) {
+    function openModal(title, subtitle, html, { wide = false } = {}) {
       document.getElementById("modal-title").textContent = title || "Preview";
       document.getElementById("modal-subtitle").textContent = subtitle || "";
       document.getElementById("modal-body").innerHTML = html;
+      const card = document.querySelector("#preview-modal .modal-card");
+      if (card) card.classList.toggle("wide", Boolean(wide));
       document.getElementById("preview-modal").classList.add("open");
     }
-    function closeModal() { document.getElementById("preview-modal").classList.remove("open"); }
+    function closeModal() {
+      document.getElementById("preview-modal").classList.remove("open");
+      if (activePagePreviewUrl) {
+        URL.revokeObjectURL(activePagePreviewUrl);
+        activePagePreviewUrl = "";
+      }
+      activePageInspectorState = null;
+    }
+
+    function extractPageNumberFromText(text) {
+      const m = String(text || "").match(/\b(?:pp?\.?|page)\s*(\d{1,5})\b/i);
+      if (!m) return null;
+      const n = Number(m[1]);
+      return Number.isInteger(n) && n >= 1 ? n : null;
+    }
+
+    function resolvePdfSourceForChapter(chapterId, explicitSource) {
+      const candidates = [];
+      if (explicitSource) candidates.push(explicitSource);
+      const ch = (currentState?.chapters || []).find((c) => c.id === chapterId);
+      if (ch && Array.isArray(ch.sources)) candidates.push(...ch.sources);
+      if (currentState?.manifest?.root_document) candidates.push(currentState.manifest.root_document);
+      return candidates.find((p) => typeof p === "string" && /\.pdf$/i.test(p.trim())) || "";
+    }
+
+    function resolveChapterStartPage(chapterId) {
+      const runs = currentState?.lastCheck?.chapters || [];
+      const run = runs.find((r) => r.chapterId === chapterId);
+      const segs = run?.inventory?.chapters || [];
+      const manifestCh = (currentState?.manifest?.chapters || []).find((c) => c.id === chapterId);
+      const segId = manifestCh?.segment_id || "";
+      const matched = segId
+        ? segs.find((s) => s.id === segId)
+        : segs.find((s) => !s.skipProseAudit);
+      const p = Number(matched?.startPage ?? matched?.pageStart);
+      return Number.isInteger(p) && p >= 1 ? p : null;
+    }
+
+    function resolvePrintedPageTarget({ chapterId = "", source = "", page = null, texts = [] } = {}) {
+      const pdfFile = resolvePdfSourceForChapter(chapterId, source);
+      if (!pdfFile) return null;
+      let pageNum = Number.isInteger(Number(page)) && Number(page) >= 1 ? Number(page) : null;
+      if (!pageNum) {
+        for (const t of texts) {
+          const parsed = extractPageNumberFromText(t);
+          if (parsed) {
+            pageNum = parsed;
+            break;
+          }
+        }
+      }
+      if (!pageNum && chapterId) {
+        pageNum = resolveChapterStartPage(chapterId);
+      }
+      if (!pageNum) return null;
+      return { file: pdfFile, page: pageNum };
+    }
+
+    function registerPageInspectorPayload(payload) {
+      const idx = pageInspectorPayloads.length;
+      pageInspectorPayloads.push(payload);
+      return idx;
+    }
+
+    async function loadPrintedPageImage(file, page) {
+      const stage = document.getElementById("page-inspector-canvas");
+      const label = document.getElementById("page-inspector-label");
+      const prevBtn = document.getElementById("btn-page-prev");
+      const subtitle = document.getElementById("modal-subtitle");
+      if (!stage) return;
+      activePageInspectorState = { file, page };
+      if (label) label.textContent = `Page ${page}`;
+      if (subtitle) subtitle.textContent = `${file} · Page ${page}`;
+      if (prevBtn) prevBtn.disabled = page <= 1;
+      stage.innerHTML = `<div class="meta">Rendering printed page ${esc(page)}...</div>`;
+
+      try {
+        const res = await fetch(`/api/page-preview?file=${encodeURIComponent(file)}&page=${encodeURIComponent(page)}`);
+        if (!res.ok) {
+          let errMsg = "Could not load this printed page preview.";
+          try {
+            const errData = await res.json();
+            if (errData?.error) errMsg = errData.error;
+          } catch {}
+          stage.innerHTML = `
+            <div class="page-inspector-error">
+              <strong>Page preview unavailable</strong>
+              <div style="margin-top:6px;">${esc(errMsg)}</div>
+              <div style="margin-top:10px;">
+                <a class="btn secondary small" href="/api/asset?path=${encodeURIComponent(file)}" target="_blank" rel="noopener" style="text-decoration:none;">Open Full PDF</a>
+              </div>
+            </div>
+          `;
+          return;
+        }
+        const blob = await res.blob();
+        if (activePagePreviewUrl) URL.revokeObjectURL(activePagePreviewUrl);
+        activePagePreviewUrl = URL.createObjectURL(blob);
+        stage.innerHTML = `<img src="${activePagePreviewUrl}" alt="Printed page ${esc(page)} of ${esc(file)}" />`;
+      } catch (e) {
+        stage.innerHTML = `<div class="page-inspector-error">${esc(e?.message || "Could not load printed page.")}</div>`;
+      }
+    }
+
+    function stepPrintedPage(delta) {
+      if (!activePageInspectorState) return;
+      const next = Math.max(1, activePageInspectorState.page + delta);
+      if (next === activePageInspectorState.page) return;
+      loadPrintedPageImage(activePageInspectorState.file, next);
+    }
+
+    function openPrintedPageInspectorById(idx) {
+      const item = pageInspectorPayloads[idx];
+      if (!item) return;
+      openPrintedPageInspector(item);
+    }
+
+    function openPrintedPageInspector(item) {
+      const { file, page, title, kind, reported, computed, resolution, severity, detector, excerpt } = item;
+      const contextBlocks = [];
+      if (kind === "disagreement") {
+        if (reported) {
+          contextBlocks.push(`<div><div class="page-inspector-field-label">Printed in Dissertation</div><div>${esc(reported)}</div></div>`);
+        }
+        if (computed) {
+          contextBlocks.push(`<div><div class="page-inspector-field-label">Computed by Check</div><div>${esc(computed)}</div></div>`);
+        }
+        if (resolution) {
+          contextBlocks.push(`<div><div class="page-inspector-field-label">Conclusion</div><div>${esc(resolution)}</div></div>`);
+        }
+      } else {
+        contextBlocks.push(`
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            ${severity ? `<span class="pill ${esc(String(severity).toLowerCase())}">${esc(severity)}</span>` : ""}
+            ${detector ? `<code>${esc(detector)}</code>` : ""}
+          </div>
+        `);
+        if (title) {
+          contextBlocks.push(`<div><div class="page-inspector-field-label">Flagged Item</div><div><strong>${esc(title)}</strong></div></div>`);
+        }
+        if (excerpt) {
+          contextBlocks.push(`<div><div class="page-inspector-field-label">Excerpt from Draft</div><div><code>${esc(excerpt)}</code></div></div>`);
+        }
+      }
+
+      const bodyHtml = `
+        <div class="page-inspector-layout">
+          <div class="page-inspector-context">
+            ${contextBlocks.join("")}
+            <div class="meta">Compare the printed page on the right with the numbers shown here.</div>
+          </div>
+          <div class="page-inspector-stage">
+            <div class="page-inspector-toolbar">
+              <div class="page-inspector-nav">
+                <button class="btn secondary small" id="btn-page-prev" type="button" onclick="stepPrintedPage(-1)" ${page <= 1 ? "disabled" : ""}>← Previous</button>
+                <strong id="page-inspector-label">Page ${esc(page)}</strong>
+                <button class="btn secondary small" id="btn-page-next" type="button" onclick="stepPrintedPage(1)">Next →</button>
+              </div>
+              <a class="btn ghost small" href="/api/asset?path=${encodeURIComponent(file)}" target="_blank" rel="noopener" style="text-decoration:none;">Open Full PDF ↗</a>
+            </div>
+            <div class="page-inspector-canvas" id="page-inspector-canvas">
+              <div class="meta">Rendering printed page ${esc(page)}...</div>
+            </div>
+          </div>
+        </div>
+      `;
+      openModal(title || "Inspect Printed Page", `${file} · Page ${page}`, bodyHtml, { wide: true });
+      loadPrintedPageImage(file, page);
+    }
 
     function openImageZoom(relPath, caption) {
       openModal(caption || relPath, relPath, `<img src="/api/asset?path=${encodeURIComponent(relPath)}" alt="${esc(caption || relPath)}" />`);
@@ -1221,6 +1467,7 @@
       const totalFindings = (lastCheck?.chapters || []).reduce((s, c) => s + (c.findings?.length || 0), 0);
       const totalConsistent = (lastCheck?.chapters || []).reduce((s, c) => s + (c.consistentChecks || 0), 0);
       const extractionWarnings = lastCheck?.rollup?.extractionWarnings || [];
+      const coverageWarning = currentState.coverage_warning || lastCheck?.coverage_warning || lastCheck?.rollup?.coverage_warning || null;
       const sampleAlerts = lastCheck?.rollup?.sampleAlerts || [];
       const totalIssues = totalFindings + sampleAlerts.length;
       const zeroAutoCoverage = Boolean(lastCheck && totalIssues === 0 && totalConsistent === 0);
@@ -1231,10 +1478,34 @@
 
       document.getElementById("summary-strip").innerHTML = `
         <span><strong class="${summary.verified === summary.totalChapters ? "ok" : ""}">${summary.verified}/${summary.totalChapters}</strong> Verified</span>
-        <span><strong class="${totalIssues > 0 ? "bad" : (zeroAutoCoverage || extractionWarnings.length > 0) ? "warn" : "ok"}">${lastCheck ? totalIssues : "—"}</strong> Flags${lastCheck && totalIssues === 0 ? (totalConsistent > 0 ? ` (${totalConsistent} checks passed)` : " (0 checks ran)") : ""}</span>
+        <span><strong class="${totalIssues > 0 ? "bad" : (zeroAutoCoverage || extractionWarnings.length > 0 || coverageWarning) ? "warn" : "ok"}">${lastCheck ? totalIssues : "—"}</strong> Flags${lastCheck && totalIssues === 0 ? (totalConsistent > 0 ? ` (${totalConsistent} checks passed)` : " (0 checks ran)") : ""}</span>
         <span><strong class="${totalStale > 0 ? "bad" : "ok"}">${totalStale}</strong> Outdated</span>
         <span><strong class="${summary.openDisagreements > 0 ? "warn" : "ok"}">${summary.openDisagreements}</strong> Needs Review</span>
       `;
+
+      const covBanner = document.getElementById("coverage-warning-banner");
+      if (covBanner) {
+        if (coverageWarning && coverageWarning.message) {
+          const secList = Array.isArray(coverageWarning.skippedSections) && coverageWarning.skippedSections.length > 0
+            ? coverageWarning.skippedSections
+                .slice(0, 4)
+                .map((s) => `${s.title} (pp. ${s.startPage}–${s.endPage})`)
+                .join(", ")
+            : "";
+          covBanner.classList.add("visible");
+          covBanner.innerHTML = `
+            <div class="coverage-warning-head">
+              <strong>Incomplete Scan Coverage</strong>
+              <span class="pill medium">${esc(coverageWarning.skippedPct)}% of pages skipped</span>
+            </div>
+            <div>${esc(coverageWarning.message)}</div>
+            ${secList ? `<div class="coverage-warning-sections"><strong>Skipped sections:</strong> ${esc(secList)}</div>` : ""}
+          `;
+        } else {
+          covBanner.classList.remove("visible");
+          covBanner.innerHTML = "";
+        }
+      }
 
       document.getElementById("cnt-chapters").textContent = String(chapters.length);
       const sb = document.getElementById("cnt-stale");
@@ -1396,11 +1667,32 @@
         }
       }
 
+      pageInspectorPayloads = [];
       const aiUpdatedIds = new Set(aiHist.flatMap((h) => (Array.isArray(h.disagreements) ? h.disagreements : [])));
       const dis = manifest.disagreements || [];
       document.getElementById("disagreements-body").innerHTML = dis.length
         ? dis.map((d) => {
             const hasImg = Boolean(d.evidence_image);
+            const pageTarget = resolvePrintedPageTarget({
+              chapterId: d.chapter,
+              source: d.source_file || "",
+              page: d.page,
+              texts: [d.exhibit, d.evidence_caption, d.reported],
+            });
+            const inspectBtn = pageTarget
+              ? (() => {
+                  const idx = registerPageInspectorPayload({
+                    file: pageTarget.file,
+                    page: pageTarget.page,
+                    title: d.exhibit || d.id,
+                    kind: "disagreement",
+                    reported: d.reported,
+                    computed: d.computed,
+                    resolution: d.resolution,
+                  });
+                  return `<button class="btn secondary small" type="button" onclick="openPrintedPageInspectorById(${idx})">Inspect Printed Page</button>`;
+                })()
+              : "";
             const hypHtml = (d.hypotheses || []).map((h, i) => {
               const isOurs = String(h.side || "").toLowerCase() === "ours";
               return `
@@ -1426,6 +1718,7 @@
                     ${fmtSourcePill(d, aiUpdatedIds)}
                   </div>
                   <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    ${inspectBtn}
                     ${submitBtn}
                     <select onchange="updateDisagreement('${esc(d.id)}', this.value)">
                       ${["open", "explained", "fixed_in_prose", "fixed_in_code", "deferred"]
@@ -1458,7 +1751,28 @@
       const alerts = sampleAlerts.map((a) => ({ chapterId: a.chapterId, severity: a.severity, detector: a.kind, label: a.label, excerpt: a.message }));
       const allFindings = [...findings, ...alerts];
       document.getElementById("findings-body").innerHTML = allFindings.length
-        ? allFindings.map((f) => `
+        ? allFindings.map((f) => {
+            const pageTarget = resolvePrintedPageTarget({
+              chapterId: f.chapterId,
+              source: f.source || "",
+              page: f.page,
+              texts: [f.label, f.excerpt],
+            });
+            const inspectFindingBtn = pageTarget
+              ? (() => {
+                  const idx = registerPageInspectorPayload({
+                    file: pageTarget.file,
+                    page: pageTarget.page,
+                    title: f.label || f.detector,
+                    kind: "finding",
+                    severity: f.severity,
+                    detector: f.detector,
+                    excerpt: f.excerpt || "",
+                  });
+                  return `<button class="btn secondary small" type="button" onclick="openPrintedPageInspectorById(${idx})">Inspect Printed Page</button>`;
+                })()
+              : "";
+            return `
             <tr>
               <td><code>${esc(f.chapterId)}</code></td>
               <td><span class="pill ${esc(String(f.severity || "medium").toLowerCase())}">${esc(f.severity)}</span></td>
@@ -1467,12 +1781,14 @@
               <td><code>${esc(String(f.excerpt || "").slice(0, 140))}</code></td>
               <td>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  ${inspectFindingBtn}
                   <button class="btn secondary small" onclick='prefillDisagreement(${JSON.stringify(f.chapterId)}, ${JSON.stringify(f.detector)}, ${JSON.stringify(f.label)}, ${JSON.stringify(f.excerpt || "")})'>Investigate</button>
                   ${hasValidDoi ? `<button class="btn ghost small" type="button" onclick='submitFindingToPubBug(${JSON.stringify(f)})'>Submit to PubBug ↗</button>` : ""}
                 </div>
               </td>
             </tr>
-          `).join("")
+          `;
+          }).join("")
         : `<tr><td colspan="6" class="meta">No automatic flags reported.</td></tr>`;
 
       const blockers = manifest.blockers || [];

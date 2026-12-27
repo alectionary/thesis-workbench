@@ -74,6 +74,9 @@ function printStatusTable(status) {
       ch.openDisagreements > 0 ? ` [${ch.openDisagreements} open disagreement(s)]` : "";
     console.log(`  ${badge}  ${ch.id.padEnd(18)}  ${ch.title}${staleNote}${disNote}`);
   }
+  if (status.coverage_warning?.message) {
+    console.log(`\nWarning — Incomplete scan coverage:\n  ${status.coverage_warning.message}`);
+  }
 }
 
 export async function runCli(argv, { adapter: injectedAdapter } = {}) {
@@ -141,6 +144,9 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
         for (const alert of report.rollup.sampleAlerts) {
           console.log(`  - ${alert.message}`);
         }
+      }
+      if (report.coverage_warning?.message) {
+        console.log(`\nWarning — Incomplete scan coverage:\n  ${report.coverage_warning.message}`);
       }
     }
     const hasIssues =

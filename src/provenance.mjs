@@ -303,3 +303,260 @@ export function computeProjectBindingCoverage(chapters = [], chapterRuns = []) {
     chapters: perChapter,
   };
 }
+
+export const SKIPPED_PAGES_WARNING_THRESHOLD = 0.4;
+
+function toPositiveInt(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : null;
+}
+
+function toNonNegativeNumber(val) {
+  if (val === null || val === undefined || val === "") return null;
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function extractSegmentSpan(seg) {
+  const ch = seg?.chapter && typeof seg.chapter === "object" ? seg.chapter : seg;
+  const startPage = toPositiveInt(ch?.startPage ?? ch?.pageStart ?? seg?.startPage ?? seg?.pageStart);
+  const endPage = toPositiveInt(ch?.endPage ?? ch?.pageEnd ?? seg?.endPage ?? seg?.pageEnd ?? startPage);
+  if (!startPage || !endPage) return null;
+  const lo = Math.min(startPage, endPage);
+  const hi = Math.max(startPage, endPage);
+  return {
+    id: String(ch?.id ?? seg?.id ?? ""),
+    title: String(ch?.title ?? seg?.title ?? ch?.id ?? ""),
+    kind: String(ch?.kind ?? seg?.kind ?? ""),
+    startPage: lo,
+    endPage: hi,
+    pageCount: hi - lo + 1,
+    skipped:
+      seg?.skipped === true ||
+      (seg?.skipped !== false && Boolean(ch?.skipProseAudit ?? seg?.skipProseAudit)),
+    explicitlyAudited: seg?.skipped === false,
+  };
+}
+
+/**
+ * Extract page-level scan coverage from a single PubBug dissertation audit report.
+ * Handles both explicit coverage fields (`skippedPages`, `totalPages`, `skippedPct`)
+ * and chapter segment ranges (`inventory.chapters` + `chapters`).
+ */
+export function extractAuditPageCoverage(report, { source = "" } = {}) {
+  if (!report || typeof report !== "object") {
+    return {
+      source: String(source || ""),
+      totalPages: 0,
+      skippedPages: 0,
+      auditedPages: 0,
+      skippedRatio: 0,
+      skippedPct: 0,
+      skippedSections: [],
+    };
+  }
+
+  const cov = report.coverage && typeof report.coverage === "object" ? report.coverage : {};
+  const totals = report.totals && typeof report.totals === "object" ? report.totals : {};
+
+  const explicitTotal = toNonNegativeNumber(
+    cov.totalPages ?? totals.totalPages ?? report.totalPages,
+  );
+  const explicitSkipped = toNonNegativeNumber(
+    cov.skippedPages ?? totals.skippedPages ?? report.skippedPages,
+  );
+  const explicitPct = toNonNegativeNumber(
+    cov.skippedPct ?? totals.skippedPct ?? report.skippedPct,
+  );
+
+  // Merge full inventory chapter segments with audit chapter results (report.chapters may be filtered by --chapters)
+  const segById = new Map();
+  const anonymousSegs = [];
+  for (const rawSeg of Array.isArray(report.inventory?.chapters) ? report.inventory.chapters : []) {
+    const span = extractSegmentSpan(rawSeg);
+    if (!span) continue;
+    if (span.id) segById.set(span.id, span);
+    else anonymousSegs.push(span);
+  }
+  for (const rawSeg of Array.isArray(report.chapters) ? report.chapters : []) {
+    const span = extractSegmentSpan(rawSeg);
+    if (!span) continue;
+    if (span.id && segById.has(span.id)) {
+      const prev = segById.get(span.id);
+      segById.set(span.id, {
+        ...prev,
+        ...span,
+        skipped: span.explicitlyAudited ? false : span.skipped,
+      });
+    } else if (span.id) {
+      segById.set(span.id, span);
+    } else {
+      anonymousSegs.push(span);
+    }
+  }
+
+  const allSegments = [...segById.values(), ...anonymousSegs];
+  const auditedPageSet = new Set();
+  const skippedPageSet = new Set();
+  const skippedSections = [];
+  let maxSegPage = 0;
+
+  for (const seg of allSegments) {
+    if (seg.endPage > maxSegPage) maxSegPage = seg.endPage;
+    if (seg.skipped) {
+      for (let p = seg.startPage; p <= seg.endPage; p++) skippedPageSet.add(p);
+      skippedSections.push({
+        id: seg.id,
+        title: seg.title || seg.id || "Skipped section",
+        startPage: seg.startPage,
+        endPage: seg.endPage,
+        pageCount: seg.pageCount,
+      });
+    } else {
+      for (let p = seg.startPage; p <= seg.endPage; p++) auditedPageSet.add(p);
+    }
+  }
+  for (const p of auditedPageSet) {
+    skippedPageSet.delete(p);
+  }
+
+  const fallbackTotal = toNonNegativeNumber(
+    report.pageCount ?? report.inventory?.pageCount ?? (maxSegPage > 0 ? maxSegPage : 0),
+  );
+  const totalPages = Math.round(explicitTotal && explicitTotal > 0 ? explicitTotal : fallbackTotal || 0);
+
+  let skippedPages = 0;
+  let skippedRatio = 0;
+  let skippedPct = 0;
+
+  if (totalPages > 0 && explicitSkipped !== null) {
+    skippedPages = Math.min(totalPages, Math.round(explicitSkipped));
+    skippedRatio = skippedPages / totalPages;
+    skippedPct = explicitPct !== null ? explicitPct : Math.round(skippedRatio * 1000) / 10;
+  } else if (totalPages > 0 && explicitPct !== null) {
+    skippedRatio = explicitPct / 100;
+    skippedPages = Math.min(totalPages, Math.round(totalPages * skippedRatio));
+    skippedPct = explicitPct;
+  } else if (totalPages > 0 && skippedPageSet.size > 0) {
+    skippedPages = Math.min(totalPages, skippedPageSet.size);
+    skippedRatio = skippedPages / totalPages;
+    skippedPct = Math.round(skippedRatio * 1000) / 10;
+  } else if (explicitPct !== null) {
+    skippedRatio = explicitPct / 100;
+    skippedPct = explicitPct;
+  }
+
+  return {
+    source: String(source || ""),
+    totalPages,
+    skippedPages,
+    auditedPages: totalPages > 0 ? Math.max(0, totalPages - skippedPages) : 0,
+    skippedRatio,
+    skippedPct,
+    skippedSections,
+  };
+}
+
+/**
+ * Aggregate page coverage across one or more audited source documents (deduplicated by source path).
+ */
+export function aggregatePageCoverage(entries = []) {
+  const bySource = new Map();
+  let anonIdx = 0;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!entry || typeof entry !== "object") continue;
+    const key = entry.source ? String(entry.source) : `__src_${anonIdx++}`;
+    const existing = bySource.get(key);
+    if (!existing || (entry.totalPages || 0) > (existing.totalPages || 0) || (entry.skippedPct || 0) > (existing.skippedPct || 0)) {
+      bySource.set(key, entry);
+    }
+  }
+
+  let totalPages = 0;
+  let skippedPages = 0;
+  let maxPctOnly = null;
+  const sources = [];
+  const skippedSections = [];
+
+  for (const item of bySource.values()) {
+    const tp = toNonNegativeNumber(item.totalPages) || 0;
+    const sp = toNonNegativeNumber(item.skippedPages) || 0;
+    const pct = toNonNegativeNumber(item.skippedPct);
+    if (tp > 0) {
+      totalPages += Math.round(tp);
+      skippedPages += Math.min(Math.round(tp), Math.round(sp));
+      if (item.source) sources.push(item.source);
+    } else if (pct !== null && pct > 0) {
+      maxPctOnly = maxPctOnly === null ? pct : Math.max(maxPctOnly, pct);
+      if (item.source) sources.push(item.source);
+    }
+    if (Array.isArray(item.skippedSections)) {
+      for (const sec of item.skippedSections) skippedSections.push(sec);
+    }
+  }
+
+  const skippedRatio =
+    totalPages > 0
+      ? skippedPages / totalPages
+      : maxPctOnly !== null
+        ? maxPctOnly / 100
+        : 0;
+  const skippedPct =
+    totalPages > 0
+      ? Math.round(skippedRatio * 1000) / 10
+      : maxPctOnly !== null
+        ? maxPctOnly
+        : 0;
+
+  return {
+    totalPages,
+    skippedPages,
+    auditedPages: totalPages > 0 ? Math.max(0, totalPages - skippedPages) : 0,
+    skippedRatio,
+    skippedPct,
+    sources,
+    skippedSections,
+  };
+}
+
+/**
+ * Emit a structured plain-English warning whenever skipped pages exceed the threshold (>40% by default).
+ */
+export function buildCoverageWarning(coverage, { threshold = SKIPPED_PAGES_WARNING_THRESHOLD } = {}) {
+  if (!coverage || typeof coverage !== "object") return null;
+  const totalPages = toNonNegativeNumber(coverage.totalPages) || 0;
+  const skippedPages = toNonNegativeNumber(coverage.skippedPages) || 0;
+  const explicitPct = toNonNegativeNumber(coverage.skippedPct);
+
+  const ratio =
+    totalPages > 0
+      ? Math.min(1, skippedPages / totalPages)
+      : explicitPct !== null
+        ? explicitPct / 100
+        : 0;
+
+  const thresholdPct = Math.round(threshold * 100);
+  const triggered =
+    totalPages > 0
+      ? skippedPages / totalPages > threshold
+      : explicitPct !== null && explicitPct > thresholdPct;
+
+  if (!triggered) return null;
+
+  const displayPct = Math.round(ratio * 100);
+  const pageDetail =
+    totalPages > 0 ? ` (${Math.round(skippedPages)} of ${Math.round(totalPages)} pages)` : "";
+  const message = `${displayPct}% of pages${pageDetail} were skipped during automated checks (often because a manuscript-style thesis has a References section after Chapter 1). Later chapters were not scanned yet.`;
+
+  return {
+    code: "high_skipped_pages",
+    severity: "HIGH",
+    skippedPages: Math.round(skippedPages),
+    totalPages: Math.round(totalPages),
+    skippedPct: displayPct,
+    thresholdPct,
+    sources: Array.isArray(coverage.sources) ? coverage.sources : coverage.source ? [coverage.source] : [],
+    skippedSections: Array.isArray(coverage.skippedSections) ? coverage.skippedSections : [],
+    message,
+  };
+}

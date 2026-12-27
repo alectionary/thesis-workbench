@@ -56,6 +56,13 @@ test("ui/index.html inline script compiles cleanly and every UI /api/* call matc
       `Server implements ${srvPath}, which is missing from tests/helpers/workbench-driver.mjs ROUTES`,
     );
   }
+
+  // 3. UI contains coverage warning banner & one-click Inspect Printed Page lightbox hooks
+  assert.ok(html.includes('id="coverage-warning-banner"'), "ui/index.html missing coverage-warning-banner element");
+  assert.ok(html.includes("Incomplete Scan Coverage"), "ui/index.html missing plain-English skipped-pages banner copy");
+  assert.ok(html.includes("Inspect Printed Page"), "ui/index.html missing Inspect Printed Page button label");
+  assert.ok(html.includes("openPrintedPageInspector"), "ui/index.html missing openPrintedPageInspector modal handler");
+  assert.ok(html.includes("/api/page-preview"), "ui/index.html missing /api/page-preview endpoint hook");
 });
 
 test("site/index.html inline script compiles cleanly and all referenced local images, docs, and raw installer paths exist", () => {

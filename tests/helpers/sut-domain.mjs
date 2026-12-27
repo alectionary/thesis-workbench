@@ -35,9 +35,13 @@ export {
   scanScriptPreflight,
 } from "../../src/preflight.mjs";
 export {
+  aggregatePageCoverage,
+  buildCoverageWarning,
   computeChapterBindingCoverage,
   computeProjectBindingCoverage,
+  extractAuditPageCoverage,
   normalizeExhibitLabel,
+  SKIPPED_PAGES_WARNING_THRESHOLD,
 } from "../../src/provenance.mjs";
 export {
   buildPubBugHandoff,
