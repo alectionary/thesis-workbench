@@ -1,0 +1,218 @@
+schema_version: 1
+mode: external_replication
+title: "Okusipe (2026) — Assessment of UK Universities' Biodiversity Action Plans (Surrey)"
+author: Obafemi McArthur Okusipe (2026)
+doi: 10.15126/thesis.902434
+root_document: ""
+engine:
+  pubbug_bin: auto
+  allow_network: false
+chapters:
+  - id: ch4-bap-results
+    title: "Chapter 4: UK Universities' Biodiversity Action Plans Results"
+    status: verified
+    sources: [chapters/ch4-bap-results.md]
+    supplements:
+      - outputs/anova_checks.csv
+      - outputs/correlation_checks.csv
+      - outputs/excel_audit.csv
+    checks: [inventory, audit, verify]
+    bindings:
+      - exhibit: "Chapter 4 ANOVA Significance Audit (pp. 171, 191, 206)"
+        output_files: [outputs/anova_checks.csv]
+        pinned_output_sha256: 4897dc9a9984b509aa1488d2e6d19e6dbb7d2b57d2ba999ebf7330aff8f6f5f1
+      - exhibit: Chapter 4 Pearson Correlation p-Value Audit (9 Pairs)
+        output_files: [outputs/correlation_checks.csv]
+        pinned_output_sha256: 2e5e128bf9bc825fd1e6bf62b36ff1b5f3f217577a5eb4494ce9e00619747bf1
+      - exhibit: "Excel Range, One-Tailed t-Test & Table 4.4 Audit"
+        output_files: [outputs/excel_audit.csv]
+        pinned_output_sha256: 2700e7da420f91b893c505c6015026f8d820825cd792977c74f99b7c0dfc91db
+    lean_dirs: []
+    verified_at: "2026-12-27T00:45:52.703Z"
+    verified_source_sha256: 0e8bbc0bf752d0e446a95c17e6b9121b0281b23d2311a1a60ce9f881de560808
+  - id: app4-excel-outputs
+    title: "Appendix 4: Excel Analysis ToolPak Tables (4.3–4.20)"
+    status: verified
+    sources: [chapters/app4-excel-outputs.md]
+    supplements: [outputs/excel_audit.csv]
+    checks: [inventory, audit]
+    bindings:
+      - exhibit: "Appendix 4.10 & 4.20 Excel Output Reproduction"
+        output_files: [outputs/excel_audit.csv]
+        pinned_output_sha256: 2700e7da420f91b893c505c6015026f8d820825cd792977c74f99b7c0dfc91db
+    lean_dirs: []
+    verified_at: "2026-12-27T00:45:52.967Z"
+    verified_source_sha256: 69364aee8f4c54ac2338568f16a22d169f6968f62315142fca0659c110d21818
+  - id: ch5-interviews
+    title: "Section 4.4: Semi-Structured Expert Interviews (Out of Scope)"
+    status: ready
+    sources: [chapters/ch5-interviews.md]
+    supplements: []
+    checks: [inventory]
+    bindings: []
+    lean_dirs: []
+jobs:
+  - id: verify-okusipe-py
+    chapter: ch4-bap-results
+    runtime: local_shell
+    command: [python3, scripts/verify_okusipe_checks.py]
+    inputs: [scripts/verify_okusipe_checks.py]
+    outputs:
+      - outputs/anova_checks.csv
+      - outputs/correlation_checks.csv
+      - outputs/excel_audit.csv
+    design_count: 15
+    run_count: 15
+    seeds_detected: false
+    last_run_at: "2026-12-27T00:45:52.486Z"
+    last_exit_code: 0
+    last_inputs_sha256: 1ea2fb668b027ad07d2f0493f27efdac8903ea2c8c55cad7714af1c8d1e616ad
+    last_command_sha256: 007de4d203b226f0581c6f3b1d61f0ab99e5a8c40cc40c439f1c8fb24aa7ffda
+    last_rehearsal:
+      deterministic: true
+      rehearsed_at: "2026-12-27T00:44:56.958Z"
+      diff_files: []
+invariants:
+  expected_samples:
+    - label: UK public universities survey respondents
+      n: 69
+      chapters: [ch4-bap-results, app4-excel-outputs]
+  allow_partial_chapters: false
+blockers:
+  - id: blk-excel-to-python
+    chapter: ch4-bap-results
+    kind: engine_fallback
+    source_path: Microsoft Excel Analysis ToolPak outputs printed in Appendix 4 (pp. 351–367)
+    fallback: Zero-dependency Python standard-library verification script (scripts/verify_okusipe_checks.py)
+    sufficient_statistics:
+      found: true
+      what: "Printed raw category counts, Excel ANOVA/Paired t-Test summary tables, and reported test statistics in Chapter 4 & Appendix 4"
+      sufficient: true
+      why: "Exact counts and printed F/t/r/df values are mathematically sufficient to recompute every exact p-value, reproduce the Appendix 4.10 Total-row ANOVA bug to 4 decimals, and verify Table 4.4 row sums."
+    decision:
+      by: ai-harness
+      date: 2026-12-26
+      summary: "Recompute all ANOVA, correlation, one-tailed t-test, and Excel range-selection checks deterministically in Python from printed Appendix 4 tables."
+  - id: blk-ch5-qualitative
+    chapter: ch5-interviews
+    kind: out_of_scope
+    source_path: Semi-structured expert interview transcripts (Section 4.4)
+    fallback: Explicitly documented as out-of-scope qualitative phase
+    sufficient_statistics:
+      found: false
+      what: ""
+      sufficient: false
+      why: Qualitative interview coding is non-statistical thematic analysis with no quantitative summary tables to recompute.
+    decision:
+      by: ai-harness
+      date: 2026-12-26
+      summary: Retain Section 4.4 expert interviews explicitly in the chapter ledger as out-of-scope rather than silently omitting them.
+disagreements:
+  - id: dis-onetail-t-explained
+    chapter: ch4-bap-results
+    exhibit: "Pre- vs. post-2024 drivers one-tailed t-test (Chapter 4, p. 195)"
+    reported: "One-tail t-test: t(10) = -1.88, p < 0.05 (statistically significant)"
+    computed: "Two-tailed p = 0.0895 (> 0.05); one-tailed p = 0.0448 (< 0.05)"
+    source_detector: "job:verify-okusipe-py"
+    status: explained
+    hypotheses:
+      - side: ours
+        statement: "Default two-tailed test checking flags t(10) = -1.88, p < 0.05 because the two-tailed p-value is 0.0895, whereas the paragraph explicitly specifies a one-tailed t-test."
+        tested: true
+        outcome: "Confirmed on p. 195 (evidence/p195_onetail_t.png): prose explicitly states 'a one tail t-test', and exact one-tailed p = 0.0448 < 0.05 matches p < 0.05."
+      - side: draft
+        statement: Significance reporting error on p. 195 drivers t-test.
+        tested: true
+        outcome: Refuted once the explicit one-tailed specification in the text is accounted for.
+    resolution: Explained by explicit one-tailed t-test specification in prose (one-tailed p = 0.0448 < 0.05); not a significance error.
+    evidence_image: evidence/p195_onetail_t.png
+    evidence_caption: "Okusipe (2026), Ch. 4, p. 195 — Prose explicitly specifies 'a one tail t-test ... t(10) = -1.88, p < 0.05' (one-tailed p = 0.0448)"
+  - id: dis-climate-anova-reversed
+    chapter: ch4-bap-results
+    exhibit: "Climate-action agreement ANOVA & percentage denominator (Ch. 4, p. 206 vs. App. 4.20)"
+    reported: "Statistically insignificant difference: F(2, 18) = [19.92], p > 0.05; 9 (17.31%) agreed"
+    computed: "Exact F(2, 18) = 19.92327 yields p = 2.73e-05 (p < 0.001, highly significant); 9 / 73 Agree = 12.33% (17.31% = 9 / 52 Neutral)"
+    source_detector: "job:verify-okusipe-py"
+    status: open
+    hypotheses:
+      - side: ours
+        statement: "Could a different df pair or alternative ANOVA model yield p > 0.05 for F = 19.92?"
+        tested: true
+        outcome: "Refuted: Appendix 4.20 (p. 367) itself prints F = 19.92327, P-value = 2.73E-05, F crit = 3.554557, proving the text misread scientific notation 2.73E-05 as > 0.05."
+      - side: draft
+        statement: "Conclusion-reversing misreading of Excel's P-value = 2.73E-05 as p > 0.05, paired with dividing 9 by Neutral sum (52) instead of Agree sum (73)."
+        tested: true
+        outcome: Confirmed verbatim across evidence/p206_anova_climate.png and evidence/app420_anova.png.
+    resolution: "Open critical discrepancy: reverses a highly significant ANOVA (p = 2.73e-05) into an 'insignificant' claim and prints wrong percentage denominator (17.31% vs 12.33%)."
+    evidence_image: evidence/p206_anova_climate.png
+    evidence_caption: "Okusipe (2026), Ch. 4, p. 206 — Prose claims 'statistically insignificant ... (F(2, 18) = [19.92], p > 0.05)' despite Appendix 4.20 P-value = 2.73E-05"
+  - id: dis-quality-anova-reversed
+    chapter: ch4-bap-results
+    exhibit: "BAP quality-score ANOVA significance reversal (Ch. 4, p. 171 vs. App. 4.3)"
+    reported: "No statistically significant difference: F(2, 84) = [3.21], p = 0.05"
+    computed: "Exact F(2, 84) = 3.214691 yields p = 0.045157 < 0.05 (even rounded F = 3.21 gives p = 0.04535 < 0.05)"
+    source_detector: "job:verify-okusipe-py"
+    status: open
+    hypotheses:
+      - side: ours
+        statement: "Does rounding F = 3.214691 to 3.21 push p above 0.05?"
+        tested: true
+        outcome: "Refuted: both exact F = 3.214691 (p = 0.04516) and rounded F = 3.21 (p = 0.04535) are strictly below 0.05."
+      - side: draft
+        statement: "Rounding Appendix 4.3's P-value = 0.045157 to two decimals (0.05) caused the prose to reverse a significant ANOVA into 'no significant difference'."
+        tested: true
+        outcome: Confirmed directly in evidence/p171_anova_quality.png and Appendix 4.3 (F crit = 3.105157).
+    resolution: "Open critical discrepancy: rounding 0.0452 to 0.05 inverted the ANOVA significance conclusion."
+    evidence_image: evidence/p171_anova_quality.png
+    evidence_caption: "Okusipe (2026), Ch. 4, p. 171 — Prose concludes 'no significant difference' for F(2, 84) = [3.21], p = 0.05 (Appendix 4.3 exact p = 0.045157)"
+  - id: dis-correlations-reversed
+    chapter: ch4-bap-results
+    exhibit: Pearson correlation p-value reversals across Chapter 4 (pp. 171–205)
+    reported: "r(9) = .28, p = .011 (sig); r(9) = -.49, p = .041 (sig); r(9) = .55, p = .05 (sig, pp. 192 & 194); r(4) = 0.07, p < .05 (insig)"
+    computed: "Exact two-tailed p-values: r(9)=.28 -> p=0.4043 (NS); r(9)=-.49 -> p=0.1260 (NS); r(9)=.55 -> p=0.0796 (NS); r(4)=.07 -> p=0.8952 (NS)"
+    source_detector: statcheck
+    status: open
+    hypotheses:
+      - side: ours
+        statement: "Could one-tailed p-values or an alternative df explain p = .011 for r(9) = .28 and p = .041 for r(9) = -.49?"
+        tested: true
+        outcome: "Refuted: even one-tailed p-values are 0.2022 and 0.0630 (both > 0.05), and Excel's Correlation tool does not output p-values."
+      - side: draft
+        statement: "Systematic misreporting of Pearson correlation p-values across Chapter 4 reversing multiple non-significant correlations into significant claims (and bypassing App. 4.12's true r = 0.737)."
+        tested: true
+        outcome: Confirmed across 9 reported correlations in outputs/correlation_checks.csv and evidence/p177_correlations.png.
+    resolution: "Open critical discrepancy: 9 impossible correlation p-values across Chapter 4, including multiple significance reversals."
+    evidence_image: evidence/p177_correlations.png
+    evidence_caption: "Okusipe (2026), Ch. 4, p. 177 — Claims r(9) = .28, p = .011 and r(9) = -.49, p = .041 are statistically significant (exact p = 0.404 and 0.126)"
+  - id: dis-excel-total-row-bug
+    chapter: app4-excel-outputs
+    exhibit: Appendix 4.10 Excel ANOVA includes Total row as 11th data point (p. 357)
+    reported: "Excel Single-Factor ANOVA: Count = 11, Sum = 178 & 220, Variance = 593.96 & 897.8, F(1, 20) = 0.1075, p = 0.7464"
+    computed: "Clean 10-item ANOVA (excluding Total row 89 & 110): Count = 10, Sum = 89 & 110, Variance = 11.88 & 7.56, F(1, 18) = 2.2683, p = 0.1493"
+    source_detector: ai-helper
+    status: open
+    hypotheses:
+      - side: ours
+        statement: "Was there genuinely an 11th motivating factor omitted from the Paired t-Test table?"
+        tested: true
+        outcome: "Refuted: 178 = 2 × 89 and 220 = 2 × 110 exactly, and appending (89, 110) to the 10 counts reproduces Variance = 593.96 / 897.80 and F(1, 20) = 0.1075 to 4 decimal places."
+      - side: draft
+        statement: "Excel range-selection error accidentally dragged the Total row (89, 110) into Single-Factor ANOVA (and similarly, checking 'Labels' in App. 4.14 dropped row 1 of 13 barriers)."
+        tested: true
+        outcome: "Confirmed visually in evidence/app410_total_row.png: Paired t-Test directly above shows Observations = 10, Variance = 11.878 / 7.556 while ANOVA below shows Count = 11, Sum = 178 / 220."
+    resolution: "Open high discrepancy: Excel range-selection error inflated within-group variance ~50x and collapsed F from 2.27 to 0.1075."
+    evidence_image: evidence/app410_total_row.png
+    evidence_caption: "Okusipe (2026), App. 4.10, p. 357 — Paired t-Test uses Observations = 10 (top right), while ANOVA below includes Total row (89, 110) giving Count = 11, Sum = 178 & 220"
+ai_history:
+  - applied_at: "2026-12-26T23:57:05.000Z"
+    backend: Google Antigravity (Gemini)
+    summary: "Audited Okusipe (2026) Chapter 4 and Appendix 4 Excel screenshots; verified 9 correlation p-values and 3 ANOVAs in Python, resolved the p. 195 one-tailed t-test flag as Explained, and uncovered the Appendix 4.10 Excel Total-row range bug (Count = 11, Sum = 178 & 220) and two reversed ANOVA significance conclusions."
+    files_written: 1
+    files: [scripts/verify_okusipe_checks.py]
+    disagreements:
+      - dis-onetail-t-explained
+      - dis-climate-anova-reversed
+      - dis-quality-anova-reversed
+      - dis-correlations-reversed
+      - dis-excel-total-row-bug
+    downgraded_count: 0

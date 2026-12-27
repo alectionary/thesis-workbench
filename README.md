@@ -5,7 +5,7 @@ Verify every chapter of your dissertation in one place. Check statistics, tables
 ![Thesis Workbench Chapters Board](docs/images/01-chapters.svg)
 
 > **Guides & Walkthroughs:**
-> - [**Explore an Example Dissertation: Full Psychometrics Walkthrough**](docs/abbott-2010-walkthrough.md)
+> - [**Explore an Example Dissertation: Full Okusipe (2026) Walkthrough**](docs/okusipe-2026-walkthrough.md)
 > - [In-Progress Draft Walkthrough](docs/walkthrough.md)
 > - [Related Open-Source Projects](docs/peer-projects.md)
 
@@ -31,7 +31,7 @@ Double-click **Thesis Workbench** on Mac or Windows to open the Start Screen:
 
 1. **Drop any dissertation file** — drag in a `.pdf`, Word `.docx`, LaTeX `.tex`, or Markdown chapter to run automatic statistical, table, and sample-size checks right on your computer.
 2. **Paste a public PDF link** — fetch a public dissertation PDF once and inspect it locally.
-3. **Explore an Example Dissertation** — click once to walk through a real psychometric dissertation with 9 factor models, CSV previews, dissertation page screenshots, and side-by-side verification notes.
+3. **Explore an Example Dissertation** — click once to walk through a real UK climate-policy dissertation (Okusipe, 2026) with reversed ANOVA and correlation checks, CSV previews, dissertation page screenshots, and side-by-side verification notes.
 4. **Run with AI in one click** — connect the AI assistant already installed on your computer (Google Antigravity / Gemini, Gemini CLI, Claude Code, Codex, GrokBuild, or OpenCode) — or copy a prompt into any open AI chat — to inspect tables, draft R/Python verification scripts, investigate discrepancies, and update your report automatically.
 5. **Export a Verification Report** — download a clean Markdown report, open a **Printable Certificate**, or export standard `codecheck.yml` and Replication README files for anyone reviewing your work.
 
@@ -42,8 +42,8 @@ Double-click **Thesis Workbench** on Mac or Windows to open the Start Screen:
 node bin/thesis-workbench.mjs app --open
 
 # Or open the bundled example dissertation directly
-node bin/thesis-workbench.mjs check --dir examples/abbott-2010
-node bin/thesis-workbench.mjs ui --dir examples/abbott-2010 --open
+node bin/thesis-workbench.mjs check --dir examples/okusipe-2026
+node bin/thesis-workbench.mjs ui --dir examples/okusipe-2026 --open
 ```
 
 Working directly inside a dissertation folder:

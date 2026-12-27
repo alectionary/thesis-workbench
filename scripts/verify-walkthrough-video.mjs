@@ -3,14 +3,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { V7_SHOTS } from "./build-walkthrough-v7.mjs";
+import { V8_SHOTS as ACTIVE_SHOTS } from "./build-walkthrough-v8.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const MEDIA_DIR = join(REPO_ROOT, "media", "abbott-2010-video");
-const V7_DIR = join(MEDIA_DIR, "v7");
-const QA_DIR = join(V7_DIR, "qa-frames");
-const FINAL_MP4 = join(MEDIA_DIR, "thesis-workbench-walkthrough-v7.mp4");
-const MANIFEST_PATH = join(V7_DIR, "timeline-manifest.json");
+const MEDIA_DIR = join(REPO_ROOT, "media", "okusipe-2026-video");
+const V8_DIR = join(MEDIA_DIR, "v8");
+const QA_DIR = join(V8_DIR, "qa-frames");
+const FINAL_MP4 = join(MEDIA_DIR, "thesis-workbench-walkthrough-v8.mp4");
+const MANIFEST_PATH = join(V8_DIR, "timeline-manifest.json");
 
 const FFMPEG = existsSync("/opt/homebrew/bin/ffmpeg") ? "/opt/homebrew/bin/ffmpeg" : "ffmpeg";
 const FFPROBE = existsSync("/opt/homebrew/bin/ffprobe") ? "/opt/homebrew/bin/ffprobe" : "ffprobe";
@@ -35,7 +35,7 @@ const FORBIDDEN_PATTERNS = [
 const errors = [];
 
 // 1. Audit every shot's narration, title, and callout text
-for (const shot of V7_SHOTS) {
+for (const shot of ACTIVE_SHOTS) {
   const texts = [
     shot.title,
     shot.narration,
@@ -63,9 +63,9 @@ for (const shot of V7_SHOTS) {
 }
 
 // 2. Audit rendered SVG frames (when present) for any forbidden text, ALL-CAPS pill, or AI avatar
-const FRAMES_DIR = join(V7_DIR, "frames");
+const FRAMES_DIR = join(V8_DIR, "frames");
 if (existsSync(FRAMES_DIR)) {
-  for (const shot of V7_SHOTS) {
+  for (const shot of ACTIVE_SHOTS) {
     const svgPath = join(FRAMES_DIR, `${shot.id}.svg`);
     if (!existsSync(svgPath)) continue;
     const svgText = readFileSync(svgPath, "utf8").replace(/data:image\/[^"]+/g, "");

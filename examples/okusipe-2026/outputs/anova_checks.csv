@@ -1,0 +1,4 @@
+test_id,page,df1,df2,F_printed,p_printed,p_exact,prose_claim,actual_result,conclusion_reversed
+App_4.20_Climate_Agreement,p. 206 / App. 4.20,2,18,19.9233,> 0.05,2.73e-05,Insignificant,Significant (p < 0.001),YES
+App_4.3_BAP_Quality,p. 171 / App. 4.3,2,84,3.2147,= 0.05,0.0452,Not significant,Significant (p = 0.045),YES
+App_4.10_Motivating_With_Total,p. 191 / App. 4.10,1,20,0.1075,0.7464,0.7464,Includes Total row (n=11),"Clean n=10: F(1,18)=2.27, p=0.1493",RANGE_BUG

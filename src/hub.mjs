@@ -75,9 +75,9 @@ export async function listHubProjects({
   if (examplesDir) {
     const resolvedExamples = resolve(examplesDir);
     await tryAdd(
-      join(resolvedExamples, "abbott-2010"),
+      join(resolvedExamples, "okusipe-2026"),
       "example",
-      "Sample psychometric dissertation · 9 factor models, page crops & interactive checks",
+      "Sample climate-policy dissertation · reversed ANOVAs, page crops & interactive checks",
       "Explore an Example Dissertation",
     );
     await tryAdd(
