@@ -30,7 +30,7 @@ Every spoken sentence and every on-screen callout card must pass all of these ru
 - Every specific number, column, row, badge, or screenshot mentioned in a shot's spoken narration **MUST**:
   1. Be **100% visible (not scrolled off-screen or clipped)** inside that shot's captured screenshot, AND
   2. Have an **explicit visual spotlight box tightly enclosing that exact number, column, row, or crop** during that exact shot — and **NOT** during an unrelated earlier shot!
-- Example: Never highlight a cropped dissertation page screenshot while the narration is comparing Mplus vs. R estimators; highlight the Mplus vs. R comparison in Shot A, then highlight the cropped dissertation screenshot in Shot B when the narration actually points to the screenshot.
+- Example: Never highlight a cropped dissertation page screenshot while the narration is explaining a one-tailed vs. two-tailed statistical check; highlight the numeric check in Shot A, then highlight the cropped dissertation screenshot in Shot B when the narration actually points to the screenshot.
 
 ## 3. Natural Browser Feel (Animated Cursor & Clicks)
 
@@ -55,7 +55,7 @@ Every spoken sentence and every on-screen callout card must pass all of these ru
    - 1-to-1 shot-to-audio mapping (no multi-step guessed weight splits).
    - Edge-to-edge timeline (`x=0..1920`) with exact proportional chapter ticks.
    - `ffprobe` stream health (1920×1080 H.264 30fps, 48 kHz AAC stereo, embedded `mov_text` English subtitles, audio/video duration delta `< 0.25s`).
-   - Extracts **1 PNG frame directly from the final encoded `.mp4` at the exact midpoint of every shot** into `media/abbott-2010-video/v7/qa-frames/`.
+   - Extracts **1 PNG frame directly from the final encoded `.mp4` at the exact midpoint of every shot** into `media/okusipe-2026-video/v8/qa-frames/`.
 2. **Visually inspect EVERY extracted `.mp4` frame side-by-side against that shot's exact spoken narration.** Confirm:
    - Every spoken number/element is visible, unclipped, and highlighted in that exact frame.
    - Zero text overlaps from spotlight pills.

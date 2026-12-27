@@ -1538,7 +1538,7 @@
             <div class="actions">
               <button class="btn secondary small" onclick="checkChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Check</button>
               <button class="btn small" onclick="verifyChapter('${esc(ch.id)}')" ${ch.status === "planned" ? "disabled" : ""}>Mark Verified</button>
-              ${ch.sources.length ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(ch.sources[0])}, ${JSON.stringify(ch.title)})'>Preview</button>` : ""}
+              ${ch.sources.length ? `<button class="btn secondary small" onclick="previewFile(${esc(JSON.stringify(ch.sources[0]))}, ${esc(JSON.stringify(ch.title))})">Preview</button>` : ""}
             </div>
           </div>
         `;
@@ -1591,7 +1591,7 @@
               <td><span class="pill ${esc(b.state)}">${esc(fmtBindingState(b.state))}</span></td>
               <td>${b.output_files.map((f) => `<code>${esc(f)}</code>`).join(", ")}</td>
               <td class="meta"><code>${esc(b.current_output_sha256 ? b.current_output_sha256.slice(0, 8) : "not generated")}</code></td>
-              <td>${b.output_files.map((f) => `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(f)}, ${JSON.stringify(b.exhibit)})'>Preview</button>`).join(" ")}</td>
+              <td>${b.output_files.map((f) => `<button class="btn secondary small" onclick="previewFile(${esc(JSON.stringify(f))}, ${esc(JSON.stringify(b.exhibit))})">Preview</button>`).join(" ")}</td>
             </tr>
           `).join("")
         : `<tr><td colspan="6" class="meta">No data files linked yet.</td></tr>`;
@@ -1614,8 +1614,8 @@
                 <td><code>${esc(cmd)}</code></td>
                 <td class="meta">${j.last_run_at ? `${esc(j.last_run_at.slice(0, 10))} (${j.last_exit_code === 0 ? "OK" : `exit ${esc(j.last_exit_code)}`})` : "Not run yet"}${detPill}</td>
                 <td style="white-space:nowrap;">
-                  ${scriptFile ? `<button class="btn secondary small" onclick='previewFile(${JSON.stringify(scriptFile)}, ${JSON.stringify(j.id)})'>Preview</button> ` : ""}
-                  ${cmd ? `<button class="btn secondary small" onclick='runApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Run</button> <button class="btn secondary small" onclick='rehearseApprovedJob(${JSON.stringify(j.id)}, ${JSON.stringify(cmd)})'>Check Repeatability</button>` : ""}
+                  ${scriptFile ? `<button class="btn secondary small" onclick="previewFile(${esc(JSON.stringify(scriptFile))}, ${esc(JSON.stringify(j.id))})">Preview</button> ` : ""}
+                  ${cmd ? `<button class="btn secondary small" onclick="runApprovedJob(${esc(JSON.stringify(j.id))}, ${esc(JSON.stringify(cmd))})">Run</button> <button class="btn secondary small" onclick="rehearseApprovedJob(${esc(JSON.stringify(j.id))}, ${esc(JSON.stringify(cmd))})">Check Repeatability</button>` : ""}
                 </td>
               </tr>
             `;
@@ -1737,7 +1737,7 @@
                   </div>
                   ${hasImg ? `
                     <div class="evidence-box">
-                      <img src="/api/asset?path=${encodeURIComponent(d.evidence_image)}" alt="${esc(d.evidence_caption || d.exhibit)}" onclick='openImageZoom(${JSON.stringify(d.evidence_image)}, ${JSON.stringify(d.evidence_caption || d.exhibit)})' />
+                      <img src="/api/asset?path=${encodeURIComponent(d.evidence_image)}" alt="${esc(d.evidence_caption || d.exhibit)}" onclick="openImageZoom(${esc(JSON.stringify(d.evidence_image))}, ${esc(JSON.stringify(d.evidence_caption || d.exhibit))})" />
                       <div class="meta" style="text-align:left;">${esc(d.evidence_caption || d.evidence_image)}</div>
                     </div>
                   ` : ""}
@@ -1801,7 +1801,7 @@
               <td>${esc(b.source_path || b.reason || "—")}${b.fallback ? ` → <strong>${esc(b.fallback)}</strong>` : ""}</td>
               <td>
                 ${b.sufficient_statistics?.found ? esc(b.sufficient_statistics.what || "Yes") : "—"}
-                ${b.evidence_image ? `<div style="margin-top:6px;"><button class="btn secondary small" onclick='openImageZoom(${JSON.stringify(b.evidence_image)}, ${JSON.stringify(b.evidence_caption || b.id)})'>View Page Crop</button></div>` : ""}
+                ${b.evidence_image ? `<div style="margin-top:6px;"><button class="btn secondary small" onclick="openImageZoom(${esc(JSON.stringify(b.evidence_image))}, ${esc(JSON.stringify(b.evidence_caption || b.id))})">View Page Crop</button></div>` : ""}
               </td>
               <td>${esc(b.decision?.summary || "—")}</td>
             </tr>

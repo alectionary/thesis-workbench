@@ -1,0 +1,6 @@
+check_id,location,printed,computed,status
+p195_one_tail_t_test,Ch. 4 p. 195,"t(10) = -1.88, p < 0.05 (one tail)",2-tail p=0.0895; 1-tail p=0.0448,EXPLAINED_ONE_TAILED
+app410_anova_total_row,App. 4.10 p. 357,"Count=11, Sum=178 & 220, F(1,20)=0.1075","Clean n=10: Sum=89 & 110, F(1,18)=2.2693, p=0.1493",EXCEL_TOTAL_ROW_BUG
+app414_labels_dropped_row,App. 4.14 p. 361,"Paired t-Test Obs=12, df=11, r=0.7016","ANOVA/Corr Count=13, df=12, r=0.7561 (row 1 eaten as header)",EXCEL_LABELS_BUG
+p206_agree_denominator,Ch. 4 p. 206 / App. 4.20,9 (17.31%) agreed,9 / 73 Agree = 12.33% (17.31% = 9 / 52 Neutral),WRONG_DENOMINATOR
+table44_habitat_loss_sum,Ch. 4 Table 4.4 p. 179,11 + 16 + 7 = 33 (10.07%),11 + 16 + 7 = 34 (34/332 = 10.24%),ROW_SUM_ERROR

@@ -228,24 +228,24 @@ test("psychometric dissertation example runs clean E2E check against local PubBu
 });
 
 // Standalone repo fixture with binary PNG crops (see MIGRATION-PLAN.md Decision D8)
-test("Abbott (2010) external replication example validates strictly and runs cleanly via local PubBug", { skip: LIVE_SKIP }, async () => {
+test("Okusipe (2026) external replication example validates strictly and runs cleanly via local PubBug", { skip: LIVE_SKIP }, async () => {
   assertLivePubBugAvailable();
-  const srcExample = path.join(REPO_ROOT, "examples", "abbott-2010");
-  const dir = makeTempDir("thesis-wb-abbott-");
+  const srcExample = path.join(REPO_ROOT, "examples", "okusipe-2026");
+  const dir = makeTempDir("thesis-wb-okusipe-");
   try {
     fs.cpSync(srcExample, dir, { recursive: true });
     const status = await getProjectStatus(dir);
     assert.equal(status.manifest.mode, "external_replication");
     assert.equal(status.validation.valid, true, status.validation.errors.join("; "));
     assert.ok(status.manifest.blockers.length >= 2);
-    assert.ok(status.manifest.disagreements.length >= 3);
+    assert.ok(status.manifest.disagreements.length >= 4);
 
     const report = await runChecks(dir, { pubbugBin: ENGINE_SEAM_PUBBUG, useCache: false });
     assert.equal(report.chapters.length, 3);
-    assert.equal(report.rollup.sampleAlerts.length, 0, "Table 3.2 N=296 invariant should hold across Ch. 3 & Ch. 4");
-    const ch3 = report.chapters.find((c) => c.chapterId === "ch3-cfa-models");
-    const pinnedBindings = ch3.staleness.bindings.filter((b) => b.pinned_output_sha256);
-    assert.ok(pinnedBindings.length >= 3 && pinnedBindings.every((b) => b.state === "in_sync"), "Pinned Abbott 2010 CSVs should be in sync");
+    assert.equal(report.rollup.sampleAlerts.length, 0, "Survey cohort N=69 invariant should hold across Ch. 4 & App. 4");
+    const ch4 = report.chapters.find((c) => c.chapterId === "ch4-bap-results");
+    const pinnedBindings = ch4.staleness.bindings.filter((b) => b.pinned_output_sha256);
+    assert.ok(pinnedBindings.length >= 3 && pinnedBindings.every((b) => b.state === "in_sync"), "Pinned Okusipe 2026 CSVs should be in sync");
 
     const drv = createWorkbenchDriver(
       createWorkbenchHandler(dir, {
@@ -254,21 +254,21 @@ test("Abbott (2010) external replication example validates strictly and runs cle
         settingsPath: path.join(dir, ".e2e-settings.json"),
       }),
     );
-    const imgRes = await drv.getAsset("evidence/refined_fit.png");
+    const imgRes = await drv.getAsset("evidence/p206_anova_climate.png");
     assert.equal(imgRes.statusCode, 200);
     assert.equal(imgRes.headers["Content-Type"], "image/png");
 
     const traversalRes = await drv.getAsset("../package.json");
     assert.equal(traversalRes.statusCode, 403);
 
-    const csvRes = await drv.getPreview("outputs/satorra_printed.csv");
+    const csvRes = await drv.getPreview("outputs/anova_checks.csv");
     assert.equal(csvRes.statusCode, 200);
     const csvJson = csvRes.json();
     assert.equal(csvJson.kind, "table");
-    assert.equal(csvJson.rows.length, 2);
-    assert.equal(csvJson.headers[0], "contrast");
+    assert.equal(csvJson.rows.length, 3);
+    assert.equal(csvJson.headers[0], "test_id");
 
-    const mdRes = await drv.getPreview("chapters/ch3-measurement-models.md");
+    const mdRes = await drv.getPreview("chapters/ch4-bap-results.md");
     assert.equal(mdRes.statusCode, 200);
     assert.equal(mdRes.json().kind, "text");
   } finally {
@@ -572,7 +572,7 @@ test("Start Hub supports drag-and-drop file upload, DigitalCommons URL discovery
     assert.equal(fs.existsSync(path.join(upJson.activeDir, STATE_DIRNAME)), false);
 
     const badDelRes = await drv.deleteHubProject({
-      dir: path.join(REPO_ROOT, "examples", "abbott-2010"),
+      dir: path.join(REPO_ROOT, "examples", "okusipe-2026"),
     });
     assert.equal(badDelRes.statusCode, 500);
 

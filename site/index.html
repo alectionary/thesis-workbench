@@ -599,7 +599,7 @@
             </iframe>
           </div>
           <div class="video-caption">
-            <span>Includes chapters covering install, built-in checks, Mplus vs. R triage, optional AI, and printable PDF export.</span>
+            <span>Includes chapters covering install, built-in checks, one-tailed vs. reversed ANOVA triage, optional AI, and printable PDF export.</span>
             <a href="https://youtu.be/loz6c6yHqZM" target="_blank" rel="noopener">Watch on YouTube &rarr;</a>
           </div>
         </div>
@@ -640,7 +640,7 @@
             </div>
             <div class="install-note">
               <strong>3. Explore an Example Dissertation</strong>
-              Open the built-in psychometric example in one click to see factor model checks, page screenshots, and side-by-side notes in action.
+              Open the built-in Okusipe (2026) climate policy example in one click to see ANOVA &amp; correlation checks, page screenshots, and side-by-side notes in action.
             </div>
           </div>
         </div>
@@ -665,18 +665,18 @@
               <button class="preview-tab" type="button" data-tab="04">4. Verification Report</button>
             </div>
             <div class="seg-group" aria-label="Dataset selector">
-              <button class="seg-btn active" type="button" data-dataset="abbott">Example Dissertation</button>
+              <button class="seg-btn active" type="button" data-dataset="okusipe">Example Dissertation</button>
               <button class="seg-btn" type="button" data-dataset="draft">In-Progress Draft</button>
             </div>
           </div>
 
           <div class="preview-stage">
-            <img id="preview-img" src="images/abbott-01-chapters.svg" alt="Thesis Workbench Chapters board" />
+            <img id="preview-img" src="images/okusipe-01-chapters.svg" alt="Thesis Workbench Chapters board" />
           </div>
 
           <div class="preview-caption">
             <div id="preview-desc"><strong>Chapters:</strong> Tracks which chapters are verified, catches sample-size (<code>N</code>) mismatches across chapters, and accounts clearly for qualitative sections.</div>
-            <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Read full walkthrough &rarr;</a>
+            <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/okusipe-2026-walkthrough.md" target="_blank" rel="noopener">Read full walkthrough &rarr;</a>
           </div>
         </div>
       </div>
@@ -725,9 +725,9 @@
       <div class="container">
         <div class="section-head">
           <div class="section-label">Explore an Example Dissertation</div>
-          <h2>See how a real psychometric dissertation checks out</h2>
+          <h2>See how a real 2026 dissertation checks out</h2>
           <p>
-            Refitting all 9 Appendix J factor models from Table 3.2&rsquo;s printed correlation matrix and standard deviations (<code>N = 296</code>) shows how Thesis Workbench separates exact matches, expected software differences, genuine printed discrepancies, and clear notes.
+            Auditing Chapter 4 and Appendix 4 of <em>Okusipe (2026)</em> (UK Universities&rsquo; Biodiversity Action Plans, <code>N = 69</code>) shows how Thesis Workbench separates explained one-tailed tests from reversed ANOVA conclusions, impossible correlation p-values, and hidden Excel range-selection bugs.
           </p>
         </div>
 
@@ -735,49 +735,49 @@
           <table>
             <thead>
               <tr>
-                <th>Check in Example Dissertation</th>
-                <th>Printed</th>
-                <th>Refit (<code>lavaan</code> / <code>OpenMx</code>)</th>
+                <th>Check in Okusipe (2026)</th>
+                <th>Printed in Dissertation</th>
+                <th>Recomputed / Appendix Output</th>
                 <th>Outcome</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>Degrees of freedom (all 9 Appendix J models)</td>
-                <td><code>181, 178, 179, 326, 326, 536, 311, 327, 326</code></td>
-                <td>Exact match on all 9</td>
-                <td><span class="pill ok">Match</span></td>
+                <td>Drivers one-tailed t-test (p. 195)</td>
+                <td><code>t(10) = -1.88, p &lt; 0.05</code> (one tail)</td>
+                <td>2-tail <code>0.0895</code> &middot; 1-tail <code>0.0448</code></td>
+                <td><span class="pill info">Explained (One-Tailed)</span></td>
               </tr>
               <tr>
-                <td>Refined model SRMR &amp; 5-model AIC ranking</td>
-                <td>SRMR <code>.057</code> · AIC gap <code>235.09</code></td>
-                <td>SRMR <code>.0578</code> · Identical order (<code>234.12</code>)</td>
-                <td><span class="pill ok">Match</span></td>
+                <td>Climate-action agreement ANOVA (p. 206)</td>
+                <td><code>F(2, 18) = [19.92], p &gt; 0.05</code> (insignificant)</td>
+                <td>Exact <code>p = 2.73e-05</code> (significant)</td>
+                <td><span class="pill bad">Needs Review (Reversed)</span></td>
               </tr>
               <tr>
-                <td>Refined model CFI &amp; RMSEA</td>
-                <td><code>.954</code> / <code>.046</code> (Mplus MLR, <em>c</em> = 1.463)</td>
-                <td><code>.939</code> / <code>.072</code> (Wishart ML)</td>
-                <td><span class="pill info">Explained (Software Difference)</span></td>
+                <td>BAP quality-score ANOVA (p. 171)</td>
+                <td><code>F(2, 84) = [3.21], p = 0.05</code> (not significant)</td>
+                <td>Exact <code>p = 0.0452 &lt; 0.05</code> (significant)</td>
+                <td><span class="pill bad">Needs Review (Reversed)</span></td>
               </tr>
               <tr>
-                <td>General-factor scaled difference (p. 131)</td>
-                <td>&chi;&sup2;(2) = <code>-21.803</code></td>
-                <td><code>+7.231</code> on <code>1 df</code> (documented formula)</td>
-                <td><span class="pill bad">Needs Review</span></td>
+                <td>Biodiversity-loss correlations (p. 177)</td>
+                <td><code>r(9) = .28, p = .011</code> &middot; <code>r(9) = -.49, p = .041</code></td>
+                <td>Exact <code>p = 0.404</code> &middot; <code>p = 0.126</code> (NS)</td>
+                <td><span class="pill bad">Needs Review (Reversed)</span></td>
               </tr>
               <tr>
-                <td>Initial vs. refined scaled difference (p. 130)</td>
-                <td>&chi;&sup2;(3) = <code>52.457</code></td>
-                <td><code>74.3889</code> via Satorra&ndash;Bentler (2001)</td>
-                <td><span class="pill info">Explained (Formula Difference)</span></td>
+                <td>Motivating-factors Excel ANOVA (App. 4.10)</td>
+                <td><code>Count = 11</code>, <code>Sum = 178 &amp; 220</code>, <code>F = 0.1075</code></td>
+                <td>Excl. Total row: <code>n = 10</code>, <code>F = 2.27</code></td>
+                <td><span class="pill bad">Needs Review (Excel Bug)</span></td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;">
-          <a class="btn small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Explore the Full Walkthrough &rarr;</a>
+          <a class="btn small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/okusipe-2026-walkthrough.md" target="_blank" rel="noopener">Explore the Full Walkthrough &rarr;</a>
           <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/walkthrough.md" target="_blank" rel="noopener">In-Progress Draft Walkthrough</a>
           <a class="btn secondary small" href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">Related Open-Source Projects</a>
         </div>
@@ -824,7 +824,7 @@
       <div><strong>Thesis Workbench</strong> &middot; MIT License &middot; Copyright &copy; 2026 alectionary</div>
       <div class="footer-links">
         <a href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/abbott-2010-walkthrough.md" target="_blank" rel="noopener">Walkthrough</a>
+        <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/okusipe-2026-walkthrough.md" target="_blank" rel="noopener">Walkthrough</a>
         <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/peer-projects.md" target="_blank" rel="noopener">Peer Projects</a>
         <a href="https://github.com/dnncha/pubbug/" target="_blank" rel="noopener">PubBug</a>
       </div>
@@ -877,11 +877,11 @@
       };
 
       const FILES = {
-        abbott: {
-          "01": "images/abbott-01-chapters.svg",
-          "02": "images/abbott-02-staleness.svg",
-          "03": "images/abbott-03-issues.svg",
-          "04": "images/abbott-04-dossier.svg"
+        okusipe: {
+          "01": "images/okusipe-01-chapters.svg",
+          "02": "images/okusipe-02-staleness.svg",
+          "03": "images/okusipe-03-issues.svg",
+          "04": "images/okusipe-04-dossier.svg"
         },
         draft: {
           "01": "images/01-chapters.svg",
@@ -892,7 +892,7 @@
       };
 
       let currentTab = "01";
-      let currentDataset = "abbott";
+      let currentDataset = "okusipe";
       const imgEl = document.getElementById("preview-img");
       const descEl = document.getElementById("preview-desc");
 

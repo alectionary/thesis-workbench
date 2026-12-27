@@ -115,7 +115,7 @@ test("deleteLocalProject, clearAllLocalProjects, and clearProjectCache enforce s
       /local projects|workspace/i,
     );
     await assert.rejects(
-      () => deleteLocalProject({ workspaceDir: wsDir, targetDir: join(REPO_ROOT, "examples", "abbott-2010") }),
+      () => deleteLocalProject({ workspaceDir: wsDir, targetDir: join(REPO_ROOT, "examples", "okusipe-2026") }),
       /local projects|workspace/i,
     );
 

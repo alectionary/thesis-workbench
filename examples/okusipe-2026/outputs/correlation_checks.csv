@@ -1,0 +1,10 @@
+page,pair,r,df,p_printed,p_exact_2tail,prose_claim,verdict
+p. 177,Causes: Highest vs Medium,0.28,9,= .011,0.4043,Significant,REVERSED (Not significant)
+p. 177,Causes: Medium vs Least,-0.49,9,= .041,0.1260,Significant,REVERSED (Not significant)
+p. 177,Causes: Highest vs Least,-0.63,9,= .045,0.0378,Significant,P_MISMATCH (Sig holds)
+p. 191,Motivating: Before vs After 2024,0.47,9,= .05,0.1446,Moderately related,MISMATCH (Exact p > 0.05)
+p. 192,Hindering: Before vs After 2024,0.55,9,= .05,0.0796,Significant,REVERSED (Not significant)
+p. 194,Contributions: Before vs After (stale r),0.55,9,= .05,0.0796,Significant,REVERSED (Not significant)
+p. 205,Budget: Previous vs Future,0.07,4,< .05,0.8952,Insignificant,CONTRADICTORY (p < .05 printed for NS)
+p. 171,Quality: Basic vs Endogenous,0.80,27,= .011,1.91e-07,Significant,P_MISMATCH (Sig holds)
+p. 171,Quality: Basic vs Exogenous,0.75,27,= .041,2.81e-06,Significant,P_MISMATCH (Sig holds)
