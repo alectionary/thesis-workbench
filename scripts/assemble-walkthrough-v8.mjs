@@ -61,6 +61,11 @@ function splitCaptions(text, maxChars = 76) {
   return chunks;
 }
 
+const onlyIdx = process.argv.indexOf("--only");
+const ONLY_SHOTS = onlyIdx >= 0 && process.argv[onlyIdx + 1]
+  ? new Set(process.argv[onlyIdx + 1].split(",").map((s) => s.trim()).filter(Boolean))
+  : null;
+
 mkdirSync(NORM_DIR, { recursive: true });
 mkdirSync(CLIPS_DIR, { recursive: true });
 
@@ -69,19 +74,21 @@ for (const shot of V8_SHOTS) {
   const mp3 = join(AUDIO_DIR, `${shot.id}.mp3`);
   if (!existsSync(mp3)) throw new Error(`Missing ElevenLabs MP3 for ${shot.id}: ${mp3}`);
   const wav = join(NORM_DIR, `${shot.id}.wav`);
-  const padSec = shot.endClick ? 0.70 : 0.45;
-  execFileSync(FFMPEG, [
-    "-y",
-    "-i",
-    mp3,
-    "-af",
-    `loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=${padSec}`,
-    "-ar",
-    "48000",
-    "-ac",
-    "2",
-    wav,
-  ]);
+  if (!ONLY_SHOTS || !existsSync(wav)) {
+    const padSec = shot.endClick ? 0.70 : 0.45;
+    execFileSync(FFMPEG, [
+      "-y",
+      "-i",
+      mp3,
+      "-af",
+      `loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=${padSec}`,
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      wav,
+    ]);
+  }
   durationsByShot[shot.id] = probeDuration(wav);
 }
 
@@ -119,6 +126,14 @@ for (const shot of V8_SHOTS) {
 
   const barXExpr = `-1920+1920*(t+${cursor.toFixed(3)})/${totalDur.toFixed(3)}`;
   const headXExpr = `1920*(t+${cursor.toFixed(3)})/${totalDur.toFixed(3)}-3`;
+
+  const shouldEncode = !ONLY_SHOTS || ONLY_SHOTS.has(shot.id) || !existsSync(clipOut);
+  if (!shouldEncode) {
+    concatLines.push(`file '${clipOut.replace(/'/g, "'\\''")}'`);
+    cursor += dur;
+    console.log(`Reused V8 shot ${shot.id} (${dur.toFixed(2)}s)`);
+    continue;
+  }
 
   if (shot.endClick && dur > animDur + 0.25) {
     const staticDur = dur - animDur;
