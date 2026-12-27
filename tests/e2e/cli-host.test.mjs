@@ -292,3 +292,57 @@ test("CLI subprocess smoke check executes configured CLI invocation and enforces
     assert.match(startupStdout, /127\.0\.0\.1 only/i);
   });
 });
+
+test("CLI check and status emit structured coverage_warning in JSON and plain-English text when >40% pages are skipped", async () => {
+  await withTempDir("thesis-wb-cli-skipwarn-", async (dir) => {
+    const adapter = new FakePubBugAdapter();
+    // 5 pages total: 2 audited (Ch 1), 3 skipped (References) => 60% skipped (>40%)
+    writeFixtureFiles(dir, {
+      "thesis.txt": [
+        "# Chapter 1: Overview\n\nAll 10 of 20 (50.0%) passed.",
+        "Overview results page 2.",
+        "# References\n\nRef 1.",
+        "Ref 2.",
+        "Ref 3.",
+      ].join("\n\f\n"),
+    });
+
+    await captureCli(["init", dir, "--json"], { adapter });
+
+    const checkJson = await captureCli(["check", "--dir", dir, "--json"], { adapter });
+    assert.equal(checkJson.code, 0);
+    const parsed = JSON.parse(checkJson.stdout);
+    assert.ok(parsed.coverage_warning);
+    assert.equal(parsed.coverage_warning.skippedPct, 60);
+    assert.equal(parsed.coverage_warning.skippedPages, 3);
+    assert.equal(parsed.coverage_warning.totalPages, 5);
+
+    const checkText = await captureCli(["check", "--dir", dir], { adapter });
+    assert.equal(checkText.code, 0);
+    assert.match(checkText.stdout, /Incomplete scan coverage/i);
+    assert.match(checkText.stdout, /60% of pages/i);
+
+    const statusText = await captureCli(["status", dir]);
+    assert.equal(statusText.code, 0);
+    assert.match(statusText.stdout, /Incomplete scan coverage/i);
+    assert.match(statusText.stdout, /60% of pages/i);
+
+    // Update to <=40% skipped (2 of 5 = 40%) -> warning disappears
+    writeFixtureFiles(dir, {
+      "thesis.txt": [
+        "# Chapter 1: Overview\n\nAll 10 of 20 (50.0%) passed.",
+        "Overview page 2.",
+        "Overview page 3.",
+        "# References\n\nRef 1.",
+        "Ref 2.",
+      ].join("\n\f\n"),
+    });
+    const cleanJson = await captureCli(["check", "--dir", dir, "--no-cache", "--json"], { adapter });
+    assert.equal(cleanJson.code, 0);
+    assert.equal(JSON.parse(cleanJson.stdout).coverage_warning, null);
+
+    const cleanText = await captureCli(["check", "--dir", dir], { adapter });
+    assert.equal(cleanText.code, 0);
+    assert.doesNotMatch(cleanText.stdout, /Incomplete scan coverage/i);
+  });
+});

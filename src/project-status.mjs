@@ -4,7 +4,13 @@ import { join, resolve } from "node:path";
 import { evaluateChapterStaleness } from "./hash-graph.mjs";
 import { attachUpstreamStaleness } from "./lineage.mjs";
 import { loadManifest, STATE_DIRNAME, validateManifest } from "./manifest.mjs";
-import { computeChapterBindingCoverage, computeProjectBindingCoverage } from "./provenance.mjs";
+import {
+  aggregatePageCoverage,
+  buildCoverageWarning,
+  computeChapterBindingCoverage,
+  computeProjectBindingCoverage,
+  extractAuditPageCoverage,
+} from "./provenance.mjs";
 
 export async function getProjectStatus(projectDir) {
   const rootDir = resolve(projectDir);
@@ -63,6 +69,27 @@ export async function getProjectStatus(projectDir) {
     lastCheck?.chapters || [],
   );
 
+  let pageCoverage = lastCheck?.rollup?.pageCoverage || null;
+  if (!pageCoverage && lastCheck?.chapters) {
+    const entries = [];
+    for (const run of lastCheck.chapters) {
+      for (const [rel, raw] of Object.entries(run.rawReports || {})) {
+        if (raw?.pageCoverage) {
+          entries.push({ ...raw.pageCoverage, source: raw.pageCoverage.source || rel });
+        } else if (raw?.totals || run.inventory) {
+          entries.push(
+            extractAuditPageCoverage({ totals: raw?.totals, inventory: run.inventory }, { source: rel }),
+          );
+        }
+      }
+    }
+    if (entries.length > 0) pageCoverage = aggregatePageCoverage(entries);
+  }
+  const coverage_warning =
+    lastCheck?.coverage_warning ??
+    lastCheck?.rollup?.coverage_warning ??
+    (pageCoverage ? buildCoverageWarning(pageCoverage) : null);
+
   return {
     projectDir: rootDir,
     manifestPath,
@@ -70,6 +97,8 @@ export async function getProjectStatus(projectDir) {
     validation,
     chapters: chapterStatuses,
     bindingCoverage,
+    pageCoverage,
+    coverage_warning,
     lastCheck,
     summary: {
       totalChapters: chapterStatuses.length,

@@ -416,3 +416,69 @@ test("orchestrator handles unknown chapters/jobs, unchanged-output jobs, corrupt
     assert.equal(forced.status, "verified");
   });
 });
+
+test("runChecks emits structured coverage_warning when >40% of pages are skipped (fresh and cached) and omits it at <=40%", async () => {
+  await withTempDir("thesis-wb-contract-skipwarn-", async (dir) => {
+    // 10-page manuscript-style thesis: 3 pages of Chapter 1 followed by 7 pages swallowed by References (70% skipped)
+    const manuscriptPages = [
+      "# Chapter 1: Introduction\n\nAll 50 of 100 (50.0%) passed.",
+      "Intro body page 2.",
+      "Intro conclusions page 3.",
+      "# References\n\nSmith (2020).",
+      "Later manuscript text after references (page 5).",
+      "Later manuscript text (page 6).",
+      "Later manuscript text (page 7).",
+      "Later manuscript text (page 8).",
+      "Later manuscript text (page 9).",
+      "Later manuscript text (page 10).",
+    ].join("\n\f\n");
+
+    writeFixtureFiles(dir, {
+      "dissertation.txt": manuscriptPages,
+    });
+
+    const adapter = new FakePubBugAdapter();
+    await initProject(dir, { adapter });
+
+    // Fresh run -> triggers coverage_warning (70% skipped)
+    const fresh = await runChecks(dir, { adapter, useCache: false });
+    assert.ok(fresh.coverage_warning, "Expected coverage_warning when 70% of pages are skipped");
+    assert.equal(fresh.coverage_warning.code, "high_skipped_pages");
+    assert.equal(fresh.coverage_warning.skippedPages, 7);
+    assert.equal(fresh.coverage_warning.totalPages, 10);
+    assert.equal(fresh.coverage_warning.skippedPct, 70);
+    assert.equal(fresh.rollup.coverage_warning.skippedPct, 70);
+    assert.match(fresh.coverage_warning.message, /70% of pages/i);
+
+    // Cached run -> MUST preserve coverage_warning identically
+    const cached = await runChecks(dir, { adapter, useCache: true });
+    assert.equal(cached.chapters[0].cached, true);
+    assert.ok(cached.coverage_warning);
+    assert.equal(cached.coverage_warning.skippedPct, 70);
+
+    // getProjectStatus also surfaces coverage_warning
+    const status = await getProjectStatus(dir);
+    assert.ok(status.coverage_warning);
+    assert.equal(status.coverage_warning.skippedPct, 70);
+
+    // Exactly 40% skipped (4 of 10 pages) -> must NOT emit coverage_warning
+    const okPages = [
+      "# Chapter 1: Introduction\n\nAll 50 of 100 (50.0%) passed.",
+      "Page 2.",
+      "Page 3.",
+      "Page 4.",
+      "Page 5.",
+      "Page 6.",
+      "# References\n\nRef page 7.",
+      "Ref page 8.",
+      "Ref page 9.",
+      "Ref page 10.",
+    ].join("\n\f\n");
+    writeFileSync(join(dir, "dissertation.txt"), okPages, "utf8");
+    const underThreshold = await runChecks(dir, { adapter, useCache: false });
+    assert.equal(underThreshold.coverage_warning, null);
+    assert.equal(underThreshold.rollup.coverage_warning, null);
+    assert.equal(underThreshold.rollup.pageCoverage.skippedPages, 4);
+    assert.equal(underThreshold.rollup.pageCoverage.totalPages, 10);
+  });
+});

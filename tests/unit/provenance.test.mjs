@@ -3,8 +3,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  aggregatePageCoverage,
+  buildCoverageWarning,
   computeChapterBindingCoverage,
   computeProjectBindingCoverage,
+  extractAuditPageCoverage,
   normalizeExhibitLabel,
 } from "../helpers/sut-domain.mjs";
 
@@ -207,4 +210,88 @@ test("computeProjectBindingCoverage rolls up arrays and Map inputs across chapte
   assert.equal(emptyProject.unboundCount, 0);
   assert.equal(emptyProject.coverageRatio, null);
   assert.deepEqual(emptyProject.chapters, []);
+});
+
+test("extractAuditPageCoverage and buildCoverageWarning trigger strictly above 40% skipped pages", () => {
+  // 1. Explicit skippedPages/totalPages: >40% triggers, ==40% and <40% do NOT trigger
+  const warn66 = buildCoverageWarning(
+    extractAuditPageCoverage({ skippedPages: 66, totalPages: 100 }, { source: "thesis.pdf" }),
+  );
+  assert.ok(warn66);
+  assert.equal(warn66.code, "high_skipped_pages");
+  assert.equal(warn66.skippedPages, 66);
+  assert.equal(warn66.totalPages, 100);
+  assert.equal(warn66.skippedPct, 66);
+  assert.match(warn66.message, /66% of pages/i);
+  assert.match(warn66.message, /References/i);
+
+  const exact40 = buildCoverageWarning(
+    extractAuditPageCoverage({ skippedPages: 40, totalPages: 100 }, { source: "thesis.pdf" }),
+  );
+  assert.equal(exact40, null, "Exactly 40% skipped must NOT trigger warning");
+
+  const under40 = buildCoverageWarning(
+    extractAuditPageCoverage({ skippedPages: 12, totalPages: 100 }, { source: "thesis.pdf" }),
+  );
+  assert.equal(under40, null);
+
+  const justOver40 = buildCoverageWarning(
+    extractAuditPageCoverage({ skippedPages: 41, totalPages: 100 }, { source: "thesis.pdf" }),
+  );
+  assert.ok(justOver40);
+  assert.equal(justOver40.skippedPct, 41);
+
+  // 2. Explicit skippedPct > 40 without totalPages
+  const pctOnlyWarn = buildCoverageWarning(
+    extractAuditPageCoverage({ coverage: { skippedPct: 55 } }, { source: "draft.pdf" }),
+  );
+  assert.ok(pctOnlyWarn);
+  assert.equal(pctOnlyWarn.skippedPct, 55);
+  assert.equal(
+    buildCoverageWarning(extractAuditPageCoverage({ coverage: { skippedPct: 40 } })),
+    null,
+  );
+
+  // 3. Derived from inventory.chapters even when report.chapters was filtered to Chapter 1 only
+  const manuscriptReport = {
+    pageCount: 100,
+    inventory: {
+      pageCount: 100,
+      chapters: [
+        { id: "front-matter", title: "Front Matter", startPage: 1, endPage: 5, skipProseAudit: true },
+        { id: "chapter-1", title: "Chapter 1", startPage: 6, endPage: 34, skipProseAudit: false },
+        { id: "references", title: "References", startPage: 35, endPage: 100, skipProseAudit: true },
+      ],
+    },
+    chapters: [
+      { chapter: { id: "chapter-1", title: "Chapter 1", startPage: 6, endPage: 34, skipProseAudit: false }, skipped: false },
+    ],
+  };
+  const cov = extractAuditPageCoverage(manuscriptReport, { source: "manuscript.pdf" });
+  assert.equal(cov.totalPages, 100);
+  assert.equal(cov.skippedPages, 71);
+  assert.equal(cov.auditedPages, 29);
+  const manuscriptWarn = buildCoverageWarning(cov);
+  assert.ok(manuscriptWarn);
+  assert.equal(manuscriptWarn.skippedPct, 71);
+  assert.ok(manuscriptWarn.skippedSections.some((s) => s.title === "References"));
+
+  // 4. Shared boundary page between audited Chapter 1 and skipped References is not double-counted as skipped
+  const boundaryCov = extractAuditPageCoverage({
+    pageCount: 10,
+    inventory: {
+      pageCount: 10,
+      chapters: [
+        { id: "ch-1", title: "Chapter 1", startPage: 1, endPage: 6, skipProseAudit: false },
+        { id: "refs", title: "References", startPage: 6, endPage: 10, skipProseAudit: true },
+      ],
+    },
+  });
+  assert.equal(boundaryCov.skippedPages, 4);
+  assert.equal(buildCoverageWarning(boundaryCov), null, "4/10 = 40% must not trigger");
+
+  // 5. aggregatePageCoverage deduplicates repeated monolithic source references
+  const agg = aggregatePageCoverage([cov, cov]);
+  assert.equal(agg.totalPages, 100);
+  assert.equal(agg.skippedPages, 71);
 });

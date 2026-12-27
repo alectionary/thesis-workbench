@@ -99,6 +99,7 @@ function analyzeProseFindings(chapter) {
         label: "Reported p-value inconsistent with t-statistic",
         excerpt: m[0],
         chapterId: chapter.id,
+        page: chapter.pageStart,
       });
     }
   }
@@ -116,6 +117,7 @@ function analyzeProseFindings(chapter) {
           label: `Percentage discrepancy (${num}/${den} = ${calc.toFixed(1)}%, reported ${repPct}%)`,
           excerpt: m[0],
           chapterId: chapter.id,
+          page: chapter.pageStart,
         });
       }
     }
@@ -233,9 +235,12 @@ export class FakePubBugAdapter {
     return {
       sourcePath: abs,
       sourceSha256,
+      pageCount: Math.max(1, String(text || "").split("\f").length),
       chapters: segments.map(({ id, title, pageStart, pageEnd, skipProseAudit }) => ({
         id,
         title,
+        startPage: pageStart,
+        endPage: pageEnd,
         pageStart,
         pageEnd,
         skipProseAudit,
@@ -319,6 +324,7 @@ export class FakePubBugAdapter {
       report: {
         sourcePath: abs,
         sourceSha256: inventory.sourceSha256,
+        pageCount: inventory.pageCount,
         auditedAt: new Date().toISOString(),
         filteredChapterIds: filterSet ? matched.map((s) => s.id) : null,
         inventory,

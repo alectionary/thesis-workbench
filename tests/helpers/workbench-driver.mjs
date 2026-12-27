@@ -23,6 +23,7 @@ export const ROUTES = Object.freeze({
   preflight: "/api/preflight",
   asset: "/api/asset",
   preview: "/api/preview",
+  pagePreview: "/api/page-preview",
   clearCache: "/api/clear-cache",
   runJob: "/api/run-job",
   rehearseJob: "/api/rehearse-job",
@@ -132,6 +133,9 @@ export function createWorkbenchDriver(handler, options = {}) {
     },
     getPreview(relPath) {
       return invokeHandler(handler, "GET", withQuery(routes.preview, { path: relPath }), undefined, mergeHeaders());
+    },
+    getPagePreview(file, page) {
+      return invokeHandler(handler, "GET", withQuery(routes.pagePreview, { file, page }), undefined, mergeHeaders());
     },
     clearCache() {
       return invokeHandler(handler, "POST", routes.clearCache, undefined, mergeHeaders());

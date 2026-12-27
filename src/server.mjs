@@ -1,8 +1,11 @@
+import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { applyBundle, buildAiHelperPrompt, extractBundleFromText } from "./ai-helper.mjs";
 import { buildClientCopyPrompt, detectAiBackends, runAutonomousAnalysis, saveSettings } from "./ai-runner.mjs";
 import { DEFAULT_DOSSIER_FILENAME, exportDossier, generateDossierMarkdown } from "./dossier.mjs";
@@ -11,6 +14,7 @@ import {
   generateCodecheckYaml,
   generateSsdeReadmeMarkdown,
 } from "./exporters.mjs";
+import { sha256File } from "./hash-graph.mjs";
 import {
   clearAllLocalProjects,
   clearProjectCache,
@@ -31,7 +35,222 @@ import {
 } from "./orchestrator.mjs";
 import { buildPubBugHandoff, isValidPubBugDoi, normalizeDoi } from "./pubbug-handoff.mjs";
 
+const execFileAsync = promisify(execFile);
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PDF_MAGIC = Buffer.from("%PDF-", "ascii");
+
+const MAC_PDFKIT_RENDER_SWIFT = `import Foundation
+import PDFKit
+import AppKit
+
+let args = CommandLine.arguments
+guard args.count >= 4, let pageNum = Int(args[2]), pageNum >= 1 else {
+  fputs("INVALID_ARGS\\n", stderr)
+  exit(2)
+}
+let pdfUrl = URL(fileURLWithPath: args[1])
+let outUrl = URL(fileURLWithPath: args[3])
+guard let doc = PDFDocument(url: pdfUrl) else {
+  fputs("INVALID_PDF\\n", stderr)
+  exit(4)
+}
+if pageNum > doc.pageCount {
+  fputs("PAGE_OUT_OF_RANGE:\\(doc.pageCount)\\n", stderr)
+  exit(3)
+}
+guard let page = doc.page(at: pageNum - 1) else {
+  fputs("PAGE_OUT_OF_RANGE:\\(doc.pageCount)\\n", stderr)
+  exit(3)
+}
+let bounds = page.bounds(for: .mediaBox)
+let scale: CGFloat = 2.0
+let width = max(1, Int(ceil(bounds.width * scale)))
+let height = max(1, Int(ceil(bounds.height * scale)))
+guard let rep = NSBitmapImageRep(
+  bitmapDataPlanes: nil,
+  pixelsWide: width,
+  pixelsHigh: height,
+  bitsPerSample: 8,
+  samplesPerPixel: 4,
+  hasAlpha: true,
+  isPlanar: false,
+  colorSpaceName: .deviceRGB,
+  bytesPerRow: 0,
+  bitsPerPixel: 0
+) else {
+  fputs("BITMAP_ERROR\\n", stderr)
+  exit(5)
+}
+NSGraphicsContext.saveGraphicsState()
+if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+  NSGraphicsContext.current = ctx
+  let cg = ctx.cgContext
+  cg.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+  cg.fill(CGRect(x: 0, y: 0, width: width, height: height))
+  cg.scaleBy(x: scale, y: scale)
+  cg.translateBy(x: -bounds.origin.x, y: -bounds.origin.y)
+  page.draw(with: .mediaBox, to: cg)
+  ctx.flushGraphics()
+}
+NSGraphicsContext.restoreGraphicsState()
+guard let pngData = rep.representation(using: .png, properties: [:]) else {
+  fputs("PNG_ENCODE_ERROR\\n", stderr)
+  exit(6)
+}
+try pngData.write(to: outUrl)
+`;
+
+function findExecutableOnPath(name, searchPath = process.env.PATH || "") {
+  if (!searchPath) return null;
+  const exts = process.platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
+  for (const dir of String(searchPath).split(delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const candidate = join(dir, `${name}${ext}`);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+async function isValidPngFile(filePath) {
+  try {
+    const buf = await readFile(filePath);
+    return buf.length >= 8 && buf.subarray(0, 8).equals(PNG_MAGIC);
+  } catch {
+    return false;
+  }
+}
+
+async function renderPdfPageToPng(
+  pdfAbsPath,
+  pageNum,
+  outPngPath,
+  { searchPath = process.env.PATH || "", disableMacPdfKit = false, timeoutMs = 30_000 } = {},
+) {
+  const cacheDir = dirname(outPngPath);
+  await mkdir(cacheDir, { recursive: true });
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+  const tmpPrefix = join(cacheDir, `.render-${token}`);
+  const tmpPng = `${tmpPrefix}.png`;
+  let lastRenderErr = null;
+
+  try {
+    const pdftoppmBin = findExecutableOnPath("pdftoppm", searchPath);
+    if (pdftoppmBin) {
+      try {
+        await execFileAsync(
+          pdftoppmBin,
+          ["-png", "-r", "144", "-f", String(pageNum), "-l", String(pageNum), "-singlefile", pdfAbsPath, tmpPrefix],
+          { timeout: timeoutMs },
+        );
+        if (await isValidPngFile(tmpPng)) {
+          await rename(tmpPng, outPngPath);
+          return { renderer: "pdftoppm" };
+        }
+        lastRenderErr = { code: "page_out_of_range", message: `Page ${pageNum} does not exist in this PDF.` };
+      } catch (err) {
+        if (err?.code !== "ENOENT" && err?.code !== "EPERM" && err?.code !== "EACCES") {
+          lastRenderErr = {
+            code: "page_out_of_range",
+            message: `Page ${pageNum} could not be rendered. Check that this page number exists in the PDF.`,
+          };
+        }
+      }
+      await rm(tmpPng, { force: true }).catch(() => {});
+    }
+
+    const gsBin = findExecutableOnPath("gs", searchPath);
+    if (gsBin && !lastRenderErr) {
+      try {
+        await execFileAsync(
+          gsBin,
+          [
+            "-dSAFER",
+            "-dBATCH",
+            "-dNOPAUSE",
+            "-dQUIET",
+            "-sDEVICE=png16m",
+            "-r144",
+            `-dFirstPage=${pageNum}`,
+            `-dLastPage=${pageNum}`,
+            `-sOutputFile=${tmpPng}`,
+            pdfAbsPath,
+          ],
+          { timeout: timeoutMs },
+        );
+        if (await isValidPngFile(tmpPng)) {
+          await rename(tmpPng, outPngPath);
+          return { renderer: "gs" };
+        }
+        lastRenderErr = { code: "page_out_of_range", message: `Page ${pageNum} does not exist in this PDF.` };
+      } catch (err) {
+        if (err?.code !== "ENOENT" && err?.code !== "EPERM" && err?.code !== "EACCES") {
+          lastRenderErr = {
+            code: "page_out_of_range",
+            message: `Page ${pageNum} could not be rendered. Check that this page number exists in the PDF.`,
+          };
+        }
+      }
+      await rm(tmpPng, { force: true }).catch(() => {});
+    }
+
+    if (process.platform === "darwin" && !disableMacPdfKit && !lastRenderErr && existsSync("/usr/bin/swift")) {
+      const swiftScript = join(cacheDir, ".render-pdf-page.swift");
+      const moduleCacheDir = join(tmpdir(), "thesis-workbench-swift-module-cache");
+      await mkdir(moduleCacheDir, { recursive: true }).catch(() => {});
+      await writeFile(swiftScript, MAC_PDFKIT_RENDER_SWIFT, "utf8");
+      try {
+        await execFileAsync(
+          "/usr/bin/swift",
+          ["-module-cache-path", moduleCacheDir, swiftScript, pdfAbsPath, String(pageNum), tmpPng],
+          { timeout: timeoutMs },
+        );
+        if (await isValidPngFile(tmpPng)) {
+          await rename(tmpPng, outPngPath);
+          return { renderer: "pdfkit" };
+        }
+      } catch (err) {
+        const stderr = String(err?.stderr || "");
+        const oorMatch = stderr.match(/PAGE_OUT_OF_RANGE:(\d+)/);
+        if (oorMatch) {
+          const totalPages = Number(oorMatch[1]);
+          const e = new Error(`Page ${pageNum} does not exist in this PDF (${totalPages} page${totalPages === 1 ? "" : "s"} total).`);
+          e.code = "page_out_of_range";
+          e.totalPages = totalPages;
+          throw e;
+        }
+        if (stderr.includes("INVALID_PDF")) {
+          const e = new Error("This file could not be opened as a valid PDF.");
+          e.code = "invalid_pdf";
+          throw e;
+        }
+        if (err?.code !== "ENOENT" && err?.code !== "EPERM" && err?.code !== "EACCES") {
+          lastRenderErr = {
+            code: "render_failed",
+            message: "Could not render this PDF page preview locally.",
+          };
+        }
+      }
+      await rm(tmpPng, { force: true }).catch(() => {});
+    }
+
+    if (lastRenderErr) {
+      const e = new Error(lastRenderErr.message);
+      e.code = lastRenderErr.code;
+      throw e;
+    }
+
+    const unavail = new Error(
+      "Printed page preview is not available on this computer because no local PDF renderer (pdftoppm, Ghostscript, or macOS PDFKit) was found.",
+    );
+    unavail.code = "pdf_renderer_unavailable";
+    throw unavail;
+  } finally {
+    await rm(tmpPng, { force: true }).catch(() => {});
+  }
+}
 
 const ASSET_MIME = new Map([
   [".png", "image/png"],
@@ -137,6 +356,7 @@ export function createWorkbenchHandler(
     settingsPath,
     fetchImpl,
     aiRunnerOptions = {},
+    pdfRendererOptions = {},
     apiPrefix = "/api",
   } = {},
 ) {
@@ -460,6 +680,89 @@ export function createWorkbenchHandler(
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/page-preview") {
+        const reqFile = url.searchParams.get("file") || "";
+        if (!reqFile.trim()) {
+          sendJson(res, 400, { error: "A PDF file path is required." });
+          return;
+        }
+        const safe = resolveSafeProjectPath(rootDir, reqFile);
+        if (!safe) {
+          sendJson(res, 403, { error: "File path must stay inside the local dissertation folder." });
+          return;
+        }
+        if (extname(safe.full).toLowerCase() !== ".pdf") {
+          sendJson(res, 400, { error: "Page previews are only available for PDF files." });
+          return;
+        }
+        const rawPage = String(url.searchParams.get("page") || "").trim();
+        if (!/^[1-9]\d*$/.test(rawPage)) {
+          sendJson(res, 400, { error: "Page number must be a whole number starting at 1." });
+          return;
+        }
+        const pageNum = Number(rawPage);
+        if (!Number.isSafeInteger(pageNum) || pageNum > 100_000) {
+          sendJson(res, 400, { error: "Page number is out of range." });
+          return;
+        }
+        if (!existsSync(safe.full)) {
+          sendJson(res, 404, { error: `PDF file not found: ${safe.rel}` });
+          return;
+        }
+        try {
+          const [realRoot, realTarget] = await Promise.all([realpath(rootDir), realpath(safe.full)]);
+          const realRel = relative(realRoot, realTarget);
+          if (!realRel || isAbsolute(realRel) || realRel.startsWith("..")) {
+            sendJson(res, 403, { error: "File path must stay inside the local dissertation folder." });
+            return;
+          }
+        } catch {
+          sendJson(res, 404, { error: `PDF file not found: ${safe.rel}` });
+          return;
+        }
+        const headBuf = await readFile(safe.full);
+        if (headBuf.length < 5 || !headBuf.subarray(0, 5).equals(PDF_MAGIC)) {
+          sendJson(res, 400, { error: "This file does not appear to be a valid PDF." });
+          return;
+        }
+        const fileHash = (await sha256File(safe.full)).slice(0, 16);
+        const cacheDir = join(rootDir, STATE_DIRNAME, "cache", "page-previews");
+        const cachedPng = join(cacheDir, `${fileHash}-p${pageNum}.png`);
+        if (existsSync(cachedPng) && (await isValidPngFile(cachedPng))) {
+          const data = await readFile(cachedPng);
+          res.writeHead(200, {
+            "Content-Type": "image/png",
+            "Cache-Control": "no-store",
+            "X-Page-Preview-Cache": "hit",
+          });
+          res.end(data);
+          return;
+        }
+        try {
+          await renderPdfPageToPng(safe.full, pageNum, cachedPng, pdfRendererOptions);
+          const data = await readFile(cachedPng);
+          res.writeHead(200, {
+            "Content-Type": "image/png",
+            "Cache-Control": "no-store",
+            "X-Page-Preview-Cache": "miss",
+          });
+          res.end(data);
+        } catch (err) {
+          if (err?.code === "pdf_renderer_unavailable") {
+            sendJson(res, 501, { error: err.message, code: err.code });
+          } else if (err?.code === "page_out_of_range" || err?.code === "invalid_pdf") {
+            sendJson(res, 400, {
+              error: err.message,
+              code: err.code,
+              ...(err.totalPages ? { totalPages: err.totalPages } : {}),
+            });
+          } else {
+            sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+          }
+        }
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/state") {
         const status = await getProjectStatus(rootDir);
         sendJson(res, 200, status);
@@ -554,6 +857,10 @@ export function createWorkbenchHandler(
           if (Array.isArray(body.hypotheses)) existing.hypotheses = body.hypotheses;
           if (body.evidence_image !== undefined) existing.evidence_image = String(body.evidence_image);
           if (body.evidence_caption !== undefined) existing.evidence_caption = String(body.evidence_caption);
+          if (body.page !== undefined && Number.isInteger(Number(body.page)) && Number(body.page) >= 1) {
+            existing.page = Number(body.page);
+          }
+          if (body.source_file !== undefined) existing.source_file = String(body.source_file);
         } else {
           manifest.disagreements.push({
             id,
@@ -567,6 +874,8 @@ export function createWorkbenchHandler(
             resolution: String(body.resolution || ""),
             ...(body.evidence_image ? { evidence_image: String(body.evidence_image) } : {}),
             ...(body.evidence_caption ? { evidence_caption: String(body.evidence_caption) } : {}),
+            ...(Number.isInteger(Number(body.page)) && Number(body.page) >= 1 ? { page: Number(body.page) } : {}),
+            ...(body.source_file ? { source_file: String(body.source_file) } : {}),
           });
         }
         await saveManifest(rootDir, manifest);
@@ -961,6 +1270,7 @@ export async function startUiServer(
     settingsPath,
     fetchImpl,
     aiRunnerOptions,
+    pdfRendererOptions,
     apiPrefix,
   } = {},
 ) {
@@ -975,6 +1285,7 @@ export async function startUiServer(
       settingsPath,
       fetchImpl,
       aiRunnerOptions,
+      pdfRendererOptions,
       apiPrefix,
     }),
   );

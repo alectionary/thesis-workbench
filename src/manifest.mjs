@@ -137,6 +137,8 @@ export function normalizeManifest(raw = {}) {
           resolution: String(d.resolution || ""),
           ...(d.evidence_image ? { evidence_image: String(d.evidence_image) } : {}),
           ...(d.evidence_caption ? { evidence_caption: String(d.evidence_caption) } : {}),
+          ...(Number.isInteger(Number(d.page)) && Number(d.page) >= 1 ? { page: Number(d.page) } : {}),
+          ...(d.source_file ? { source_file: String(d.source_file) } : {}),
         }))
       : [],
     ...(Array.isArray(raw.ai_history) && raw.ai_history.length > 0

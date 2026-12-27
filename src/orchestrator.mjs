@@ -14,7 +14,13 @@ import { attachUpstreamStaleness, hashJobInputsAndCommand } from "./lineage.mjs"
 import { loadManifest, saveManifest, STATE_DIRNAME, validateManifest } from "./manifest.mjs";
 import { rehearseJobDeterminism, scanProjectPreflight } from "./preflight.mjs";
 import { getProjectStatus } from "./project-status.mjs";
-import { computeChapterBindingCoverage, computeProjectBindingCoverage } from "./provenance.mjs";
+import {
+  aggregatePageCoverage,
+  buildCoverageWarning,
+  computeChapterBindingCoverage,
+  computeProjectBindingCoverage,
+  extractAuditPageCoverage,
+} from "./provenance.mjs";
 import { PubBugAdapter } from "./pubbug-adapter.mjs";
 
 export { getProjectStatus };
@@ -128,6 +134,24 @@ function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
     0,
   );
   const bindingCoverage = computeProjectBindingCoverage(manifest.chapters, chapterRuns);
+  const pageCoverageEntries = [];
+  for (const run of chapterRuns) {
+    if (!run.rawReports || typeof run.rawReports !== "object") continue;
+    for (const [rel, raw] of Object.entries(run.rawReports)) {
+      if (raw?.pageCoverage) {
+        pageCoverageEntries.push({ ...raw.pageCoverage, source: raw.pageCoverage.source || rel });
+      } else if (raw?.totals || run.inventory) {
+        pageCoverageEntries.push(
+          extractAuditPageCoverage(
+            { totals: raw?.totals, inventory: run.inventory },
+            { source: rel },
+          ),
+        );
+      }
+    }
+  }
+  const pageCoverage = aggregatePageCoverage(pageCoverageEntries);
+  const coverage_warning = buildCoverageWarning(pageCoverage);
 
   return {
     exhibitsTotal: exhibits.length,
@@ -139,6 +163,8 @@ function buildCrossChapterRollup(manifest, chapterRuns, chapterSampleMap) {
     totalStaleBindings,
     sampleAlerts,
     bindingCoverage,
+    pageCoverage,
+    coverage_warning,
     mergedInventory: {
       tool: "thesis-workbench/rollup",
       items: exhibits,
@@ -341,6 +367,7 @@ export async function runChecks(
           auditedAt: report.auditedAt,
           filteredChapterIds: ch.segment_id ? [ch.segment_id] : report.filteredChapterIds,
           batched: Boolean(batched),
+          pageCoverage: extractAuditPageCoverage(report, { source: rel }),
         };
         if (!chapterInventory && report.inventory) {
           if (batched && ch.segment_id) {
@@ -478,6 +505,9 @@ export async function runChecks(
               label: issue.detector || issue.kind || "PDF hyperlink issue",
               excerpt: issue.uri || issue.url || issue.excerpt || issue.message || rel,
               source: rel,
+              ...(Number.isInteger(Number(issue.page)) && Number(issue.page) >= 1
+                ? { page: Number(issue.page) }
+                : {}),
             });
           }
         }
@@ -545,6 +575,7 @@ export async function runChecks(
     engine: engineInfo,
     chapters: chapterRuns,
     preflight,
+    coverage_warning: rollup.coverage_warning,
     rollup: {
       exhibitsTotal: rollup.exhibitsTotal,
       statementsTotal: rollup.statementsTotal,
@@ -555,6 +586,8 @@ export async function runChecks(
       totalStaleBindings: rollup.totalStaleBindings,
       sampleAlerts: rollup.sampleAlerts,
       bindingCoverage: rollup.bindingCoverage,
+      pageCoverage: rollup.pageCoverage,
+      coverage_warning: rollup.coverage_warning,
     },
   };
 

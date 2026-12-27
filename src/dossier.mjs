@@ -156,6 +156,9 @@ export async function generateDossierMarkdown(projectDir) {
   lines.push(
     `- **Not yet verified chapters:** ${unverifiedChapters.length > 0 ? unverifiedChapters.map((id) => `\`${id}\``).join(", ") : "None"}`,
   );
+  if (status.coverage_warning?.message) {
+    lines.push(`- **Incomplete scan coverage:** ${status.coverage_warning.message}`);
+  }
   lines.push(`- **AI assistance disclosure:** ${aiDisclosure.statement}`);
   lines.push(
     "- **Methodological boundary:** Passing deterministic arithmetic, statistical, freshness, and code checks does not establish raw data provenance, causal identification, or substantive theoretical validity.",
