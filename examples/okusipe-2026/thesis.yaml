@@ -20,15 +20,15 @@ chapters:
     bindings:
       - exhibit: "Chapter 4 ANOVA Significance Audit (pp. 171, 191, 206)"
         output_files: [outputs/anova_checks.csv]
-        pinned_output_sha256: 4897dc9a9984b509aa1488d2e6d19e6dbb7d2b57d2ba999ebf7330aff8f6f5f1
+        pinned_output_sha256: 3ff068f43b6da6b556cf1223371f03d44debc3a7a8805dec4df28ea4a9660668
       - exhibit: Chapter 4 Pearson Correlation p-Value Audit (9 Pairs)
         output_files: [outputs/correlation_checks.csv]
-        pinned_output_sha256: 2e5e128bf9bc825fd1e6bf62b36ff1b5f3f217577a5eb4494ce9e00619747bf1
+        pinned_output_sha256: 9e3f9b53e4e3807e3b9e436f1067357a0b467b86023ffee677f723470e21d7e9
       - exhibit: "Excel Range, One-Tailed t-Test & Table 4.4 Audit"
         output_files: [outputs/excel_audit.csv]
         pinned_output_sha256: 2700e7da420f91b893c505c6015026f8d820825cd792977c74f99b7c0dfc91db
     lean_dirs: []
-    verified_at: "2026-12-27T00:45:52.703Z"
+    verified_at: "2026-12-28T12:16:31.874Z"
     verified_source_sha256: 0e8bbc0bf752d0e446a95c17e6b9121b0281b23d2311a1a60ce9f881de560808
   - id: app4-excel-outputs
     title: "Appendix 4: Excel Analysis ToolPak Tables (4.3–4.20)"
@@ -41,7 +41,7 @@ chapters:
         output_files: [outputs/excel_audit.csv]
         pinned_output_sha256: 2700e7da420f91b893c505c6015026f8d820825cd792977c74f99b7c0dfc91db
     lean_dirs: []
-    verified_at: "2026-12-27T00:45:52.967Z"
+    verified_at: "2026-12-28T12:16:32.032Z"
     verified_source_sha256: 69364aee8f4c54ac2338568f16a22d169f6968f62315142fca0659c110d21818
   - id: ch5-interviews
     title: "Section 4.4: Semi-Structured Expert Interviews (Out of Scope)"
@@ -64,13 +64,13 @@ jobs:
     design_count: 15
     run_count: 15
     seeds_detected: false
-    last_run_at: "2026-12-27T00:45:52.486Z"
+    last_run_at: "2026-12-28T12:16:31.694Z"
     last_exit_code: 0
-    last_inputs_sha256: 1ea2fb668b027ad07d2f0493f27efdac8903ea2c8c55cad7714af1c8d1e616ad
+    last_inputs_sha256: f1d7af925c5c690f929389ae523e9771ea9e54a476f39cbdcf36cae04bff5235
     last_command_sha256: 007de4d203b226f0581c6f3b1d61f0ab99e5a8c40cc40c439f1c8fb24aa7ffda
     last_rehearsal:
       deterministic: true
-      rehearsed_at: "2026-12-27T00:44:56.958Z"
+      rehearsed_at: "2026-12-28T12:16:31.694Z"
       diff_files: []
 invariants:
   expected_samples:
@@ -130,7 +130,7 @@ disagreements:
   - id: dis-climate-anova-reversed
     chapter: ch4-bap-results
     exhibit: "Climate-action agreement ANOVA & percentage denominator (Ch. 4, p. 206 vs. App. 4.20)"
-    reported: "Statistically insignificant difference: F(2, 18) = [19.92], p > 0.05; 9 (17.31%) agreed"
+    reported: "Not statistically significant: F(2, 18) = [19.92], p > 0.05; 9 (17.31%) agreed"
     computed: "Exact F(2, 18) = 19.92327 yields p = 2.73e-05 (p < 0.001, highly significant); 9 / 73 Agree = 12.33% (17.31% = 9 / 52 Neutral)"
     source_detector: "job:verify-okusipe-py"
     status: open
@@ -143,7 +143,7 @@ disagreements:
         statement: "Conclusion-reversing misreading of Excel's P-value = 2.73E-05 as p > 0.05, paired with dividing 9 by Neutral sum (52) instead of Agree sum (73)."
         tested: true
         outcome: Confirmed verbatim across evidence/p206_anova_climate.png and evidence/app420_anova.png.
-    resolution: "Open critical discrepancy: reverses a highly significant ANOVA (p = 2.73e-05) into an 'insignificant' claim and prints wrong percentage denominator (17.31% vs 12.33%)."
+    resolution: "Open critical discrepancy: reverses a highly significant ANOVA (p = 2.73e-05) into a not-significant claim and prints wrong percentage denominator (17.31% vs 12.33%)."
     evidence_image: evidence/p206_anova_climate.png
     evidence_caption: "Okusipe (2026), Ch. 4, p. 206 — Prose claims 'statistically insignificant ... (F(2, 18) = [19.92], p > 0.05)' despite Appendix 4.20 P-value = 2.73E-05"
   - id: dis-quality-anova-reversed

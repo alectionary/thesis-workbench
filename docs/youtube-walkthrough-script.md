@@ -32,7 +32,7 @@
 - **Shot 07 (`07-tab2-tables`):** Clean pre-AI Tab 2 linked tables (`Up to date`) → animated cursor clicks `Preview` on `outputs/anova_checks.csv`.
   > Each table in your dissertation is linked to the data file behind it. If you re-run an analysis script and a file changes, its table immediately flags as needing an update. Let's preview the ANOVA verification table.
 - **Shot 08 (`08-tab2-csv-numbers`):** Inline ANOVA CSV modal spotlighting the page 206 (`F = 19.92, p > 0.05` vs `2.73e-05`) and page 171 (`p = 0.05` vs `0.0452`) rows → cursor closes modal.
-  > Without even opening Excel, you can compare printed results against exact recomputed values side by side. Look at the highlighted rows: on page 206, an F of 19.92 is reported as p greater than 0.05 and insignificant, when the exact p-value is 2.73 times ten to the minus five. And on page 171, p equals 0.0452 was rounded to 0.05 and called not significant. Now let's preview the verification script underneath.
+  > Without even opening Excel, you can compare printed results against exact recomputed values side by side. Look at the highlighted rows: on page 206, an F of 19.92 is reported as p greater than 0.05 and not significant, when the exact p-value is 2.73 times ten to the minus five. And on page 171, p equals 0.0452 was rounded to 0.05 and called not significant. Now let's preview the verification script underneath.
 - **Shot 09 (`09-tab2-script`):** Inline Python script preview (`scripts/verify_okusipe_checks.py`) → cursor closes modal.
   > You can inspect every line of any verification script before clicking Run or checking that it gives identical results on repeat runs. Now let's open Tab 3: Issues and Triage.
 
@@ -42,11 +42,11 @@
 - **Shot 11 (`11-tab3-page195-crop`):** Same clean Tab 3 spotlighting the embedded page 195 paragraph crop right beside the numbers.
   > And right beside those numbers sits the actual cropped paragraph from page 195 of the dissertation, so you can click to zoom in and verify the exact wording with your own eyes.
 - **Shot 12 (`12-tab3-page206-builtin`):** Pre-AI Tab 3 scrolled to Card 2 spotlighting `Needs review`, `F(2, 18) = [19.92], p > 0.05` vs `p = 2.73e-05`, and the embedded page 206 crop → animated cursor clicks top-right `Run with AI`.
-  > Scroll down to the next card and you see a real conclusion reversal. On page 206, the dissertation reports F of 2 and 18 equals 19.92 with p greater than 0.05 and calls it statistically insignificant, even though the exact p-value is 2.73 times ten to the minus five. That stays clearly flagged as Needs review.
+  > Scroll down to the next card and you see a real conclusion reversal. On page 206, the dissertation reports F of 2 and 18 equals 19.92 with p greater than 0.05 and calls it not statistically significant, even though the exact p-value is 2.73 times ten to the minus five. That stays clearly flagged as Needs review.
 
 ## Stage 6 — Optional AI
 - **Shot 13 (`13-optional-ai-picker`):** Clean pre-AI `Run AI Analysis` modal → animated cursor clicks `Run`.
-  > Everything you just saw runs automatically on your laptop with no AI required. If you want a second pair of eyes to read page screenshots, compare text against tables, or draft extra scripts, you can optionally click Run with AI. It detects AI assistants already on your computer — using your existing subscription — or lets you copy a prompt into any open AI chat and sync back automatically.
+  > Everything you just saw runs automatically on your laptop with no AI required. If you want a second pair of eyes to read page screenshots, compare text against tables, or draft extra scripts, you can optionally click Run with AI. It detects AI assistants already on your computer — using your existing subscription — or lets you copy a prompt into any AI chat window and sync back automatically.
 - **Shot 14 (`14-optional-ai-results`):** Live activity feed completion banner + `Latest AI Analysis` card → animated cursor clicks `View Findings`.
   > If you choose to run AI, a live activity feed shows every step in plain English. When it finishes, a Latest AI Analysis summary appears right below your chapters, and one click jumps straight to what it found.
 - **Shot 15 (`15-optional-ai-app410-catch`):** Post-AI Tab 3 spotlighting `Found by AI`, the `PRINTED`/`COMPUTED` boxes (`Count = 11, Sum = 178 & 220` vs `Count = 10, Sum = 89 & 110`), and the embedded Appendix 4.10 Excel screenshot crop.

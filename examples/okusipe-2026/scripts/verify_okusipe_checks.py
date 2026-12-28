@@ -106,7 +106,7 @@ def main() -> None:
             "F_printed": 19.9233,
             "p_printed": "> 0.05",
             "p_exact": f"{f_p_upper(19.92327, 2, 18):.2e}",
-            "prose_claim": "Insignificant",
+            "prose_claim": "Not significant",
             "actual_result": "Significant (p < 0.001)",
             "conclusion_reversed": "YES",
         },
@@ -149,7 +149,7 @@ def main() -> None:
         ("p. 191", "Motivating: Before vs After 2024", 0.47, 9, "= .05", "Moderately related"),
         ("p. 192", "Hindering: Before vs After 2024", 0.55, 9, "= .05", "Significant"),
         ("p. 194", "Contributions: Before vs After (stale r)", 0.55, 9, "= .05", "Significant"),
-        ("p. 205", "Budget: Previous vs Future", 0.07, 4, "< .05", "Insignificant"),
+        ("p. 205", "Budget: Previous vs Future", 0.07, 4, "< .05", "Not significant"),
         ("p. 171", "Quality: Basic vs Endogenous", 0.80, 27, "= .011", "Significant"),
         ("p. 171", "Quality: Basic vs Exogenous", 0.75, 27, "= .041", "Significant"),
     ]
@@ -160,7 +160,7 @@ def main() -> None:
         is_sig = p_ex < 0.05
         if claim == "Significant" and not is_sig:
             verdict = "REVERSED (Not significant)"
-        elif claim == "Insignificant" and p_rep == "< .05":
+        elif claim == "Not significant" and p_rep == "< .05":
             verdict = "CONTRADICTORY (p < .05 printed for NS)"
         elif not is_sig:
             verdict = "MISMATCH (Exact p > 0.05)"

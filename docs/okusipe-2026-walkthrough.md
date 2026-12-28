@@ -11,7 +11,7 @@
 
 When you write a quantitative dissertation—or replicate a published thesis in a graduate seminar—small spreadsheet and reporting mistakes can quietly invert your main statistical conclusions:
 
-1. **Spreadsheet clicks and scientific notation are easy to misread.** Misreading Excel's `2.73E-05` as `> 0.05`, rounding `p = 0.0452` up to `0.05`, or dragging a `Total` row into an Excel ANOVA range can flip a finding from significant to insignificant (or vice versa) without raising a single software error.
+1. **Spreadsheet clicks and scientific notation are easy to misread.** Misreading Excel's `2.73E-05` as `> 0.05`, rounding `p = 0.0452` up to `0.05`, or dragging a `Total` row into an Excel ANOVA range can flip a finding from significant to not significant (or vice versa) without raising a single software error.
 2. **Checking our own assumptions first matters just as much.** An automated two-tailed check flags `t(10) = -1.88, p < 0.05` on page 195—until you inspect the page screenshot and see the paragraph explicitly states *"a one tail t-test"* (`one-tailed p = 0.0448 < 0.05`), turning an apparent error into an **Explained** check.
 3. **Dissertations are multi-chapter workspaces with private drafts.** Thesis Workbench runs local deterministic checks chapter by chapter, links tables to verification CSVs, tracks qualitative sections visibly as out-of-scope, and lets you optionally run deeper AI audits on page screenshots.
 
@@ -77,7 +77,7 @@ Checking Chapter 4 against Appendix 4 produces a crystal-clear scorecard:
 | Check in Okusipe (2026) | Printed in Dissertation | Recomputed / Appendix Value | Outcome |
 | :--- | :--- | :--- | :--- |
 | Drivers one-tailed t-test (p. 195) | `t(10) = -1.88, p < 0.05` (one tail) | Two-tailed `0.0895`; **one-tailed `0.0448`** | **Explained (One-Tailed Spec)** |
-| Climate-action agreement ANOVA (p. 206 / App. 4.20) | `F(2, 18) = [19.92], p > 0.05` (*"insignificant"*) | Exact `p = 2.73 × 10⁻⁵` (**significant**) | **Needs Review (Reversed)** |
+| Climate-action agreement ANOVA (p. 206 / App. 4.20) | `F(2, 18) = [19.92], p > 0.05` (not significant) | Exact `p = 2.73 × 10⁻⁵` (**significant**) | **Needs Review (Reversed)** |
 | BAP quality-score ANOVA (p. 171 / App. 4.3) | `F(2, 84) = [3.21], p = 0.05` (*"no significant difference"*) | Exact `p = 0.0452 < 0.05` (**significant**) | **Needs Review (Reversed)** |
 | Biodiversity-loss correlations (p. 177) | `r(9) = .28, p = .011`; `r(9) = -.49, p = .041` (*"significant"*) | Exact `p = 0.4043`, `p = 0.1260` (**not significant**) | **Needs Review (Reversed)** |
 | Motivating-factors Excel ANOVA (App. 4.10, p. 357) | `Count = 11`, `Sum = 178 & 220`, `F(1, 20) = 0.1075` | Clean `n = 10` (no Total row): `F(1, 18) = 2.27, p = 0.149` | **Needs Review (Excel Range Bug)** |

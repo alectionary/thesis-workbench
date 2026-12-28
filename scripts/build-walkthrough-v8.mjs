@@ -230,7 +230,7 @@ export const V8_SHOTS = [
     img: "06-tab2-csv-clean.png",
     crop: { cx: 170, cy: 148, cw: 1100 },
     narration:
-      "Without even opening Excel, you can compare printed results against exact recomputed values side by side. Look at the highlighted rows: on page 206, an F of 19.92 is reported as p greater than 0.05 and insignificant, when the exact p-value is 2.73 times ten to the minus five. And on page 171, p equals 0.0452 was rounded to 0.05 and called not significant. Now let's preview the verification script underneath.",
+      "Without even opening Excel, you can compare printed results against exact recomputed values side by side. Look at the highlighted rows: on page 206, an F of 19.92 is reported as p greater than 0.05 and not significant, when the exact p-value is 2.73 times ten to the minus five. And on page 171, p equals 0.0452 was rounded to 0.05 and called not significant. Now let's preview the verification script underneath.",
     spots: [
       { ux: 218, uy: 453, uw: 1002, uh: 35, color: "#ef4444", label: "", labelPos: "top" },
       { ux: 218, uy: 487, uw: 1002, uh: 35, color: "#f59e0b", label: "", labelPos: "bottom" },
@@ -239,7 +239,7 @@ export const V8_SHOTS = [
       {
         stepNum: "1", accent: "#ef4444",
         title: "Page 206 Conclusion Reversed",
-        body: "F(2, 18) = 19.92 is called insignificant (p > 0.05), when exact p = 2.73e-05 (p < 0.001).",
+        body: "F(2, 18) = 19.92 is called not significant (p > 0.05), when exact p = 2.73e-05 (p < 0.001).",
       },
       {
         stepNum: "2", accent: "#f59e0b",
@@ -321,7 +321,7 @@ export const V8_SHOTS = [
     img: "09-tab3-card2-pre-ai.png",
     crop: { cx: 14, cy: 0, cw: 1412 },
     narration:
-      "Scroll down to the next card and you see a real conclusion reversal. On page 206, the dissertation reports F of 2 and 18 equals 19.92 with p greater than 0.05 and calls it statistically insignificant, even though the exact p-value is 2.73 times ten to the minus five. That stays clearly flagged as Needs review.",
+      "Scroll down to the next card and you see a real conclusion reversal. On page 206, the dissertation reports F of 2 and 18 equals 19.92 with p greater than 0.05 and calls it not statistically significant, even though the exact p-value is 2.73 times ten to the minus five. That stays clearly flagged as Needs review.",
     spots: [
       { ux: 897, uy: 90, uw: 104, uh: 29, color: "#ef4444", label: "", labelPos: "right" },
       { ux: 190, uy: 172, uw: 612, uh: 100, color: "#ef4444", label: "", labelPos: "bottom" },
@@ -331,7 +331,7 @@ export const V8_SHOTS = [
       {
         stepNum: "1", accent: "#ef4444",
         title: "Conclusion Reversed on Page 206",
-        body: "F(2, 18) = 19.92 is printed as p > 0.05 ('insignificant') despite Appendix 4.20's P-value = 2.73E-05.",
+        body: "F(2, 18) = 19.92 is printed as p > 0.05 (not significant) despite Appendix 4.20's P-value = 2.73E-05.",
       },
       {
         stepNum: "2", accent: "#38bdf8",
@@ -346,11 +346,11 @@ export const V8_SHOTS = [
     stageIndex: 5,
     title: "Optional Step: One-Click Run with AI",
     img: "10-ai-modal-clean.png",
-    crop: { cx: 220, cy: 162, cw: 1000 },
+    crop: { cx: 145, cy: 112, cw: 1150 },
     narration:
-      "Everything you just saw runs automatically on your laptop with no AI required. If you want a second pair of eyes to read page screenshots, compare text against tables, or draft extra scripts, you can optionally click Run with AI. It detects AI assistants already on your computer — using your existing subscription — or lets you copy a prompt into any open AI chat and sync back automatically.",
+      "Everything you just saw runs automatically on your laptop with no AI required. If you want a second pair of eyes to read page screenshots, compare text against tables, or draft extra scripts, you can optionally click Run with AI. It detects AI assistants already on your computer — using your existing subscription — or lets you copy a prompt into any AI chat window and sync back automatically.",
     spots: [
-      { ux: 466, uy: 186, uw: 508, uh: 529, color: "#38bdf8", label: "", labelPos: "top" },
+      { ux: 466, uy: 142, uw: 508, uh: 616, color: "#38bdf8", label: "", labelPos: "top" },
     ],
     cards: [
       {
@@ -361,10 +361,10 @@ export const V8_SHOTS = [
       {
         stepNum: "2", accent: "#22c55e",
         title: "Or Copy Prompt With Auto-Sync",
-        body: "Prefer pasting into an open AI chat? Click Copy Prompt and the app updates automatically when the reply saves.",
+        body: "Prefer pasting into your own AI chat window? Click Copy Prompt and the app updates automatically when the reply saves.",
       },
     ],
-    endClick: { from: [680, 520], to: [911, 430], targetBox: [888, 416, 46, 29] },
+    endClick: { from: [680, 490], to: [911, 396], targetBox: [888, 381, 46, 29] },
   },
   {
     id: "14-optional-ai-results",

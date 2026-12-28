@@ -33,7 +33,7 @@ Double-click **Thesis Workbench** on Mac or Windows to open the Start Screen:
 1. **Drop any dissertation file** — drag in a `.pdf`, Word `.docx`, LaTeX `.tex`, or Markdown chapter to run automatic statistical, table, and sample-size checks right on your computer.
 2. **Paste a public PDF link** — fetch a public dissertation PDF once and inspect it locally.
 3. **Explore an Example Dissertation** — click once to walk through a real UK climate-policy dissertation (Okusipe, 2026) with reversed ANOVA and correlation checks, CSV previews, dissertation page screenshots, and side-by-side verification notes.
-4. **Run with AI in one click** — connect the AI assistant already installed on your computer (Google Antigravity / Gemini, Gemini CLI, Claude Code, Codex, GrokBuild, or OpenCode) — or copy a prompt into any open AI chat — to inspect tables, draft R/Python verification scripts, investigate discrepancies, and update your report automatically.
+4. **Run with AI in one click** — connect the AI assistant already installed on your computer (Google Antigravity / Gemini, Gemini CLI, Claude Code, Codex, GrokBuild, or OpenCode) — or copy a prompt into any AI chat window — to inspect tables, draft R/Python verification scripts, investigate discrepancies, and update your report automatically.
 5. **Export a Verification Report** — download a clean Markdown report, open a **Printable Certificate**, or export standard `codecheck.yml` and Replication README files for anyone reviewing your work.
 
 ## Command Line (Optional)
