@@ -3,7 +3,7 @@
 **Target audience:** Graduate students writing a dissertation or checking a published study for a methods seminar  
 **Example Dissertation:** Obafemi McArthur Okusipe (2026), *Assessment of United Kingdom Universities’ Biodiversity Action Plans* (University of Surrey; DOI `10.15126/thesis.902434`)  
 **Format:** 18 atomic shots, 1 audio clip per shot, 30 fps animated browser clicks, full-width QuickTime-aligned timeline bar, no AI avatar  
-**YouTube Video:** [youtu.be/O1ibp5zt2Bs](https://youtu.be/O1ibp5zt2Bs)  
+**YouTube Video:** [youtu.be/8O_DJRqx_Bo](https://youtu.be/8O_DJRqx_Bo)  
 **Website:** [thesisworkbench.org](https://thesisworkbench.org/)  
 **Repository:** [github.com/alectionary/thesis-workbench](https://github.com/alectionary/thesis-workbench)  
 **QA Gate:** Verified automatically via `node scripts/verify-walkthrough-video.mjs` (`.agents/skills/walkthrough-video-qa/SKILL.md`)
