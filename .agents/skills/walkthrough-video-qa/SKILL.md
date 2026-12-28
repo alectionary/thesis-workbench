@@ -61,3 +61,30 @@ Every spoken sentence and every on-screen callout card must pass all of these ru
    - Zero text overlaps from spotlight pills.
    - Zero leaked AI banners in pre-AI shots.
    - Timeline fill matches the shot's exact timestamp proportion.
+
+## 6. Automated YouTube Upload (`scripts/upload-youtube.mjs`)
+
+**Do NOT use browser automation (`setInputFiles`) on `studio.youtube.com`:** YouTube Studio runs alongside Google authentication frames, so browser sandboxes block programmatic file uploads there. Instead, upload via the official zero-dependency YouTube Data API v3 CLI (`scripts/upload-youtube.mjs`), which uploads both the `.mp4` (resumable upload) and timed `.srt` caption track (`captions.insert`), sets `privacyStatus: "unlisted"` by default (allowed without Google compliance audit since YouTube's Nov 2, 2026 policy update), and can auto-update embedded links across `site/index.html` and docs.
+
+### One-Time OAuth Setup (stored outside the repo at `~/.config/thesis-workbench/`, mode `0600`)
+
+1. In [Google Cloud Console](https://console.cloud.google.com/):
+   - Create/select a project and enable **YouTube Data API v3**.
+   - Under **Google Auth Platform → Audience / OAuth consent screen**, set User Type **External**, add your YouTube Google account as a **Test user**, and add scopes `youtube.upload` and `youtube.force-ssl` (or let the consent prompt request them).
+   - Under **Clients / Credentials → Create Credentials → OAuth client ID → Desktop app**, download the JSON file.
+2. Import and authorize once:
+   ```bash
+   node scripts/upload-youtube.mjs --setup ~/Downloads/client_secret_*.json
+   ```
+3. Verify the connected channel anytime:
+   ```bash
+   node scripts/upload-youtube.mjs --status
+   ```
+
+### Every Subsequent Walkthrough Upload (1 Command, Zero Manual Clicks)
+
+```bash
+node scripts/upload-youtube.mjs --privacy unlisted --update-docs
+```
+
+This automatically uploads `media/okusipe-2026-video/thesis-workbench-walkthrough-v8.mp4` + `thesis-workbench-walkthrough-v8.srt` + `youtube-chapters-v8.txt` as an **Unlisted** video, updates the YouTube video ID in `site/index.html`, `README.md`, `docs/okusipe-2026-walkthrough.md`, and `docs/youtube-walkthrough-script.md`, and prints the exact `https://youtu.be/<id>` and YouTube Studio edit URLs.

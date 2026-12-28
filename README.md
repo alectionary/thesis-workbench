@@ -5,7 +5,7 @@ Verify every chapter of your dissertation in one place. Check statistics, tables
 ![Thesis Workbench Chapters Board](docs/images/01-chapters.svg)
 
 > **Guides & Walkthroughs:**
-> - [**Watch the 5-Minute Walkthrough Video (Okusipe 2026)**](https://youtu.be/8O_DJRqx_Bo)
+> - [**Watch the 5-Minute Walkthrough Video (Okusipe 2026)**](https://youtu.be/Tz7bDUMsOhA)
 > - [**Explore an Example Dissertation: Full Okusipe (2026) Walkthrough**](docs/okusipe-2026-walkthrough.md)
 > - [In-Progress Draft Walkthrough](docs/walkthrough.md)
 > - [Related Open-Source Projects](docs/peer-projects.md)
