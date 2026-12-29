@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import vm from "node:vm";
 import { REPO_ROOT } from "../helpers/pubbug-locator.mjs";
 import { BUNDLE_SCHEMA } from "../helpers/sut-domain.mjs";
+import { getSutTarget, isPubBugTarget, resolvePubBugRoot } from "../helpers/sut-target.mjs";
 import { ROUTES } from "../helpers/workbench-driver.mjs";
 import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 
@@ -292,4 +293,16 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
       );
     }
   }
+});
+
+test("single-PR SUT_TARGET parity switch defaults to local, accepts pubbug, and rejects invalid targets", () => {
+  assert.equal(getSutTarget({}), "local");
+  assert.equal(isPubBugTarget({}), false);
+  assert.equal(getSutTarget({ SUT_TARGET: "pubbug" }), "pubbug");
+  assert.equal(isPubBugTarget({ SUT_TARGET: "PUBBUG" }), true);
+  assert.throws(() => getSutTarget({ SUT_TARGET: "unknown-target" }), /Invalid SUT_TARGET/);
+  assert.throws(
+    () => resolvePubBugRoot({ PUBBUG_ROOT: join(REPO_ROOT, "does-not-exist-pubbug-checkout") }),
+    /PUBBUG_ROOT does not exist/,
+  );
 });

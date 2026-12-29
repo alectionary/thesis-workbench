@@ -21,6 +21,7 @@
     "test:contracts": "node scripts/run-tests.mjs tests/contracts",
     "test:adapters": "node scripts/run-tests.mjs tests/adapters",
     "test:e2e": "node scripts/run-tests.mjs tests/e2e",
+    "test:parity": "node scripts/run-tests.mjs --sut=pubbug --require-live tests/unit tests/contracts tests/adapters tests/e2e",
     "check": "node scripts/check-syntax.mjs",
     "hygiene": "node scripts/check-hygiene.mjs"
   }

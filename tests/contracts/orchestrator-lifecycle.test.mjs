@@ -6,8 +6,11 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   applyBundle,
+  buildPubBugHandoff,
   BUNDLE_SCHEMA,
   DEFAULT_DOSSIER_FILENAME,
+  exportStandardArtifact,
+  generateDossierMarkdown,
   getProjectStatus,
   initProject,
   loadManifest,
@@ -480,5 +483,48 @@ test("runChecks emits structured coverage_warning when >40% of pages are skipped
     assert.equal(underThreshold.rollup.coverage_warning, null);
     assert.equal(underThreshold.rollup.pageCoverage.skippedPages, 4);
     assert.equal(underThreshold.rollup.pageCoverage.totalPages, 10);
+  });
+});
+
+test("ad hoc pre-submission author_draft workflow succeeds end-to-end with no DOI, zero network, and opt-in-only PubBug handoff", async () => {
+  await withTempDir("thesis-wb-contract-adhoc-nodoi-", async (dir) => {
+    writeFixtureFiles(dir, {
+      "chapters/ch1-draft.md": [
+        "# Chapter 1: Unpublished Student Draft",
+        "",
+        "Pilot survey: 25 of 50 (50.0%) respondents completed both waves.",
+        "Regression yielded t(48) = 2.15, p = .037.",
+      ].join("\n"),
+      "scripts/analysis.R": "set.seed(42)\nx <- rnorm(50)\n",
+    });
+
+    const adapter = new FakePubBugAdapter();
+    const initRes = await initProject(dir, { adapter });
+    assert.equal(initRes.manifest.mode, "author_draft", "Default workspace mode must be private author_draft");
+    assert.equal(initRes.manifest.engine.allow_network, false, "Pre-submission draft checks must remain offline by default");
+    assert.ok(!initRes.manifest.doi, "Unpublished drafts must not require or invent a DOI");
+
+    const checkRes = await runChecks(dir, { adapter, useCache: false });
+    assert.equal(checkRes.chapters.length, 1);
+    assert.equal(checkRes.chapters[0].totalFlags, 0);
+
+    const verified = await verifyChapter(dir, initRes.manifest.chapters[0].id);
+    assert.equal(verified.status, "verified");
+
+    const dossier = await generateDossierMarkdown(dir);
+    assert.match(dossier, /Unpublished Student Draft|author_draft/i);
+    for (const format of ["codecheck-yml", "codecheck-html", "ssde-readme"]) {
+      const exported = await exportStandardArtifact(dir, { format });
+      assert.ok(exported.content.length > 50, `Expected non-empty ${format} export without a DOI`);
+    }
+
+    // PubBug handoff/submission stays strictly opt-in and gated to DOI-bearing works
+    const noDoiHandoff = buildPubBugHandoff({
+      doi: initRes.manifest.doi || "",
+      title: initRes.manifest.title,
+      finding: { chapterId: "ch-1", detector: "statcheck", excerpt: "t(48) = 2.15, p = .037" },
+    });
+    assert.equal(noDoiHandoff.eligible, false);
+    assert.ok(!noDoiHandoff.url);
   });
 });

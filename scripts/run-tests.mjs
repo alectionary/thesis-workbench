@@ -28,9 +28,24 @@ function collectTests(target, out) {
 const rawArgs = process.argv.slice(2);
 const flags = [];
 const targets = [];
-for (const arg of rawArgs) {
-  if (arg.startsWith("-")) flags.push(arg);
-  else targets.push(arg);
+const childEnv = { ...process.env };
+for (let i = 0; i < rawArgs.length; i++) {
+  const arg = rawArgs[i];
+  if (arg === "--require-live") {
+    childEnv.PUBBUG_REQUIRE_LIVE = "1";
+  } else if (arg.startsWith("--sut=")) {
+    childEnv.SUT_TARGET = arg.slice("--sut=".length);
+  } else if (arg === "--sut" && i + 1 < rawArgs.length) {
+    childEnv.SUT_TARGET = rawArgs[++i];
+  } else if (arg.startsWith("--pubbug-root=")) {
+    childEnv.PUBBUG_ROOT = arg.slice("--pubbug-root=".length);
+  } else if (arg === "--pubbug-root" && i + 1 < rawArgs.length) {
+    childEnv.PUBBUG_ROOT = rawArgs[++i];
+  } else if (arg.startsWith("-")) {
+    flags.push(arg);
+  } else {
+    targets.push(arg);
+  }
 }
 
 const roots = targets.length > 0 ? targets : ["tests/unit", "tests/contracts", "tests/adapters", "tests/e2e"];
@@ -46,6 +61,7 @@ if (files.length === 0) {
 
 const res = spawnSync(process.execPath, ["--test", ...flags, ...files], {
   stdio: "inherit",
+  env: childEnv,
 });
 
 if (res.error) {

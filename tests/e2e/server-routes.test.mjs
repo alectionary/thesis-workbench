@@ -601,3 +601,54 @@ test("GET /api/page-preview enforces path/type/page validation, caches 2x PNG re
     assert.match(unavailRes.json().error, /PDF renderer/i);
   });
 });
+
+test("ad hoc student/professor draft upload evaluates locally without a DOI and never forces PubBug submission", async () => {
+  await withTempDir("thesis-wb-adhoc-nodoi-http-", async (dir) => {
+    const workspaceDir = join(dir, "workspace");
+    const settingsPath = join(dir, ".test-settings.json");
+    const adapter = new FakePubBugAdapter();
+
+    const handler = createWorkbenchHandler(null, {
+      adapter,
+      workspaceDir,
+      settingsPath,
+      startOnHub: true,
+      aiRunnerOptions: { searchPath: "", env: {} },
+    });
+    const drv = createWorkbenchDriver(handler);
+
+    // 1. Ad hoc drag-and-drop upload of an unpublished draft PDF (no DOI, no prior thesis.yaml)
+    const draftPdf = buildSyntheticPdf([
+      { lines: ["Chapter 1: Pre-Submission Draft", "Reported 12 of 24 (50.0%) participants."] },
+    ]);
+    const uploaded = await drv.uploadToHub(draftPdf, {
+      filename: "unpublished-student-draft.pdf",
+      title: "Pre-Submission Student Draft",
+    });
+    assert.equal(uploaded.statusCode, 200, uploaded.body);
+    assert.equal(uploaded.json().ok, true);
+
+    // 2. Active project defaults to private offline author_draft with no DOI
+    const state = (await drv.getState()).json();
+    assert.equal(state.manifest.mode, "author_draft");
+    assert.equal(state.manifest.engine.allow_network, false);
+    assert.ok(!state.manifest.doi);
+
+    // 3. Local checks, committee dossier, and printable certificate succeed with zero DOI or submission
+    const checkRes = await drv.check({ useCache: false });
+    assert.equal(checkRes.statusCode, 200);
+    const dossierRes = await drv.getDossier();
+    assert.equal(dossierRes.statusCode, 200);
+    assert.ok(dossierRes.json().markdown.length > 50);
+    const certRes = await drv.exportArtifact("codecheck-html");
+    assert.equal(certRes.statusCode, 200);
+    assert.match(certRes.json().content, /<!DOCTYPE html>/i);
+
+    // 4. Attempting PubBug handoff without a DOI is cleanly rejected (opt-in only for DOI-bearing works)
+    const handoffRes = await drv.pubbugHandoff({
+      finding: { chapterId: "ch-1", detector: "statcheck", excerpt: "t(48) = 2.15, p = .037" },
+    });
+    assert.equal(handoffRes.statusCode, 400);
+    assert.equal(handoffRes.json().eligible, false);
+  });
+});

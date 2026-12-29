@@ -9,7 +9,7 @@
  */
 import { invokeHandler, invokeRawHandler } from "./http-harness.mjs";
 
-export const ROUTES = Object.freeze({
+const BASE_ROUTES = Object.freeze({
   ui: "/",
   state: "/api/state",
   check: "/api/check",
@@ -44,12 +44,7 @@ export const ROUTES = Object.freeze({
   aiClientPrompt: "/api/ai/client-prompt",
 });
 
-export const DEFAULT_HEADERS = Object.freeze({
-  host: "127.0.0.1:4321",
-  origin: "http://127.0.0.1:4321",
-});
-
-export function prefixRoutes(apiPrefix = "/api", baseRoutes = ROUTES) {
+export function prefixRoutes(apiPrefix = "/api", baseRoutes = BASE_ROUTES) {
   const cleanPrefix = String(apiPrefix || "/api").replace(/\/+$/, "");
   const mapped = {};
   for (const [key, val] of Object.entries(baseRoutes)) {
@@ -57,6 +52,18 @@ export function prefixRoutes(apiPrefix = "/api", baseRoutes = ROUTES) {
   }
   return Object.freeze(mapped);
 }
+
+export const ROUTES = process.env.SUT_API_PREFIX
+  ? prefixRoutes(process.env.SUT_API_PREFIX, BASE_ROUTES)
+  : BASE_ROUTES;
+
+const defaultHost = process.env.SUT_HOST || "127.0.0.1:4321";
+const defaultOrigin = process.env.SUT_ORIGIN || `http://${defaultHost}`;
+export const DEFAULT_HEADERS = Object.freeze({
+  host: defaultHost,
+  origin: defaultOrigin,
+  ...(process.env.SUT_CSRF_TOKEN ? { "x-pubbug": process.env.SUT_CSRF_TOKEN } : {}),
+});
 
 function withQuery(basePath, params = {}) {
   const qs = new URLSearchParams();

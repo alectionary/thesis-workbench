@@ -1,16 +1,39 @@
 /**
- * Phases 3–4 System-Under-Test (SUT) barrel: host surfaces (CLI, Hub, AI Runner, HTTP Server).
+ * Milestones 3–4 System-Under-Test (SUT) barrel: host surfaces (CLI, Hub, AI Runner, HTTP Server).
  *
- * MIGRATION GUIDE (Phases 3–4):
- * - Phase 3: Point `runCli` and `CLI_INVOCATION` at `dnncha/pubbug`'s `bin/dissertation.mjs`
- *   (e.g., `{ command: process.execPath, baseArgs: [pubbugBin, "dissertation"] }`).
- * - Phase 4: Point `hub`, `ai-runner`, and `server` exports at `src/lib/dissertation-workspace/*`
- *   or `bin/pubbug-studio.mjs` per MIGRATION-PLAN.md Section 2.4.
+ * SINGLE-PR PARITY SWITCH:
+ * - Default (`SUT_TARGET=local`): loads `thesis-workbench/src/*.mjs` and `bin/thesis-workbench.mjs`.
+ * - Parity (`SUT_TARGET=pubbug`): loads `dnncha/pubbug/src/lib/dissertation-workspace/*`,
+ *   `src/lib/net-safety.ts`, and `bin/dissertation.mjs` + `bin/pubbug.mjs dissertation`.
  */
 import { join } from "node:path";
 import { REPO_ROOT } from "./pubbug-locator.mjs";
+import {
+  isPubBugTarget,
+  loadPubBugEsmModule,
+  loadPubBugTsModule,
+  resolvePubBugRoot,
+} from "./sut-target.mjs";
 
-export {
+const pubbugMode = isPubBugTarget();
+
+const hubMod = pubbugMode
+  ? await loadPubBugTsModule("@/lib/dissertation-workspace/hub")
+  : await import("../../src/hub.mjs");
+const netSafetyMod = pubbugMode
+  ? await loadPubBugTsModule("@/lib/net-safety")
+  : hubMod;
+const aiRunnerMod = pubbugMode
+  ? await loadPubBugTsModule("@/lib/dissertation-workspace/ai-runner")
+  : await import("../../src/ai-runner.mjs");
+const serverMod = pubbugMode
+  ? await loadPubBugTsModule("@/lib/dissertation-workspace/server")
+  : await import("../../src/server.mjs");
+const cliMod = pubbugMode
+  ? await loadPubBugEsmModule("bin/dissertation.mjs")
+  : await import("../../bin/thesis-workbench.mjs");
+
+export const {
   clearAllLocalProjects,
   clearProjectCache,
   createProjectFromUpload,
@@ -18,10 +41,10 @@ export {
   deleteLocalProject,
   discoverPdfFromHtml,
   getDefaultWorkspaceDir,
-  isBlockedHost,
   listHubProjects,
-} from "../../src/hub.mjs";
-export {
+} = hubMod;
+export const isBlockedHost = hubMod.isBlockedHost ?? netSafetyMod.isBlockedHost;
+export const {
   buildClientCopyPrompt,
   detectAiBackend,
   detectAiBackends,
@@ -31,11 +54,18 @@ export {
   runAutonomousGeminiAnalysis,
   runSpawnWithStdin,
   saveSettings,
-} from "../../src/ai-runner.mjs";
-export { createWorkbenchHandler, startUiServer } from "../../src/server.mjs";
-export { runCli } from "../../bin/thesis-workbench.mjs";
+} = aiRunnerMod;
+export const { createWorkbenchHandler, startUiServer } = serverMod;
+export const runCli = cliMod.runDissertationCli ?? cliMod.runCli;
 
-export const CLI_INVOCATION = Object.freeze({
-  command: process.execPath,
-  baseArgs: [join(REPO_ROOT, "bin", "thesis-workbench.mjs")],
-});
+export const CLI_INVOCATION = Object.freeze(
+  pubbugMode
+    ? {
+        command: process.execPath,
+        baseArgs: [join(resolvePubBugRoot(), "bin", "pubbug.mjs"), "dissertation"],
+      }
+    : {
+        command: process.execPath,
+        baseArgs: [join(REPO_ROOT, "bin", "thesis-workbench.mjs")],
+      },
+);
