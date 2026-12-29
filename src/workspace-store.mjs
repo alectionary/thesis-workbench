@@ -8,6 +8,7 @@
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8");
+const WINDOWS_DRIVE_RE = /^[A-Za-z]:/;
 
 export function normalizeRelPath(relPath) {
   return String(relPath || "")
@@ -16,6 +17,30 @@ export function normalizeRelPath(relPath) {
     .replace(/^\/+/, "")
     .replace(/\/+/g, "/")
     .replace(/\/$/, "");
+}
+
+/**
+ * Resolves a project-relative POSIX path strictly inside the workspace root.
+ * Returns null if the path is empty, absolute, contains NUL bytes, or escapes root via `..`.
+ */
+export function resolveContainedRelPath(relPath) {
+  const raw = String(relPath ?? "").trim();
+  if (!raw || raw.includes("\0")) return null;
+  const slashNorm = raw.replace(/\\/g, "/");
+  if (slashNorm.startsWith("/") || WINDOWS_DRIVE_RE.test(slashNorm)) {
+    return null;
+  }
+  const parts = [];
+  for (const seg of slashNorm.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      if (parts.length === 0) return null;
+      parts.pop();
+    } else {
+      parts.push(seg);
+    }
+  }
+  return parts.length > 0 ? parts.join("/") : null;
 }
 
 export function basenameRel(relPath) {
@@ -47,12 +72,18 @@ export function utf8ByteLength(text) {
 }
 
 export async function sha256Bytes(bytes) {
-  const view =
-    bytes instanceof Uint8Array
-      ? bytes
-      : bytes instanceof ArrayBuffer
-        ? new Uint8Array(bytes)
-        : textEncoder.encode(String(bytes ?? ""));
+  let view;
+  if (bytes instanceof Uint8Array) {
+    // Copy exact slice when byteOffset > 0 or sub-view so subtle.digest always hashes only the slice
+    view =
+      bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+        ? bytes
+        : bytes.slice();
+  } else if (bytes instanceof ArrayBuffer) {
+    view = new Uint8Array(bytes);
+  } else {
+    view = textEncoder.encode(String(bytes ?? ""));
+  }
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     throw new Error("Web Crypto API (globalThis.crypto.subtle) is unavailable in this runtime.");
@@ -94,10 +125,12 @@ export class MemoryWorkspaceStore {
   }
 
   setFile(relPath, content) {
-    const key = normalizeRelPath(relPath);
-    if (!key) return;
+    const key = resolveContainedRelPath(relPath);
+    if (!key) {
+      throw new Error(`Workspace path escapes root or is invalid: "${relPath}"`);
+    }
     if (content instanceof Uint8Array) {
-      this._files.set(key, new Uint8Array(content));
+      this._files.set(key, content.slice());
     } else if (content instanceof ArrayBuffer) {
       this._files.set(key, new Uint8Array(content.slice(0)));
     } else {
@@ -106,11 +139,13 @@ export class MemoryWorkspaceStore {
   }
 
   deleteFile(relPath) {
-    return this._files.delete(normalizeRelPath(relPath));
+    const key = resolveContainedRelPath(relPath);
+    return key ? this._files.delete(key) : false;
   }
 
   hasSync(relPath) {
-    return this._files.has(normalizeRelPath(relPath));
+    const key = resolveContainedRelPath(relPath);
+    return key ? this._files.has(key) : false;
   }
 
   async exists(relPath) {
@@ -118,12 +153,14 @@ export class MemoryWorkspaceStore {
   }
 
   async readBytes(relPath) {
-    const hit = this._files.get(normalizeRelPath(relPath));
-    return hit ? new Uint8Array(hit) : null;
+    const key = resolveContainedRelPath(relPath);
+    const hit = key ? this._files.get(key) : null;
+    return hit ? hit.slice() : null;
   }
 
   async readText(relPath) {
-    const hit = this._files.get(normalizeRelPath(relPath));
+    const key = resolveContainedRelPath(relPath);
+    const hit = key ? this._files.get(key) : null;
     return hit ? textDecoder.decode(hit) : null;
   }
 

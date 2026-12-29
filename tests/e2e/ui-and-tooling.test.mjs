@@ -351,9 +351,18 @@ test("browser-pure core modules have zero node:* imports, zero Buffer calls, and
       false,
       `Browser-pure module ${rel} must not access Node process.* globals`,
     );
+    assert.equal(
+      /\b(?:createRequire|__dirname|__filename)\b|\brequire\s*\(|\bimport\.meta\b/.test(src),
+      false,
+      `Browser-pure module ${rel} must not use CJS/Node globals or import.meta`,
+    );
 
-    for (const m of src.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)) {
-      const targetAbs = resolve(dirname(entryAbs), m[1]);
+    const relDeps = [
+      ...[...src.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)].map((m) => m[1]),
+      ...[...src.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)].map((m) => m[1]),
+    ];
+    for (const spec of relDeps) {
+      const targetAbs = resolve(dirname(entryAbs), spec);
       const targetRel = relative(REPO_ROOT, targetAbs).split("\\").join("/");
       assert.ok(
         BROWSER_PURE_FILES.has(targetRel),

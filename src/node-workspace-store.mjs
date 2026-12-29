@@ -1,41 +1,79 @@
 /**
  * Node.js filesystem WorkspaceStore adapter implementing the same contract as
- * MemoryWorkspaceStore (and future browser IndexedDB / FileSystemAccess stores).
+ * MemoryWorkspaceStore (and future browser IndexedDB / FileSystemAccess stores),
+ * with strict root-directory & symlink containment.
  */
 import { createHash } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
-import { normalizeRelPath } from "./workspace-store.mjs";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { normalizeRelPath, resolveContainedRelPath } from "./workspace-store.mjs";
 
 const SKIP_WALK_DIRS = new Set([".git", "node_modules", ".thesis-workbench", ".pubbug"]);
+
+function isInsideRoot(rootReal, targetReal) {
+  const rel = relative(rootReal, targetReal);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
 
 export class NodeWorkspaceStore {
   constructor(projectDir) {
     this.rootDir = resolve(projectDir);
+    this._rootReal = existsSync(this.rootDir) ? realpathSync(this.rootDir) : this.rootDir;
+  }
+
+  _getRootRealSync() {
+    if (existsSync(this.rootDir)) {
+      this._rootReal = realpathSync(this.rootDir);
+    }
+    return this._rootReal;
+  }
+
+  async _getRootReal() {
+    if (existsSync(this.rootDir)) {
+      this._rootReal = await realpath(this.rootDir);
+    }
+    return this._rootReal;
+  }
+
+  tryResolvePath(relPath) {
+    const cleanRel = resolveContainedRelPath(relPath);
+    if (!cleanRel) return null;
+    const candidate = resolve(this.rootDir, cleanRel);
+    const rel = relative(this.rootDir, candidate);
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) return null;
+    return candidate;
   }
 
   resolvePath(relPath) {
-    return resolve(this.rootDir, String(relPath || ""));
+    const candidate = this.tryResolvePath(relPath);
+    if (!candidate) {
+      throw new Error(`Workspace path escapes root or is invalid: "${relPath}"`);
+    }
+    return candidate;
   }
 
   hasSync(relPath) {
-    if (!relPath) return false;
-    const abs = this.resolvePath(relPath);
-    if (!existsSync(abs)) return false;
+    const abs = this.tryResolvePath(relPath);
+    if (!abs || !existsSync(abs)) return false;
     try {
-      return statSync(abs).isFile();
+      const rootReal = this._getRootRealSync();
+      const targetReal = realpathSync(abs);
+      if (!isInsideRoot(rootReal, targetReal)) return false;
+      return statSync(targetReal).isFile();
     } catch {
       return false;
     }
   }
 
   async exists(relPath) {
-    if (!relPath) return false;
-    const abs = this.resolvePath(relPath);
-    if (!existsSync(abs)) return false;
+    const abs = this.tryResolvePath(relPath);
+    if (!abs || !existsSync(abs)) return false;
     try {
-      return (await stat(abs)).isFile();
+      const rootReal = await this._getRootReal();
+      const targetReal = await realpath(abs);
+      if (!isInsideRoot(rootReal, targetReal)) return false;
+      return (await stat(targetReal)).isFile();
     } catch {
       return false;
     }
@@ -52,14 +90,39 @@ export class NodeWorkspaceStore {
     return readFile(this.resolvePath(relPath), "utf8");
   }
 
-  async writeText(relPath, content) {
+  async _assertSafeWriteTarget(relPath) {
     const abs = this.resolvePath(relPath);
+    const rootReal = await this._getRootReal();
+    // Walk up to the nearest existing ancestor and verify it stays contained inside rootReal
+    let ancestor = dirname(abs);
+    while (!existsSync(ancestor)) {
+      const parent = dirname(ancestor);
+      if (parent === ancestor) break;
+      ancestor = parent;
+    }
+    if (existsSync(ancestor)) {
+      const ancestorReal = await realpath(ancestor);
+      if (ancestorReal !== rootReal && !isInsideRoot(rootReal, ancestorReal)) {
+        throw new Error(`Write target escapes workspace root via symlink: "${relPath}"`);
+      }
+    }
+    if (existsSync(abs)) {
+      const targetReal = await realpath(abs);
+      if (!isInsideRoot(rootReal, targetReal)) {
+        throw new Error(`Write target escapes workspace root via symlink: "${relPath}"`);
+      }
+    }
+    return abs;
+  }
+
+  async writeText(relPath, content) {
+    const abs = await this._assertSafeWriteTarget(relPath);
     await mkdir(dirname(abs), { recursive: true });
     await writeFile(abs, String(content ?? ""), "utf8");
   }
 
   async writeBytes(relPath, bytes) {
-    const abs = this.resolvePath(relPath);
+    const abs = await this._assertSafeWriteTarget(relPath);
     await mkdir(dirname(abs), { recursive: true });
     await writeFile(abs, bytes);
   }

@@ -1,11 +1,14 @@
 // @tier CONTRACT
 // @module src/workspace-store.mjs, src/node-workspace-store.mjs, src/*-core.mjs
 import assert from "node:assert/strict";
+import { symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import {
   attachUpstreamStaleness,
   attachUpstreamStalenessFromStore,
   auditIncomingBundle,
+  auditIncomingBundleFromStore,
   buildPubBugHandoff,
   BUNDLE_SCHEMA,
   computeChapterCacheKey,
@@ -18,8 +21,10 @@ import {
   hashFilesCombinedFromStore,
   MemoryWorkspaceStore,
   NodeWorkspaceStore,
+  resolveContainedRelPath,
   scanProjectPreflight,
   scanProjectPreflightFromStore,
+  sha256Bytes,
   sha256Text,
   sha256TextAsync,
   toBase64UrlUtf8,
@@ -198,5 +203,99 @@ test("MemoryWorkspaceStore (browser-pure) and NodeWorkspaceStore (CLI) produce i
     }
     assert.equal(memStore.deleteFile("notes/check.txt"), true);
     assert.equal(await memStore.exists("notes/check.txt"), false);
+
+    // 10. Minimal async-only WorkspaceStore (no sha256(), no hasSync() — mirrors IndexedDB / FileSystemDirectoryHandle)
+    const asyncOnlyFiles = {
+      ...fixtureFiles,
+      "scripts/slash.R": 'df <- read.csv("data//clean.csv")\nset.seed(1)\nx <- rnorm(5)\n',
+      "data/panel.dta": "stata-binary-stub",
+      "scripts/stata_ok.do": 'version 18.0\nuse "data/panel"\nsort id, stable\n',
+    };
+    const backing = new MemoryWorkspaceStore(asyncOnlyFiles);
+    const asyncOnlyStore = {
+      exists: (p) => backing.exists(p),
+      readBytes: (p) => backing.readBytes(p),
+      readText: (p) => backing.readText(p),
+      listFiles: () => backing.listFiles(),
+    };
+    // Exercises hash-graph-core readBytes -> sha256Bytes fallback
+    const asyncHash = await hashFilesCombinedFromStore(asyncOnlyStore, rels);
+    assert.deepEqual(asyncHash, nodeHash);
+    // Exercises preflight-core listFiles() fallback + normalizeRelPath + Stata .dta resolution
+    const asyncPf = await scanProjectPreflightFromStore(asyncOnlyStore, [
+      "scripts/fit.R",
+      "scripts/missing_ref.py",
+      "scripts/slash.R",
+      "scripts/stata_ok.do",
+    ]);
+    assert.deepEqual(
+      asyncPf.findings.filter((f) => f.file === "scripts/slash.R" || f.file === "scripts/stata_ok.do"),
+      [],
+      "Normalized data//clean.csv and Stata .dta refs must resolve cleanly in async-only store",
+    );
+    assert.ok(asyncPf.findings.some((f) => f.rule === "missing_local_reference" && f.file === "scripts/missing_ref.py"));
+    // Exercises async-only auditIncomingBundleFromStore
+    const asyncAudit = await auditIncomingBundleFromStore(asyncOnlyStore, bundle, manifest);
+    assert.deepEqual(asyncAudit.downgradedDisagreements, nodeAudit.downgradedDisagreements);
+    assert.deepEqual(asyncAudit.warnings, nodeAudit.warnings);
+
+    // 11. Sliced Uint8Array.subarray hashes ONLY the slice, not the full underlying ArrayBuffer
+    const fullBuf = new TextEncoder().encode("XXhelloYY");
+    const sliceView = fullBuf.subarray(2, 7);
+    assert.equal(await sha256Bytes(sliceView), await sha256TextAsync("hello"));
+    assert.notEqual(await sha256Bytes(sliceView), await sha256Bytes(fullBuf));
+  });
+});
+
+test("MemoryWorkspaceStore and NodeWorkspaceStore enforce strict root-directory & symlink containment", async () => {
+  await withTempDir("thesis-wb-store-contain-", async (parentDir) => {
+    const projectDir = join(parentDir, "project");
+    const outsideFile = join(parentDir, "secret.txt");
+    writeFixtureFiles(projectDir, { "chapters/ch1.md": "Safe chapter\n" });
+    writeFileSync(outsideFile, "TOP_SECRET\n", "utf8");
+
+    const memStore = new MemoryWorkspaceStore({ "chapters/ch1.md": "Safe chapter\n" });
+    const nodeStore = new NodeWorkspaceStore(projectDir);
+
+    const escapePaths = [
+      "../secret.txt",
+      "chapters/../../secret.txt",
+      "/etc/passwd",
+      "C:\\Windows\\win.ini",
+      "chapters/bad\0name.txt",
+      "",
+    ];
+
+    for (const badPath of escapePaths) {
+      assert.equal(resolveContainedRelPath(badPath), null, `Expected null for ${JSON.stringify(badPath)}`);
+      for (const store of [memStore, nodeStore]) {
+        assert.equal(store.hasSync(badPath), false);
+        assert.equal(await store.exists(badPath), false);
+        assert.equal(await store.readText(badPath), null);
+        assert.equal(await store.readBytes(badPath), null);
+        assert.equal(await store.sha256(badPath), null);
+        await assert.rejects(() => store.writeText(badPath, "evil"), /escapes root|invalid/i);
+        await assert.rejects(() => store.writeBytes(badPath, new Uint8Array([1])), /escapes root|invalid/i);
+      }
+    }
+
+    // Valid nested relative normalization (`chapters/./sub/../ch1.md` -> `chapters/ch1.md`) works identically
+    assert.equal(resolveContainedRelPath("chapters/./sub/../ch1.md"), "chapters/ch1.md");
+    assert.equal(await memStore.readText("chapters/./sub/../ch1.md"), "Safe chapter\n");
+    assert.equal(await nodeStore.readText("chapters/./sub/../ch1.md"), "Safe chapter\n");
+
+    // Symlink escape on NodeWorkspaceStore is blocked for both reads and writes
+    if (process.platform !== "win32") {
+      const linkPath = join(projectDir, "chapters", "escape-link.txt");
+      symlinkSync(outsideFile, linkPath);
+      assert.equal(nodeStore.hasSync("chapters/escape-link.txt"), false);
+      assert.equal(await nodeStore.exists("chapters/escape-link.txt"), false);
+      assert.equal(await nodeStore.readText("chapters/escape-link.txt"), null);
+      assert.equal(await nodeStore.sha256("chapters/escape-link.txt"), null);
+      await assert.rejects(
+        () => nodeStore.writeText("chapters/escape-link.txt", "overwrite"),
+        /escapes workspace root via symlink/i,
+      );
+    }
   });
 });

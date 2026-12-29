@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  auditIncomingBundleFromStore,
   auditIncomingBundlePure,
   BUNDLE_SCHEMA,
   evaluateTwoHypothesisRubric,
@@ -9,6 +10,7 @@ import {
 import { isWorkspaceStore } from "./workspace-store.mjs";
 
 export {
+  auditIncomingBundleFromStore,
   auditIncomingBundlePure,
   BUNDLE_SCHEMA,
   evaluateTwoHypothesisRubric,

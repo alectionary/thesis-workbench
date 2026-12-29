@@ -2,7 +2,7 @@
  * Browser-pure static, zero-execution script portability preflight scanner
  * (7 rules across .r, .py, .do, .jl, .mjs, .js, .inp; ZERO `node:*` imports).
  */
-import { extnameRel } from "./workspace-store.mjs";
+import { extnameRel, normalizeRelPath } from "./workspace-store.mjs";
 
 export const SUPPORTED_SCRIPT_EXTENSIONS = new Set([
   ".r",
@@ -474,8 +474,8 @@ export async function scanProjectPreflightFromStore(store, relPaths, { fileExist
     if (typeof store.hasSync === "function") {
       fileExists = (p) => store.hasSync(p);
     } else if (typeof store.listFiles === "function") {
-      const listed = new Set(await store.listFiles());
-      fileExists = (p) => listed.has(String(p || "").replace(/\\/g, "/").replace(/^\.\/+/, ""));
+      const listed = new Set((await store.listFiles()).map((f) => normalizeRelPath(f)));
+      fileExists = (p) => listed.has(normalizeRelPath(p));
     }
   }
 

@@ -521,3 +521,25 @@ const ALLOWED_BUNDLE_DISAGREEMENT_STATUSES = new Set([
     aiDisclosure,
   };
 }
+
+/**
+ * Browser-pure async bundle audit for any WorkspaceStore (including async-only
+ * IndexedDB / FileSystemDirectoryHandle adapters without hasSync()).
+ */
+export async function auditIncomingBundleFromStore(store, bundle, manifest = {}) {
+  const existingOutputs = new Set();
+  const jobs = Array.isArray(bundle?.jobs) ? bundle.jobs : [];
+  for (const job of jobs) {
+    if (!job || typeof job !== "object" || !Array.isArray(job.outputs)) continue;
+    for (const rawOut of job.outputs) {
+      const norm = normalizeRelPath(rawOut);
+      if (!norm || existingOutputs.has(norm)) continue;
+      if (store && typeof store.exists === "function" && (await store.exists(norm))) {
+        existingOutputs.add(norm);
+      }
+    }
+  }
+  return auditIncomingBundlePure(bundle, manifest, {
+    fileExists: (outRel) => existingOutputs.has(normalizeRelPath(outRel)),
+  });
+}

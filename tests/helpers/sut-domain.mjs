@@ -69,6 +69,7 @@ export const {
 } = lineageMod;
 export const {
   auditIncomingBundle,
+  auditIncomingBundleFromStore,
   auditIncomingBundlePure,
   BUNDLE_SCHEMA,
   evaluateTwoHypothesisRubric,
@@ -111,6 +112,7 @@ export const {
   isWorkspaceStore,
   MemoryWorkspaceStore,
   normalizeRelPath,
+  resolveContainedRelPath,
   sha256Bytes,
   sha256TextAsync,
   toBase64UrlUtf8,
