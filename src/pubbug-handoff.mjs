@@ -192,6 +192,20 @@ export function buildTypedProofFromFinding(finding) {
   return null;
 }
 
+function resolveSafePubBugOrigin(origin) {
+  const raw = String(origin ?? "").trim();
+  if (!raw) return "https://pubbug.org";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Builds a 1-click pre-filled PubBug submission handoff URL for a confirmed
  * finding or disagreement on a dissertation that has a valid DOI.
@@ -214,7 +228,14 @@ export function buildPubBugHandoff({
     };
   }
 
-  const baseOrigin = String(origin || "https://pubbug.org").replace(/\/+$/, "");
+  const baseOrigin = resolveSafePubBugOrigin(origin);
+  if (!baseOrigin) {
+    return {
+      eligible: false,
+      doi: normDoi,
+      reason: "Invalid PubBug origin URL: only http:// and https:// origins are allowed.",
+    };
+  }
   const sourceItem = disagreement || finding || {};
   const proof = buildTypedProofFromFinding(finding) || buildTypedProofFromFinding(disagreement);
 
@@ -348,7 +369,10 @@ function trimCitationId(value) {
  * in `src/lib/domain/reference-input.ts`. Returns ONLY public identifiers —
  * never draft prose, titles, or local paths.
  */
-export function extractReferenceIdentifiers(rawText, { maxIds = 100 } = {}) {
+export function extractReferenceIdentifiers(
+  rawText,
+  { maxIds = 100, allowBareNumericPmids = false } = {},
+) {
   const unique = new Map();
   const limit = Number.isFinite(maxIds) && maxIds > 0 ? Math.floor(maxIds) : 100;
   const add = (id) => {
@@ -361,8 +385,9 @@ export function extractReferenceIdentifiers(rawText, { maxIds = 100 } = {}) {
     .replace(/%2f/gi, "/")
     .replace(/%28/gi, "(")
     .replace(/%29/gi, ")");
-  const pattern =
-    /\b(10\.\d{4,9}\/[-._;()/:a-z0-9]+)|\b(?:pmid\s*[:=]?\s*|pubmed\.ncbi\.nlm\.nih\.gov\/)(\d{5,9})\b|\b(?:arxiv\s*[:=]\s*|arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5})(?:v\d+)?\b|^\s*(\d{5,9})\s*$/gim;
+  const pattern = allowBareNumericPmids
+    ? /\b(10\.\d{4,9}\/[-._;()/:a-z0-9]+)|\b(?:pmid\s*[:=]?\s*|pubmed\.ncbi\.nlm\.nih\.gov\/)(\d{5,9})\b|\b(?:arxiv\s*[:=]\s*|arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5})(?:v\d+)?\b|^\s*(\d{5,9})\s*$/gim
+    : /\b(10\.\d{4,9}\/[-._;()/:a-z0-9]+)|\b(?:pmid\s*[:=]?\s*|pubmed\.ncbi\.nlm\.nih\.gov\/)(\d{5,9})\b|\b(?:arxiv\s*[:=]\s*|arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5})(?:v\d+)?\b/gim;
   for (const match of text.matchAll(pattern)) {
     if (unique.size >= limit) break;
     if (match[1]) {
@@ -468,18 +493,18 @@ export function buildPubBugScreenHandoff({
   const limit = Number.isFinite(maxIds) && maxIds > 0 ? Math.floor(maxIds) : 100;
   const urlLimit = Number.isFinite(maxUrlIds) && maxUrlIds > 0 ? Math.floor(maxUrlIds) : 40;
   const unique = new Map();
-  const addFrom = (raw) => {
-    for (const id of extractReferenceIdentifiers(raw, { maxIds: limit })) {
+  const addFrom = (raw, { allowBareNumericPmids = false } = {}) => {
+    for (const id of extractReferenceIdentifiers(raw, { maxIds: limit, allowBareNumericPmids })) {
       const key = id.toLowerCase();
       if (!unique.has(key) && unique.size < limit) unique.set(key, id);
     }
   };
   for (const item of Array.isArray(identifiers) ? identifiers : []) {
-    addFrom(String(item || ""));
+    addFrom(String(item || ""), { allowBareNumericPmids: true });
   }
-  if (text) addFrom(text);
+  if (text) addFrom(text, { allowBareNumericPmids: false });
   for (const chunk of Array.isArray(texts) ? texts : []) {
-    if (chunk) addFrom(chunk);
+    if (chunk) addFrom(chunk, { allowBareNumericPmids: false });
   }
 
   const ids = [...unique.values()];
@@ -489,11 +514,21 @@ export function buildPubBugScreenHandoff({
       kind: "screen",
       count: 0,
       identifiers: [],
-      reason: "No published reference DOIs, PMIDs, or arXiv IDs were found to screen.",
+      reason:
+        "No published reference DOIs, PMIDs, or arXiv IDs were found in .bib, .ris, .tex, or Markdown files. Add a BibTeX (.bib) or RIS (.ris) export to screen references.",
     };
   }
 
-  const baseOrigin = String(origin || "https://pubbug.org").replace(/\/+$/, "");
+  const baseOrigin = resolveSafePubBugOrigin(origin);
+  if (!baseOrigin) {
+    return {
+      eligible: false,
+      kind: "screen",
+      count: 0,
+      identifiers: [],
+      reason: "Invalid PubBug origin URL: only http:// and https:// origins are allowed.",
+    };
+  }
   const urlIds = [];
   let url = `${baseOrigin}/screen`;
   for (const id of ids) {

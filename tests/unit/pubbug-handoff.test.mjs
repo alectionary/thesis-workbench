@@ -357,6 +357,8 @@ test("reference screener extracts only public citation IDs from .bib/text via Wo
     "chapters/ch1.md": [
       "# Confidential Unpublished Dissertation Chapter",
       "Private cohort notes from University Clinic.",
+      "12500",
+      "90210",
       "We cite (10.1055/a-2870-7457) and our own published preprint 10.12794/metadc1833419.",
     ].join("\n"),
     ".thesis-workbench/cache/ignored.txt": "10.9999/should-be-ignored",
@@ -375,6 +377,10 @@ test("reference screener extracts only public citation IDs from .bib/text via Wo
   assert.equal(extracted.sources[0].path, "references.bib");
   assert.equal(extracted.sources[1].path, "chapters/ch1.md");
 
+  // Standalone numbers in manuscript prose are NOT mistaken for PMIDs, while explicit identifiers list accepts bare numeric PMIDs
+  assert.deepEqual(extractReferenceIdentifiers("Sample size\n12500\n90210\n"), []);
+  assert.deepEqual(buildPubBugScreenHandoff({ identifiers: ["32511404"] }).identifiers, ["PMID:32511404"]);
+
   const screen = buildPubBugScreenHandoff({ identifiers: extracted.identifiers });
   assert.equal(screen.eligible, true);
   assert.equal(screen.kind, "screen");
@@ -383,12 +389,29 @@ test("reference screener extracts only public citation IDs from .bib/text via Wo
   assert.ok(screen.url.startsWith("https://pubbug.org/screen?ids="));
   const decodedIds = decodeURIComponent(screen.url.split("?ids=")[1]);
   assert.equal(decodedIds, extracted.identifiers.join("\n"));
-  assert.doesNotMatch(screen.url, /Confidential|Clinic|Secret|should-be-ignored|metadc1833419/i);
+  assert.doesNotMatch(screen.url, /Confidential|Clinic|Secret|should-be-ignored|metadc1833419|12500|90210/i);
 
-  // Empty input -> ineligible cleanly
+  // Empty input -> ineligible cleanly with helpful .bib/.ris guidance
   const empty = buildPubBugScreenHandoff({ text: "No citations in this unpublished draft." });
   assert.equal(empty.eligible, false);
   assert.equal(empty.count, 0);
+  assert.match(empty.reason, /\.bib|\.ris/i);
+
+  // Non-http(s) origin schemes are strictly rejected on both handoff builders
+  const badScreenOrigin = buildPubBugScreenHandoff({
+    identifiers: ["10.1038/nature12373"],
+    origin: "javascript:alert(1)",
+  });
+  assert.equal(badScreenOrigin.eligible, false);
+  assert.match(badScreenOrigin.reason, /http:\/\/ and https:\/\//i);
+
+  const badHandoffOrigin = buildPubBugHandoff({
+    doi: "10.12794/metadc1833419",
+    finding: { chapterId: "ch-1", page: 1, excerpt: "F(1, 437) = 4.14, p = .036" },
+    origin: "javascript:alert(1)",
+  });
+  assert.equal(badHandoffOrigin.eligible, false);
+  assert.match(badHandoffOrigin.reason, /http:\/\/ and https:\/\//i);
 
   // >maxUrlIds truncates URL safely while preserving full copyPayload
   const manyIds = Array.from({ length: 50 }, (_, i) => `10.1000/ref-${i + 1}`);

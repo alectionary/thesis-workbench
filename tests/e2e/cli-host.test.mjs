@@ -453,7 +453,7 @@ test("CLI screen-references and import-url expose opt-in /screen handoff and pub
     });
     await captureCli(["init", dir, "--json"], { adapter });
 
-    // 1. screen-references returns /screen?ids=... without leaking draft text
+    // 1. screen-references returns /screen?ids=... in both JSON and text modes without leaking draft text
     const screenJson = await captureCli(["screen-references", "--dir", dir, "--json"]);
     assert.equal(screenJson.code, 0);
     const screenParsed = JSON.parse(screenJson.stdout);
@@ -462,7 +462,24 @@ test("CLI screen-references and import-url expose opt-in /screen handoff and pub
     assert.ok(screenParsed.url.startsWith("https://pubbug.org/screen?ids="));
     assert.doesNotMatch(screenParsed.url, /Secret/);
 
-    // 2. import-url <doi> --no-openalex --fetchpdf --email ... imports published work via opt-in fetchpdf
+    const screenText = await captureCli(["screen-references", "--dir", dir]);
+    assert.equal(screenText.code, 0);
+    assert.match(screenText.stdout, /Found 1 public reference identifier/);
+    assert.match(screenText.stdout, /https:\/\/pubbug\.org\/screen\?ids=/);
+
+    // 1b. screen-references on empty-citation project returns exit 1 in text mode
+    const emptyDir = join(dir, "empty-refs");
+    writeFixtureFiles(emptyDir, { "chapters/ch1.md": "# No citations here\n\nJust 12500 participants.\n" });
+    await captureCli(["init", emptyDir, "--json"], { adapter });
+    const screenEmpty = await captureCli(["screen-references", "--dir", emptyDir]);
+    assert.equal(screenEmpty.code, 1);
+    assert.match(screenEmpty.stdout, /\.bib|\.ris/i);
+
+    // 2. import-url missing arg returns exit 1; with <doi> --fetchpdf works in JSON and text modes
+    const missingUrl = await captureCli(["import-url"]);
+    assert.equal(missingUrl.code, 1);
+    assert.match(missingUrl.stderr, /Usage: thesis-workbench import-url/);
+
     const wsDir = join(dir, "hub-ws");
     const pdfBytes = buildSyntheticPdf([{ lines: ["Chapter 1: Imported DOI"] }]);
     const importRes = await captureCli(
@@ -492,5 +509,18 @@ test("CLI screen-references and import-url expose opt-in /screen handoff and pub
     const imported = JSON.parse(importRes.stdout);
     assert.equal(imported.doi, "10.5555/cli-doi.2026");
     assert.equal(imported.recoverySource, "fetchpdf");
+
+    const importText = await captureCli(
+      ["import-url", "10.5555/cli-text.2026", "--workspace", wsDir, "--no-openalex", "--fetchpdf"],
+      {
+        adapter,
+        env: {},
+        fetchImpl: async () => ({ ok: false, status: 403, headers: new Headers() }),
+        fetchpdfRunner: async () => ({ ok: true, buffer: pdfBytes, filename: "cli-text.pdf", source: "fetchpdf" }),
+      },
+    );
+    assert.equal(importText.code, 0, importText.stderr);
+    assert.match(importText.stdout, /Imported published work into/);
+    assert.match(importText.stdout, /DOI: 10\.5555\/cli-text\.2026/);
   });
 });

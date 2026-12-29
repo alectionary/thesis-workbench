@@ -1899,7 +1899,24 @@
           body: JSON.stringify({}),
         });
         window.open(res.url, "_blank", "noopener");
-        setToast(`Opened PubBug /screen with ${res.urlCount} reference ID(s) (no draft text sent).`);
+        if (res.truncatedInUrl && res.copyPayload) {
+          let copied = false;
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+              await navigator.clipboard.writeText(res.copyPayload);
+              copied = true;
+            }
+          } catch {
+            copied = false;
+          }
+          setToast(
+            copied
+              ? `Opened PubBug /screen with first ${res.urlCount} of ${res.count} IDs (all ${res.count} copied to clipboard).`
+              : `Opened PubBug /screen with first ${res.urlCount} of ${res.count} IDs (no draft text sent).`,
+          );
+        } else {
+          setToast(`Opened PubBug /screen with ${res.urlCount} reference ID(s) (no draft text sent).`);
+        }
       } catch (e) {
         setToast(e.message);
       }

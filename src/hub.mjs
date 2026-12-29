@@ -394,12 +394,14 @@ export async function createProjectFromUrl({
   fetchImpl = globalThis.fetch,
   fetchTimeoutMs = 20_000,
   openAlexFallback = undefined,
-  openAlexApiKey = process.env.OPENALEX_API_KEY || "",
+  openAlexApiKey = undefined,
   fetchpdfFallback = undefined,
-  unpaywallEmail = process.env.UNPAYWALL_EMAIL || "",
+  unpaywallEmail = undefined,
   fetchpdfRunner = runFetchPdfFallback,
   env = process.env,
 }) {
+  const resolvedOpenAlexKey = String(openAlexApiKey ?? env?.OPENALEX_API_KEY ?? "").trim();
+  const resolvedUnpaywallEmail = String(unpaywallEmail ?? env?.UNPAYWALL_EMAIL ?? "").trim();
   const rawInput = String(inputUrl || "").trim();
   const inputLooksBareDoi = !/^https?:\/\//i.test(rawInput) && isValidPubBugDoi(rawInput);
   const initialDoi = inputLooksBareDoi ? normalizeDoi(rawInput) : extractDoiFromUrl(rawInput);
@@ -586,7 +588,7 @@ export async function createProjectFromUrl({
     const oa = await resolveOpenAlexPdfCandidates(discoveredDoi, {
       fetchImpl,
       fetchTimeoutMs: Math.min(fetchTimeoutMs, 12_000),
-      openAlexApiKey,
+      openAlexApiKey: resolvedOpenAlexKey,
     });
     if (!discoveredTitle && oa.title) discoveredTitle = oa.title;
     for (const candidate of oa.candidates) {
@@ -616,7 +618,7 @@ export async function createProjectFromUrl({
 
   if (!pdfBuffer && allowFetchPdf && typeof fetchpdfRunner === "function") {
     const recovered = await fetchpdfRunner(discoveredDoi, {
-      unpaywallEmail,
+      unpaywallEmail: resolvedUnpaywallEmail,
       timeoutMs: Math.max(fetchTimeoutMs, 20_000),
     });
     if (recovered?.ok && recovered.buffer) {

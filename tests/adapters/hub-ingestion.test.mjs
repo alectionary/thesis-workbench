@@ -455,7 +455,7 @@ test("createProjectFromUrl supports opt-in OpenAlex/Europe PMC (+ OPENALEX_API_K
     assert.equal(viaOpenAlex.pdfUrl, "https://content.openalex.org/works/W4400123456.pdf");
     assert.equal(viaOpenAlex.pdfUrl.includes(fakeKey), false);
 
-    // 3. Opt-in fetchpdf fallback recovers a 403-blocked DOI URL when OpenAlex has no OA copy
+    // 3. Opt-in fetchpdf fallback recovers a 403-blocked DOI URL when OpenAlex has no OA copy (resolving UNPAYWALL_EMAIL from injected env)
     const fetchpdfCalls = [];
     const viaFetchPdf = await createProjectFromUrl({
       workspaceDir: wsDir,
@@ -463,8 +463,7 @@ test("createProjectFromUrl supports opt-in OpenAlex/Europe PMC (+ OPENALEX_API_K
       adapter,
       openAlexFallback: false,
       fetchpdfFallback: true,
-      unpaywallEmail: "researcher@example.org",
-      env: {},
+      env: { UNPAYWALL_EMAIL: "researcher@example.org" },
       fetchImpl: async () => ({
         ok: false,
         status: 403,
@@ -480,6 +479,24 @@ test("createProjectFromUrl supports opt-in OpenAlex/Europe PMC (+ OPENALEX_API_K
     assert.equal(fetchpdfCalls.length, 1);
     assert.equal(fetchpdfCalls[0].doi, "10.5555/blocked.2026");
     assert.equal(fetchpdfCalls[0].opts.unpaywallEmail, "researcher@example.org");
+
+    // 3b. Injected env: {} isolates OPENALEX_API_KEY and UNPAYWALL_EMAIL from host process.env
+    const seenOaUrls = [];
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "10.5555/env-isolation.2026",
+          adapter,
+          env: {},
+          fetchImpl: async (url) => {
+            seenOaUrls.push(String(url));
+            return { ok: false, status: 403, headers: new Headers() };
+          },
+        }),
+      (err) => err.needsBrowserDownload === true,
+    );
+    assert.ok(seenOaUrls.some((u) => u.startsWith("https://api.openalex.org/works/") && !u.includes("api_key=")));
 
     // 4. PUBBUG_OFFLINE_ONLY=1 strictly blocks BOTH OpenAlex and fetchpdf fallbacks
     let fetchpdfCalledOffline = false;
