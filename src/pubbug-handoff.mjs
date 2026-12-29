@@ -324,3 +324,196 @@ export function buildPubBugHandoff({
     sourceId: sourceItem.id || "",
   };
 }
+
+const REFERENCE_FILE_EXTS = new Set([".bib", ".ris", ".tex", ".md", ".qmd", ".rmd", ".txt"]);
+const MAX_SCREEN_URL_CHARS = 3_500;
+
+function trimCitationId(value) {
+  let id = String(value || "").replace(/[.,;:]+$/, "");
+  let balance = 0;
+  for (const ch of id) {
+    if (ch === "(") balance++;
+    if (ch === ")") balance--;
+  }
+  while (balance < 0 && id.endsWith(")")) {
+    id = id.slice(0, -1);
+    balance++;
+  }
+  return id.replace(/[.,;:]+$/, "");
+}
+
+/**
+ * Extracts unique published citation identifiers (DOIs, PMIDs, arXiv IDs) from
+ * BibTeX, RIS, or manuscript reference text. Mirrors PubBug's `referenceIds()`
+ * in `src/lib/domain/reference-input.ts`. Returns ONLY public identifiers —
+ * never draft prose, titles, or local paths.
+ */
+export function extractReferenceIdentifiers(rawText, { maxIds = 100 } = {}) {
+  const unique = new Map();
+  const limit = Number.isFinite(maxIds) && maxIds > 0 ? Math.floor(maxIds) : 100;
+  const add = (id) => {
+    const key = id.toLowerCase();
+    if (id && !unique.has(key) && unique.size < limit) {
+      unique.set(key, id);
+    }
+  };
+  const text = String(rawText || "")
+    .replace(/%2f/gi, "/")
+    .replace(/%28/gi, "(")
+    .replace(/%29/gi, ")");
+  const pattern =
+    /\b(10\.\d{4,9}\/[-._;()/:a-z0-9]+)|\b(?:pmid\s*[:=]?\s*|pubmed\.ncbi\.nlm\.nih\.gov\/)(\d{5,9})\b|\b(?:arxiv\s*[:=]\s*|arxiv\.org\/(?:abs|pdf|html)\/)(\d{4}\.\d{4,5})(?:v\d+)?\b|^\s*(\d{5,9})\s*$/gim;
+  for (const match of text.matchAll(pattern)) {
+    if (unique.size >= limit) break;
+    if (match[1]) {
+      const doi = trimCitationId(match[1]);
+      if (doi && !doi.endsWith("/")) add(doi);
+    } else if (match[3]) {
+      add(`10.48550/arXiv.${match[3]}`);
+    } else if (match[2] || match[4]) {
+      add(`PMID:${match[2] || match[4]}`);
+    }
+  }
+  return [...unique.values()];
+}
+
+function refFilePriority(relPath) {
+  const lower = String(relPath || "").toLowerCase();
+  if (lower.endsWith(".bib") || lower.endsWith(".ris")) return 0;
+  return 1;
+}
+
+/**
+ * Scans a WorkspaceStore (memory, IndexedDB, or Node disk) for bibliography and
+ * text source files and extracts ONLY public reference identifiers (DOIs, PMIDs,
+ * arXiv IDs) so authors can optionally screen their citations on PubBug `/screen`
+ * without ever transmitting unpublished draft text.
+ */
+export async function extractProjectReferenceIdentifiersFromStore(
+  store,
+  { candidatePaths = null, maxIds = 100, excludeDoi = "" } = {},
+) {
+  const limit = Number.isFinite(maxIds) && maxIds > 0 ? Math.floor(maxIds) : 100;
+  const excludeKey = excludeDoi ? normalizeDoi(excludeDoi).toLowerCase() : "";
+  const listed = Array.isArray(candidatePaths)
+    ? candidatePaths
+    : typeof store?.listFiles === "function"
+      ? await store.listFiles()
+      : [];
+
+  const eligiblePaths = listed
+    .map((p) => String(p || "").replace(/\\/g, "/").replace(/^\/+/, ""))
+    .filter((rel) => {
+      if (!rel || rel.startsWith(".thesis-workbench/") || rel.startsWith(".thesis-check/") || rel.startsWith(".git/")) {
+        return false;
+      }
+      const dot = rel.lastIndexOf(".");
+      if (dot < 0) return false;
+      return REFERENCE_FILE_EXTS.has(rel.slice(dot).toLowerCase());
+    })
+    .sort((a, b) => refFilePriority(a) - refFilePriority(b) || a.localeCompare(b));
+
+  const unique = new Map();
+  const sources = [];
+  let totalFound = 0;
+
+  for (const rel of eligiblePaths) {
+    let content = null;
+    try {
+      content = await store.readText(rel);
+    } catch {
+      content = null;
+    }
+    if (!content) continue;
+    const foundInFile = extractReferenceIdentifiers(content, { maxIds: limit * 2 });
+    let addedFromFile = 0;
+    for (const id of foundInFile) {
+      const key = id.toLowerCase();
+      if (excludeKey && key === excludeKey) continue;
+      if (!unique.has(key)) {
+        totalFound++;
+        if (unique.size < limit) {
+          unique.set(key, id);
+          addedFromFile++;
+        }
+      }
+    }
+    if (addedFromFile > 0) {
+      sources.push({ path: rel, count: addedFromFile });
+    }
+  }
+
+  const identifiers = [...unique.values()];
+  return {
+    identifiers,
+    totalFound,
+    truncated: totalFound > identifiers.length,
+    sources,
+  };
+}
+
+/**
+ * Builds an opt-in PubBug `/screen` reference-screening handoff URL containing
+ * ONLY public citation identifiers (DOIs, PMIDs, arXiv IDs) — never unpublished
+ * draft prose, titles, or local paths.
+ */
+export function buildPubBugScreenHandoff({
+  identifiers = [],
+  text = "",
+  texts = [],
+  origin = "https://pubbug.org",
+  maxIds = 100,
+  maxUrlIds = 40,
+} = {}) {
+  const limit = Number.isFinite(maxIds) && maxIds > 0 ? Math.floor(maxIds) : 100;
+  const urlLimit = Number.isFinite(maxUrlIds) && maxUrlIds > 0 ? Math.floor(maxUrlIds) : 40;
+  const unique = new Map();
+  const addFrom = (raw) => {
+    for (const id of extractReferenceIdentifiers(raw, { maxIds: limit })) {
+      const key = id.toLowerCase();
+      if (!unique.has(key) && unique.size < limit) unique.set(key, id);
+    }
+  };
+  for (const item of Array.isArray(identifiers) ? identifiers : []) {
+    addFrom(String(item || ""));
+  }
+  if (text) addFrom(text);
+  for (const chunk of Array.isArray(texts) ? texts : []) {
+    if (chunk) addFrom(chunk);
+  }
+
+  const ids = [...unique.values()];
+  if (ids.length === 0) {
+    return {
+      eligible: false,
+      kind: "screen",
+      count: 0,
+      identifiers: [],
+      reason: "No published reference DOIs, PMIDs, or arXiv IDs were found to screen.",
+    };
+  }
+
+  const baseOrigin = String(origin || "https://pubbug.org").replace(/\/+$/, "");
+  const urlIds = [];
+  let url = `${baseOrigin}/screen`;
+  for (const id of ids) {
+    if (urlIds.length >= urlLimit) break;
+    const candidateIds = [...urlIds, id];
+    const candidateUrl = `${baseOrigin}/screen?ids=${encodeURIComponent(candidateIds.join("\n"))}`;
+    if (candidateUrl.length > MAX_SCREEN_URL_CHARS && urlIds.length > 0) break;
+    urlIds.push(id);
+    url = candidateUrl;
+  }
+
+  return {
+    eligible: true,
+    kind: "screen",
+    count: ids.length,
+    identifiers: ids,
+    url,
+    urlCount: urlIds.length,
+    truncatedInUrl: urlIds.length < ids.length,
+    copyPayload: ids.join("\n"),
+    privacyNote: "Contains only public citation identifiers (DOIs, PMIDs, arXiv IDs); no draft text or local paths.",
+  };
+}

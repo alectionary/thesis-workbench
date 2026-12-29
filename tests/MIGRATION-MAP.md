@@ -55,7 +55,7 @@ npm run hygiene
 | `src/preflight-core.mjs` | **Yes** | `PORTABLE` + `CONTRACT` (`preflight`, `workspace-store-parity`) | `src/lib/dissertation-workspace/preflight-core.ts` | 7-rule static portability scan across `.r`/`.py`/`.do`/`.jl`/`.mjs`/`.js`/`.inp` over any `WorkspaceStore` |
 | `src/exporters-core.mjs` | **Yes** | `PORTABLE` + `CONTRACT` (`exporters`, `workspace-store-parity`) | `src/lib/dissertation-workspace/exporters-core.ts` | Pure browser-downloadable generators (`codecheck.yml` v2.0, zero-CDN XSS-escaped HTML5 certificate, SSDE `REPLICATION-README.md`) |
 | `src/dossier-core.mjs` | **Yes** | `PORTABLE` + `CONTRACT` (`dossier`, `workspace-store-parity`) | `src/lib/dissertation-workspace/dossier-core.ts` | Pure 6-section `renderDossierMarkdown(status)` with `coverage_warning` & mandatory `scanOutboundEgress` |
-| `src/pubbug-handoff.mjs` | **Yes** | `PORTABLE` + `CONTRACT` (`pubbug-handoff`, `handoff-schema-contract`) | `src/lib/dissertation-workspace/pubbug-handoff.ts` → `src/lib/handoff.ts` | Opt-in DOI/UNT-ARK handoff (rejected when no DOI), APA `()`/`[]` proof parsing, `[Gate: ...]` stripping, Web-safe base64url, live Zod parity |
+| `src/pubbug-handoff.mjs` | **Yes** | `PORTABLE` + `CONTRACT` (`pubbug-handoff`, `handoff-schema-contract`) | `src/lib/dissertation-workspace/pubbug-handoff.ts` → `src/lib/handoff.ts` | Opt-in DOI/UNT-ARK handoff (rejected when no DOI), APA `()`/`[]` proof parsing, `[Gate: ...]` stripping, Web-safe base64url, citation-ID-only `/screen` handoff, live Zod parity |
 | `src/node-workspace-store.mjs` | Node | `CONTRACT` (`workspace-store-parity`) | `src/lib/dissertation-workspace/node-workspace-store.ts` | `NodeWorkspaceStore` implementing `WorkspaceStore` over `node:fs` / `node:crypto` |
 | `src/hash-graph.mjs` | Node | `PORTABLE` (`hash-graph`) | `src/lib/dissertation-workspace/hash-graph.ts` | Thin Node wrapper over `hash-graph-core.ts` + sync `sha256Text`/`computeChapterCacheKey` |
 | `src/lineage.mjs` | Node | `PORTABLE` (`lineage`) | `src/lib/dissertation-workspace/lineage.ts` | Thin Node wrapper over `lineage-core.ts` + `NodeWorkspaceStore` |
@@ -69,7 +69,7 @@ npm run hygiene
 | `src/orchestrator.mjs` | Node | `CONTRACT` (`orchestrator-lifecycle`) | `src/lib/dissertation-workspace/orchestrator.ts` | Chapter caching, monolithic PDF single-call batching, `runAdHocFileCheck` (zero `thesis.yaml`/DOI), `N`-drift alerts, `--approve` lock |
 | `src/pubbug-adapter.mjs` | Node | `CONTRACT` + `ADAPTER-SEAM` (`engine-adapter-contract`, `pubbug-adapter`) | `src/lib/dissertation-workspace/{engine-adapter,document-loader,engine-info}.ts` | Collapses CLI subprocess seam into `InProcessPubBugEngineAdapter` and wires `fflate` `.docx` `word/document.xml` extraction into `document-loader.ts` |
 | `src/ai-runner.mjs` | Node | `ADAPTER-SEAM` (`ai-runner`) | `src/lib/dissertation-workspace/ai-runner.ts` | `0o600` settings file, opt-in-only AI invocation, NDJSON stream parsing, timeouts & cancellation |
-| `src/hub.mjs` | Node | `ADAPTER-SEAM` (`hub-workspace`, `hub-ingestion`) | `src/lib/dissertation-workspace/hub.ts` | Self-contained `isBlockedHost` SSRF guard, `%PDF-` check, octet-stream HTML fallback, ad hoc no-DOI uploads, deletion containment |
+| `src/hub.mjs` | Node | `ADAPTER-SEAM` (`hub-workspace`, `hub-ingestion`) | `src/lib/dissertation-workspace/hub.ts` | Self-contained `isBlockedHost` SSRF guard, `%PDF-` check, octet-stream HTML fallback, opt-in published-DOI OpenAlex/EPMC + `fetchpdf` recovery, ad hoc no-DOI uploads, deletion containment |
 | `src/server.mjs`, `ui/index.html` | Node | `STANDALONE-HOST` (`server-routes`, `pubbug-live-seam`, `ui-and-tooling`) | `src/lib/dissertation-workspace/{server.ts,ui.html}` | Hardened `127.0.0.1:4321` offline fallback UI (`Host`/`Origin`/`Sec-Fetch-Site`/`X-PubBug` CSRF, `.pdf`/`.docx` uploads, `GET /api/page-preview`) |
 | `bin/thesis-workbench.mjs` | Node | `STANDALONE-HOST` (`cli-host`) | `bin/dissertation.mjs` + `bin/pubbug.mjs` | `pubbug dissertation` workspace subcommands (including ad hoc `check <file>`, `ui`, `app`) & exit codes `0`/`1`/`2` |
 
@@ -83,10 +83,10 @@ Preserved DI parameters:
 - `runChecks(projectDir, { chapterId, useCache, pubbugBin, adapter })`, `runAdHocFileCheck(filePath, { pubbugBin, adapter })`, and `verifyChapter(projectDir, chapterId, { force })` (`src/orchestrator.mjs`)
 - `initProject(projectDir, { mode, pubbugBin, force, adapter })` (`src/manifest.mjs`)
 - `applyBundle(projectDir, bundle, { pubbugBin, adapter, backendName, rawResponseText })` (`src/ai-helper.mjs`)
-- `listHubProjects({ workspaceDir, activeDir, examplesDir })`, `createProjectFromUpload({ ..., doi, pubbugBin, adapter })`, and `createProjectFromUrl({ ..., pubbugBin, adapter, fetchImpl, fetchTimeoutMs })` (`src/hub.mjs`)
+- `listHubProjects({ workspaceDir, activeDir, examplesDir })`, `createProjectFromUpload({ ..., doi, pubbugBin, adapter })`, and `createProjectFromUrl({ ..., pubbugBin, adapter, fetchImpl, fetchTimeoutMs, openAlexFallback, openAlexApiKey, fetchpdfFallback, unpaywallEmail, fetchpdfRunner, env })` (`src/hub.mjs`)
 - `detectAiBackends({ settingsPath, searchPath, env })` and `runAutonomousAnalysis(projectDir, { ..., mode, adapter, settingsPath, searchPath, env, fetchImpl, spawnRunner })` (`src/ai-runner.mjs`)
 - `createWorkbenchHandler(projectDir, { pubbugBin, adapter, workspaceDir, examplesDir, uiHtmlPath, startOnHub, settingsPath, fetchImpl, aiRunnerOptions, pdfRendererOptions, apiPrefix, csrfToken })` (`src/server.mjs`, attaches `handler.csrfToken`)
-- `runCli(argv, { adapter, startServer })` (`bin/thesis-workbench.mjs`)
+- `runCli(argv, { adapter, startServer, fetchImpl, fetchpdfRunner })` (`bin/thesis-workbench.mjs`)
 
 ---
 

@@ -34,7 +34,14 @@ import {
   runProjectPreflight,
   verifyChapter,
 } from "./orchestrator.mjs";
-import { buildPubBugHandoff, isValidPubBugDoi, normalizeDoi } from "./pubbug-handoff.mjs";
+import {
+  buildPubBugHandoff,
+  buildPubBugScreenHandoff,
+  extractProjectReferenceIdentifiersFromStore,
+  isValidPubBugDoi,
+  normalizeDoi,
+} from "./pubbug-handoff.mjs";
+import { NodeWorkspaceStore } from "./node-workspace-store.mjs";
 
 const execFileAsync = promisify(execFile);
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
@@ -643,6 +650,8 @@ export function createWorkbenchHandler(
             pubbugBin: pubbugBin || "auto",
             adapter,
             ...(fetchImpl ? { fetchImpl } : {}),
+            ...(typeof body.openAlexFallback === "boolean" ? { openAlexFallback: body.openAlexFallback } : {}),
+            ...(typeof body.fetchpdfFallback === "boolean" ? { fetchpdfFallback: body.fetchpdfFallback } : {}),
           });
           rootDir = created.projectDir;
           const status = await getProjectStatus(rootDir);
@@ -651,6 +660,7 @@ export function createWorkbenchHandler(
             activeDir: rootDir,
             sourceUrl: created.sourceUrl,
             pdfUrl: created.pdfUrl,
+            recoverySource: created.recoverySource || "direct",
             status,
             report: created.report,
           });
@@ -902,6 +912,35 @@ export function createWorkbenchHandler(
           return;
         }
         sendJson(res, 200, handoff);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/pubbug/screen-references") {
+        const body = await readJsonBody(req);
+        const { manifest } = await loadManifest(rootDir);
+        const store = new NodeWorkspaceStore(rootDir);
+        const extracted =
+          Array.isArray(body.identifiers) || typeof body.text === "string"
+            ? { identifiers: [], totalFound: 0, truncated: false, sources: [] }
+            : await extractProjectReferenceIdentifiersFromStore(store, {
+                excludeDoi: manifest.doi || "",
+              });
+        const handoff = buildPubBugScreenHandoff({
+          identifiers: Array.isArray(body.identifiers) ? body.identifiers : extracted.identifiers,
+          text: typeof body.text === "string" ? body.text : "",
+          origin: body.origin ? String(body.origin) : "https://pubbug.org",
+        });
+        if (!handoff.eligible) {
+          sendJson(res, 400, { error: handoff.reason, ...handoff, sources: extracted.sources });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          ...handoff,
+          sources: extracted.sources,
+          totalFound: extracted.totalFound || handoff.count,
+          truncated: Boolean(extracted.truncated),
+        });
         return;
       }
 

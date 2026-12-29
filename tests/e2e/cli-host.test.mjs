@@ -14,7 +14,7 @@ import {
   saveManifest,
 } from "../helpers/sut-workflow.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
-import { withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
+import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -441,5 +441,55 @@ test("CLI check <file> runs ad hoc offline draft checks without init, thesis.yam
     const flaggedText = await captureCli(["check", flaggedFile], { adapter });
     assert.equal(flaggedText.code, 2);
     assert.match(flaggedText.stdout, /Incomplete scan coverage/i);
+  });
+});
+
+test("CLI screen-references and import-url expose opt-in /screen handoff and published-DOI fetchpdf recovery", async () => {
+  await withTempDir("thesis-wb-cli-screen-import-", async (dir) => {
+    const adapter = new FakePubBugAdapter();
+    writeFixtureFiles(dir, {
+      "chapters/ch1.md": "# Draft Chapter\n\nSecret draft text.\n",
+      "references.bib": "@article{k, doi = {10.1038/nature12373}}\n",
+    });
+    await captureCli(["init", dir, "--json"], { adapter });
+
+    // 1. screen-references returns /screen?ids=... without leaking draft text
+    const screenJson = await captureCli(["screen-references", "--dir", dir, "--json"]);
+    assert.equal(screenJson.code, 0);
+    const screenParsed = JSON.parse(screenJson.stdout);
+    assert.equal(screenParsed.eligible, true);
+    assert.deepEqual(screenParsed.identifiers, ["10.1038/nature12373"]);
+    assert.ok(screenParsed.url.startsWith("https://pubbug.org/screen?ids="));
+    assert.doesNotMatch(screenParsed.url, /Secret/);
+
+    // 2. import-url <doi> --no-openalex --fetchpdf --email ... imports published work via opt-in fetchpdf
+    const wsDir = join(dir, "hub-ws");
+    const pdfBytes = buildSyntheticPdf([{ lines: ["Chapter 1: Imported DOI"] }]);
+    const importRes = await captureCli(
+      [
+        "import-url",
+        "10.5555/cli-doi.2026",
+        "--workspace",
+        wsDir,
+        "--no-openalex",
+        "--fetchpdf",
+        "--email",
+        "researcher@example.org",
+        "--json",
+      ],
+      {
+        adapter,
+        fetchImpl: async () => ({ ok: false, status: 403, headers: new Headers() }),
+        fetchpdfRunner: async (doi, opts) => {
+          assert.equal(doi, "10.5555/cli-doi.2026");
+          assert.equal(opts.unpaywallEmail, "researcher@example.org");
+          return { ok: true, buffer: pdfBytes, filename: "cli-doi.pdf", source: "fetchpdf" };
+        },
+      },
+    );
+    assert.equal(importRes.code, 0, importRes.stderr);
+    const imported = JSON.parse(importRes.stdout);
+    assert.equal(imported.doi, "10.5555/cli-doi.2026");
+    assert.equal(imported.recoverySource, "fetchpdf");
   });
 });

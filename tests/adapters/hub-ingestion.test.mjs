@@ -4,10 +4,16 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { createProjectFromUpload, createProjectFromUrl, isBlockedHost } from "../helpers/sut-host.mjs";
+import {
+  createProjectFromUpload,
+  createProjectFromUrl,
+  isBlockedHost,
+  resolveOpenAlexPdfCandidates,
+  runFetchPdfFallback,
+} from "../helpers/sut-host.mjs";
 import { MANIFEST_FILENAME } from "../helpers/sut-domain.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
-import { buildSyntheticPdf, withTempDir } from "../helpers/workspace-fixtures.mjs";
+import { buildSyntheticPdf, withTempDir, writeExecutableScript } from "../helpers/workspace-fixtures.mjs";
 
 test("createProjectFromUpload validates extensions/buffers, handles slug collisions, and runs initial check", async () => {
   await withTempDir("thesis-wb-upload-", async (wsDir) => {
@@ -362,5 +368,183 @@ test("createProjectFromUrl handles direct PDF, HTML discovery, and browser-downl
         }),
       (err) => err.needsBrowserDownload === true && /Timed out waiting for slow-repo\.example\.edu/i.test(err.message),
     );
+  });
+});
+
+test("createProjectFromUrl supports opt-in OpenAlex/Europe PMC (+ OPENALEX_API_KEY) and local fetchpdf recovery for published DOIs, disabled under PUBBUG_OFFLINE_ONLY=1", async () => {
+  await withTempDir("thesis-wb-url-oa-", async (wsDir) => {
+    const adapter = new FakePubBugAdapter();
+    const pdfBytes = buildSyntheticPdf([{ lines: ["Chapter 1: Recovered Published Work"] }]);
+    const fakeKey = "oa-test-key-do-not-expose";
+
+    // 1. resolveOpenAlexPdfCandidates ranks OA, Europe PMC, filters SSRF hosts, and hides OPENALEX_API_KEY in displayUrl
+    const resolved = await resolveOpenAlexPdfCandidates("10.1234/thesis.2025", {
+      openAlexApiKey: fakeKey,
+      fetchImpl: async (url) => {
+        assert.match(String(url), /api\.openalex\.org\/works\/https:\/\/doi\.org\/10\.1234%2Fthesis\.2025\?api_key=/);
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              id: "https://openalex.org/W4400123456",
+              title: "OpenAlex Recovered Dissertation",
+              best_oa_location: { pdf_url: "http://127.0.0.1/ssrf-should-drop.pdf" },
+              locations: [{ pdf_url: "https://repo.example.org/oa.pdf" }],
+              ids: { pmcid: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7654321" },
+              open_access: { oa_url: "https://oa.example.org/landing" },
+            };
+          },
+        };
+      },
+    });
+    assert.equal(resolved.title, "OpenAlex Recovered Dissertation");
+    assert.deepEqual(
+      resolved.candidates.map((c) => c.source),
+      ["openalex_location", "europepmc", "openalex_oa_url", "openalex_content"],
+    );
+    const contentCand = resolved.candidates.find((c) => c.source === "openalex_content");
+    assert.equal(contentCand.displayUrl, "https://content.openalex.org/works/W4400123456.pdf");
+    assert.ok(contentCand.url.includes(`api_key=${fakeKey}`));
+
+    // 2. Bare DOI import falls back to OpenAlex content.openalex.org when publisher returns 403, without leaking API key in pdfUrl
+    const viaOpenAlex = await createProjectFromUrl({
+      workspaceDir: wsDir,
+      inputUrl: "10.1234/thesis.2025",
+      adapter,
+      openAlexApiKey: fakeKey,
+      env: {},
+      fetchImpl: async (url) => {
+        const s = String(url);
+        if (s.startsWith("https://doi.org/")) {
+          return { ok: false, status: 403, headers: new Headers({ "cf-mitigated": "challenge" }) };
+        }
+        if (s.startsWith("https://api.openalex.org/works/")) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ "content-type": "application/json" }),
+            async json() {
+              return {
+                id: "https://openalex.org/W4400123456",
+                title: "Recovered Via OpenAlex Content",
+                ids: {},
+                locations: [],
+              };
+            },
+          };
+        }
+        if (s.startsWith("https://content.openalex.org/works/W4400123456.pdf?api_key=")) {
+          return {
+            ok: true,
+            status: 200,
+            url: s,
+            headers: new Headers({ "content-type": "application/pdf" }),
+            async arrayBuffer() {
+              return pdfBytes;
+            },
+          };
+        }
+        return { ok: false, status: 404, headers: new Headers() };
+      },
+    });
+    assert.equal(viaOpenAlex.manifest.mode, "external_replication");
+    assert.equal(viaOpenAlex.manifest.doi, "10.1234/thesis.2025");
+    assert.equal(viaOpenAlex.manifest.title, "Recovered Via OpenAlex Content");
+    assert.equal(viaOpenAlex.recoverySource, "openalex_content");
+    assert.equal(viaOpenAlex.pdfUrl, "https://content.openalex.org/works/W4400123456.pdf");
+    assert.equal(viaOpenAlex.pdfUrl.includes(fakeKey), false);
+
+    // 3. Opt-in fetchpdf fallback recovers a 403-blocked DOI URL when OpenAlex has no OA copy
+    const fetchpdfCalls = [];
+    const viaFetchPdf = await createProjectFromUrl({
+      workspaceDir: wsDir,
+      inputUrl: "https://publisher.example.org/doi/10.5555/blocked.2026",
+      adapter,
+      openAlexFallback: false,
+      fetchpdfFallback: true,
+      unpaywallEmail: "researcher@example.org",
+      env: {},
+      fetchImpl: async () => ({
+        ok: false,
+        status: 403,
+        headers: new Headers(),
+      }),
+      fetchpdfRunner: async (doi, opts) => {
+        fetchpdfCalls.push({ doi, opts });
+        return { ok: true, buffer: pdfBytes, filename: "blocked-2026.pdf", source: "fetchpdf" };
+      },
+    });
+    assert.equal(viaFetchPdf.recoverySource, "fetchpdf");
+    assert.equal(viaFetchPdf.manifest.doi, "10.5555/blocked.2026");
+    assert.equal(fetchpdfCalls.length, 1);
+    assert.equal(fetchpdfCalls[0].doi, "10.5555/blocked.2026");
+    assert.equal(fetchpdfCalls[0].opts.unpaywallEmail, "researcher@example.org");
+
+    // 4. PUBBUG_OFFLINE_ONLY=1 strictly blocks BOTH OpenAlex and fetchpdf fallbacks
+    let fetchpdfCalledOffline = false;
+    let openAlexCalledOffline = false;
+    await assert.rejects(
+      () =>
+        createProjectFromUrl({
+          workspaceDir: wsDir,
+          inputUrl: "10.5555/offline-check.2026",
+          adapter,
+          openAlexFallback: true,
+          fetchpdfFallback: true,
+          env: { PUBBUG_OFFLINE_ONLY: "1" },
+          fetchImpl: async (url) => {
+            if (String(url).includes("openalex.org")) openAlexCalledOffline = true;
+            return { ok: false, status: 403, headers: new Headers() };
+          },
+          fetchpdfRunner: async () => {
+            fetchpdfCalledOffline = true;
+            return { ok: true, buffer: pdfBytes, filename: "nope.pdf", source: "fetchpdf" };
+          },
+        }),
+      (err) => err.needsBrowserDownload === true,
+    );
+    assert.equal(openAlexCalledOffline, false);
+    assert.equal(fetchpdfCalledOffline, false);
+
+    // 5. runFetchPdfFallback invokes fetchpdf with --no-playwright --no-cookies --tracksource --email and handles missing CLI cleanly
+    const missingRes = await runFetchPdfFallback("10.5555/blocked.2026", { searchPath: "" });
+    assert.equal(missingRes.ok, false);
+    assert.match(missingRes.reason, /not installed/i);
+
+    const mockBinDir = join(wsDir, "mock-fetchpdf-bin");
+    const pdfHex = pdfBytes.toString("hex");
+    writeExecutableScript(
+      join(mockBinDir, "fetchpdf"),
+      `#!/bin/sh
+out=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+node -e 'require("node:fs").writeFileSync(process.argv[1], Buffer.from("${pdfHex}", "hex"))' "$out/recovered.pdf"
+`,
+    );
+    const seenArgs = [];
+    const cliOk = await runFetchPdfFallback("10.5555/blocked.2026", {
+      searchPath: mockBinDir,
+      unpaywallEmail: "researcher@example.org",
+      execFileImpl: async (bin, args) => {
+        seenArgs.push({ bin, args });
+        const { execFile } = await import("node:child_process");
+        const { promisify } = await import("node:util");
+        return promisify(execFile)(bin, args);
+      },
+    });
+    assert.equal(cliOk.ok, true);
+    assert.equal(cliOk.source, "fetchpdf");
+    assert.equal(cliOk.filename, "recovered.pdf");
+    assert.ok(seenArgs[0].args.includes("--no-playwright"));
+    assert.ok(seenArgs[0].args.includes("--no-cookies"));
+    assert.ok(seenArgs[0].args.includes("--tracksource"));
+    assert.ok(seenArgs[0].args.includes("--email"));
+    assert.ok(seenArgs[0].args.includes("researcher@example.org"));
   });
 });

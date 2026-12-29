@@ -1,12 +1,16 @@
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { initProject, loadManifest, MANIFEST_FILENAME, saveManifest, STATE_DIRNAME } from "./manifest.mjs";
 import { runChecks } from "./orchestrator.mjs";
 import { PubBugAdapter } from "./pubbug-adapter.mjs";
-import { extractDoiFromUrl, normalizeDoi } from "./pubbug-handoff.mjs";
+import { extractDoiFromUrl, isValidPubBugDoi, normalizeDoi } from "./pubbug-handoff.mjs";
+
+const execFileAsync = promisify(execFile);
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ALLOWED_UPLOAD_EXTS = new Set([".pdf", ".docx", ".tex", ".qmd", ".rmd", ".md", ".txt"]);
@@ -227,6 +231,161 @@ function extractDispositionFilename(headerVal) {
   return (plain?.[1] || plain?.[2] || "").trim();
 }
 
+function findExecutableOnPath(name, searchPath = process.env.PATH || "") {
+  if (!searchPath) return null;
+  const exts = process.platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
+  for (const dir of String(searchPath).split(delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const candidate = join(dir, `${name}${ext}`);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function isSafeExternalHttpUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || ""));
+    return (u.protocol === "https:" || u.protocol === "http:") && !isBlockedHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves open-access PDF download candidates for a published DOI via OpenAlex
+ * and Europe PMC (plus `content.openalex.org` when `OPENALEX_API_KEY` is provided).
+ * Strictly for published external_replication imports — never called for unpublished drafts.
+ */
+export async function resolveOpenAlexPdfCandidates(
+  doi,
+  {
+    fetchImpl = globalThis.fetch,
+    fetchTimeoutMs = 12_000,
+    openAlexApiKey = "",
+  } = {},
+) {
+  const normDoi = normalizeDoi(doi);
+  if (!isValidPubBugDoi(normDoi) || typeof fetchImpl !== "function") {
+    return { doi: normDoi, title: "", candidates: [] };
+  }
+  const apiKey = String(openAlexApiKey || "").trim();
+  const baseWorkUrl = `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(normDoi)}`;
+  const workUrl = apiKey ? `${baseWorkUrl}?api_key=${encodeURIComponent(apiKey)}` : baseWorkUrl;
+
+  const opts = {
+    headers: {
+      "User-Agent": "ThesisWorkbench/0.1 (local academic reproducibility check)",
+      Accept: "application/json",
+    },
+    redirect: "follow",
+  };
+  if (Number.isFinite(fetchTimeoutMs) && fetchTimeoutMs > 0 && typeof AbortSignal?.timeout === "function") {
+    opts.signal = AbortSignal.timeout(fetchTimeoutMs);
+  }
+
+  let data = null;
+  try {
+    const res = await fetchImpl(workUrl, opts);
+    if (!res?.ok) return { doi: normDoi, title: "", candidates: [] };
+    data = await res.json();
+  } catch {
+    return { doi: normDoi, title: "", candidates: [] };
+  }
+
+  const title = typeof data?.title === "string" ? data.title.replace(/\s+/g, " ").trim() : "";
+  const seen = new Set();
+  const candidates = [];
+  const pushCandidate = (url, source, displayUrl = url) => {
+    const clean = String(url || "").trim();
+    if (!clean || !isSafeExternalHttpUrl(clean)) return;
+    const key = displayUrl.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ url: clean, displayUrl, source });
+  };
+
+  if (data?.best_oa_location?.pdf_url) {
+    pushCandidate(data.best_oa_location.pdf_url, "openalex_best_oa");
+  }
+  if (Array.isArray(data?.locations)) {
+    for (const loc of data.locations) {
+      if (loc?.pdf_url) pushCandidate(loc.pdf_url, "openalex_location");
+    }
+  }
+  const pmcDigits = String(data?.ids?.pmcid || "").match(/(?:^|\/)(?:PMC)?(\d+)\/?$/i)?.[1];
+  if (pmcDigits) {
+    pushCandidate(
+      `https://europepmc.org/backend/ptpmcrender.fcgi?accid=PMC${pmcDigits}&blobtype=pdf`,
+      "europepmc",
+    );
+  }
+  if (data?.open_access?.oa_url) {
+    pushCandidate(data.open_access.oa_url, "openalex_oa_url");
+  }
+  const workId = String(data?.id || "").match(/\/(W\d+)$/i)?.[1];
+  if (apiKey && workId) {
+    const displayUrl = `https://content.openalex.org/works/${workId}.pdf`;
+    pushCandidate(`${displayUrl}?api_key=${encodeURIComponent(apiKey)}`, "openalex_content", displayUrl);
+  }
+
+  return { doi: normDoi, title, candidates };
+}
+
+/**
+ * Opt-in local `fetchpdf` CLI fallback for published DOIs when direct publisher
+ * URLs return 403/429. Always runs with `--no-playwright --no-cookies --tracksource`
+ * and never adds a hard Python dependency when `fetchpdf` is absent.
+ */
+export async function runFetchPdfFallback(
+  doi,
+  {
+    unpaywallEmail = "",
+    timeoutMs = 30_000,
+    searchPath = process.env.PATH || "",
+    execFileImpl = execFileAsync,
+  } = {},
+) {
+  const normDoi = normalizeDoi(doi);
+  if (!isValidPubBugDoi(normDoi)) {
+    return { ok: false, reason: "A valid published DOI is required for fetchpdf fallback." };
+  }
+  const binPath = findExecutableOnPath("fetchpdf", searchPath);
+  if (!binPath) {
+    return { ok: false, reason: "fetchpdf CLI is not installed on PATH." };
+  }
+
+  const outDir = await mkdtemp(join(tmpdir(), "thesis-wb-fetchpdf-"));
+  try {
+    const args = ["-o", outDir, "--no-playwright", "--no-cookies", "--tracksource"];
+    const email = String(unpaywallEmail || "").trim();
+    if (email) args.push("--email", email);
+    args.push(normDoi);
+
+    await execFileImpl(binPath, args, { timeout: timeoutMs });
+    const entries = await readdir(outDir).catch(() => []);
+    for (const name of entries) {
+      if (!name.toLowerCase().endsWith(".pdf")) continue;
+      const buf = await readFile(join(outDir, name));
+      if (buf.subarray(0, 16).toString("latin1").includes("%PDF-")) {
+        return {
+          ok: true,
+          buffer: buf,
+          filename: name,
+          pdfUrl: `https://doi.org/${normDoi}`,
+          source: "fetchpdf",
+        };
+      }
+    }
+    return { ok: false, reason: "fetchpdf did not produce a valid PDF file." };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  } finally {
+    await rm(outDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 export async function createProjectFromUrl({
   workspaceDir = getDefaultWorkspaceDir(),
   inputUrl,
@@ -234,12 +393,23 @@ export async function createProjectFromUrl({
   adapter,
   fetchImpl = globalThis.fetch,
   fetchTimeoutMs = 20_000,
+  openAlexFallback = undefined,
+  openAlexApiKey = process.env.OPENALEX_API_KEY || "",
+  fetchpdfFallback = undefined,
+  unpaywallEmail = process.env.UNPAYWALL_EMAIL || "",
+  fetchpdfRunner = runFetchPdfFallback,
+  env = process.env,
 }) {
+  const rawInput = String(inputUrl || "").trim();
+  const inputLooksBareDoi = !/^https?:\/\//i.test(rawInput) && isValidPubBugDoi(rawInput);
+  const initialDoi = inputLooksBareDoi ? normalizeDoi(rawInput) : extractDoiFromUrl(rawInput);
+  const normalizedInputUrl = inputLooksBareDoi ? `https://doi.org/${initialDoi}` : rawInput;
+
   let parsed;
   try {
-    parsed = new URL(String(inputUrl || "").trim());
+    parsed = new URL(normalizedInputUrl);
   } catch {
-    throw new Error("Please paste a valid web address starting with https://");
+    throw new Error("Please paste a valid web address starting with https:// or a published DOI (10.xxxx/...)");
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error("Only http:// and https:// dissertation links are supported.");
@@ -276,46 +446,85 @@ export async function createProjectFromUrl({
     }
   };
 
-  const firstRes = await fetchWithTimeout(parsed.href, parsed.hostname);
-  if (!firstRes.ok) {
-    const isCf = Boolean(firstRes.headers.get("cf-mitigated")) || firstRes.status === 403 || firstRes.status === 401;
-    throw makeBrowserErr(
-      isCf
-        ? `${parsed.hostname} requires a browser check before downloading. Open it in your browser, save the PDF, and drop it here.`
-        : `Could not download from ${parsed.hostname} (HTTP ${firstRes.status}). Save the PDF in your browser and drop it here.`,
-      parsed.href,
-    );
-  }
-
-  const ct = String(firstRes.headers.get("content-type") || "").toLowerCase();
-  const cdName = extractDispositionFilename(firstRes.headers.get("content-disposition"));
-  let pdfUrl = firstRes.url || parsed.href;
-  try {
-    if (isBlockedHost(new URL(pdfUrl).hostname)) {
-      throw new Error("Redirect target points to a blocked local address.");
-    }
-  } catch (err) {
-    if (err instanceof Error && /blocked local address/i.test(err.message)) throw err;
-  }
+  let pdfUrl = parsed.href;
   let pdfBuffer = null;
   let discoveredTitle = "";
-  let discoveredDoi = extractDoiFromUrl(parsed.href) || extractDoiFromUrl(pdfUrl);
-  let dispositionName = cdName;
+  let discoveredDoi = initialDoi;
+  let dispositionName = "";
+  let recoverySource = "direct";
+  let directError = null;
 
-  const isBinaryCandidate =
-    ct.includes("application/pdf") ||
-    ct.includes("application/octet-stream") ||
-    pdfUrl.toLowerCase().endsWith(".pdf") ||
-    cdName.toLowerCase().endsWith(".pdf");
+  try {
+    const firstRes = await fetchWithTimeout(parsed.href, parsed.hostname);
+    if (!firstRes.ok) {
+      const isCf = Boolean(firstRes.headers.get("cf-mitigated")) || firstRes.status === 403 || firstRes.status === 401;
+      throw makeBrowserErr(
+        isCf
+          ? `${parsed.hostname} requires a browser check before downloading. Open it in your browser, save the PDF, and drop it here.`
+          : `Could not download from ${parsed.hostname} (HTTP ${firstRes.status}). Save the PDF in your browser and drop it here.`,
+        parsed.href,
+      );
+    }
 
-  if (isBinaryCandidate && typeof firstRes.arrayBuffer === "function") {
-    const rawBuf = Buffer.from(await firstRes.arrayBuffer());
-    const looksPdf = rawBuf.subarray(0, 16).toString("latin1").includes("%PDF-");
-    if (looksPdf || ct.includes("application/pdf") || pdfUrl.toLowerCase().endsWith(".pdf") || cdName.toLowerCase().endsWith(".pdf")) {
-      pdfBuffer = rawBuf;
+    const ct = String(firstRes.headers.get("content-type") || "").toLowerCase();
+    const cdName = extractDispositionFilename(firstRes.headers.get("content-disposition"));
+    pdfUrl = firstRes.url || parsed.href;
+    try {
+      if (isBlockedHost(new URL(pdfUrl).hostname)) {
+        throw new Error("Redirect target points to a blocked local address.");
+      }
+    } catch (err) {
+      if (err instanceof Error && /blocked local address/i.test(err.message)) throw err;
+    }
+    if (!discoveredDoi) discoveredDoi = extractDoiFromUrl(pdfUrl);
+    dispositionName = cdName;
+
+    const isBinaryCandidate =
+      ct.includes("application/pdf") ||
+      ct.includes("application/octet-stream") ||
+      pdfUrl.toLowerCase().endsWith(".pdf") ||
+      cdName.toLowerCase().endsWith(".pdf");
+
+    if (isBinaryCandidate && typeof firstRes.arrayBuffer === "function") {
+      const rawBuf = Buffer.from(await firstRes.arrayBuffer());
+      const looksPdf = rawBuf.subarray(0, 16).toString("latin1").includes("%PDF-");
+      if (looksPdf || ct.includes("application/pdf") || pdfUrl.toLowerCase().endsWith(".pdf") || cdName.toLowerCase().endsWith(".pdf")) {
+        pdfBuffer = rawBuf;
+      } else {
+        // Octet-stream turned out to be HTML; fall back to HTML PDF-link discovery
+        const html = rawBuf.toString("utf8");
+        const found = discoverPdfFromHtml(html, pdfUrl);
+        discoveredTitle = found.title;
+        if (!discoveredDoi) discoveredDoi = extractDoiFromUrl(pdfUrl, html);
+        if (!found.pdfUrl) {
+          throw makeBrowserErr(
+            `No direct PDF link found on ${parsed.hostname}. Open the page in your browser, save the PDF, and drop it here.`,
+            parsed.href,
+          );
+        }
+        const targetParsed = new URL(found.pdfUrl);
+        if (isBlockedHost(targetParsed.hostname)) {
+          throw new Error("Resolved PDF link points to a blocked local address.");
+        }
+        const pdfRes = await fetchWithTimeout(targetParsed.href, targetParsed.hostname);
+        if (!pdfRes.ok) {
+          const isCf = Boolean(pdfRes.headers.get("cf-mitigated")) || pdfRes.status === 403 || pdfRes.status === 401;
+          throw makeBrowserErr(
+            isCf
+              ? `${targetParsed.hostname} requires a human browser check before downloading PDFs. Click below to open the page, save the PDF, and drop it here.`
+              : `Server returned HTTP ${pdfRes.status}. Open the page in your browser, save the PDF, and drop it here.`,
+            parsed.href,
+          );
+        }
+        pdfUrl = pdfRes.url || targetParsed.href;
+        if (isBlockedHost(new URL(pdfUrl).hostname)) {
+          throw new Error("Redirect target points to a blocked local address.");
+        }
+        dispositionName = extractDispositionFilename(pdfRes.headers.get("content-disposition")) || dispositionName;
+        pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
+      }
     } else {
-      // Octet-stream turned out to be HTML; fall back to HTML PDF-link discovery
-      const html = rawBuf.toString("utf8");
+      const html = await firstRes.text();
       const found = discoverPdfFromHtml(html, pdfUrl);
       discoveredTitle = found.title;
       if (!discoveredDoi) discoveredDoi = extractDoiFromUrl(pdfUrl, html);
@@ -346,46 +555,83 @@ export async function createProjectFromUrl({
       dispositionName = extractDispositionFilename(pdfRes.headers.get("content-disposition")) || dispositionName;
       pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
     }
-  } else {
-    const html = await firstRes.text();
-    const found = discoverPdfFromHtml(html, pdfUrl);
-    discoveredTitle = found.title;
-    if (!discoveredDoi) discoveredDoi = extractDoiFromUrl(pdfUrl, html);
-    if (!found.pdfUrl) {
+
+    // Sanity-check PDF magic header (%PDF-)
+    const headStr = pdfBuffer.subarray(0, 16).toString("latin1");
+    if (!headStr.includes("%PDF-")) {
+      pdfBuffer = null;
       throw makeBrowserErr(
-        `No direct PDF link found on ${parsed.hostname}. Open the page in your browser, save the PDF, and drop it here.`,
+        `${parsed.hostname} returned a web page instead of a PDF (likely a login or browser check). Open it in your browser, save the PDF, and drop it here.`,
         parsed.href,
       );
     }
-    const targetParsed = new URL(found.pdfUrl);
-    if (isBlockedHost(targetParsed.hostname)) {
-      throw new Error("Resolved PDF link points to a blocked local address.");
-    }
-    const pdfRes = await fetchWithTimeout(targetParsed.href, targetParsed.hostname);
-    if (!pdfRes.ok) {
-      const isCf = Boolean(pdfRes.headers.get("cf-mitigated")) || pdfRes.status === 403 || pdfRes.status === 401;
-      throw makeBrowserErr(
-        isCf
-          ? `${targetParsed.hostname} requires a human browser check before downloading PDFs. Click below to open the page, save the PDF, and drop it here.`
-          : `Server returned HTTP ${pdfRes.status}. Open the page in your browser, save the PDF, and drop it here.`,
-        parsed.href,
-      );
-    }
-    pdfUrl = pdfRes.url || targetParsed.href;
-    if (isBlockedHost(new URL(pdfUrl).hostname)) {
-      throw new Error("Redirect target points to a blocked local address.");
-    }
-    dispositionName = extractDispositionFilename(pdfRes.headers.get("content-disposition")) || dispositionName;
-    pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
+  } catch (err) {
+    if (!err || !err.needsBrowserDownload) throw err;
+    directError = err;
   }
 
-  // Sanity-check PDF magic header (%PDF-)
-  const headStr = pdfBuffer.subarray(0, 16).toString("latin1");
-  if (!headStr.includes("%PDF-")) {
-    throw makeBrowserErr(
-      `${parsed.hostname} returned a web page instead of a PDF (likely a login or browser check). Open it in your browser, save the PDF, and drop it here.`,
-      parsed.href,
-    );
+  // Opt-in published-DOI recovery (never runs in PUBBUG_OFFLINE_ONLY=1 or without a valid published DOI)
+  const offlineLocked = String(env?.PUBBUG_OFFLINE_ONLY || "") === "1";
+  const allowOpenAlex =
+    !offlineLocked &&
+    isValidPubBugDoi(discoveredDoi) &&
+    (openAlexFallback === true ||
+      (openAlexFallback !== false &&
+        (inputLooksBareDoi ||
+          parsed.hostname.toLowerCase() === "doi.org" ||
+          parsed.hostname.toLowerCase() === "dx.doi.org" ||
+          String(env?.PUBBUG_OPENALEX_FALLBACK || "") === "1")));
+
+  if (!pdfBuffer && allowOpenAlex) {
+    const oa = await resolveOpenAlexPdfCandidates(discoveredDoi, {
+      fetchImpl,
+      fetchTimeoutMs: Math.min(fetchTimeoutMs, 12_000),
+      openAlexApiKey,
+    });
+    if (!discoveredTitle && oa.title) discoveredTitle = oa.title;
+    for (const candidate of oa.candidates) {
+      try {
+        const res = await fetchWithTimeout(candidate.url, new URL(candidate.displayUrl).hostname);
+        if (!res?.ok || typeof res.arrayBuffer !== "function") continue;
+        const resolvedUrl = res.url || candidate.displayUrl;
+        if (!isSafeExternalHttpUrl(resolvedUrl)) continue;
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (!buf.subarray(0, 16).toString("latin1").includes("%PDF-")) continue;
+        pdfBuffer = buf;
+        pdfUrl = candidate.source === "openalex_content" ? candidate.displayUrl : resolvedUrl;
+        dispositionName = extractDispositionFilename(res.headers?.get?.("content-disposition")) || dispositionName;
+        recoverySource = candidate.source;
+        break;
+      } catch {
+        // Try next candidate cleanly
+      }
+    }
+  }
+
+  const allowFetchPdf =
+    !offlineLocked &&
+    isValidPubBugDoi(discoveredDoi) &&
+    (fetchpdfFallback === true ||
+      (fetchpdfFallback !== false && String(env?.PUBBUG_FETCHPDF_FALLBACK || "") === "1"));
+
+  if (!pdfBuffer && allowFetchPdf && typeof fetchpdfRunner === "function") {
+    const recovered = await fetchpdfRunner(discoveredDoi, {
+      unpaywallEmail,
+      timeoutMs: Math.max(fetchTimeoutMs, 20_000),
+    });
+    if (recovered?.ok && recovered.buffer) {
+      const buf = Buffer.from(recovered.buffer);
+      if (buf.subarray(0, 16).toString("latin1").includes("%PDF-")) {
+        pdfBuffer = buf;
+        pdfUrl = recovered.pdfUrl || `https://doi.org/${discoveredDoi}`;
+        dispositionName = recovered.filename || dispositionName;
+        recoverySource = recovered.source || "fetchpdf";
+      }
+    }
+  }
+
+  if (!pdfBuffer) {
+    throw directError || makeBrowserErr(`Could not retrieve PDF from ${parsed.hostname}. Save the PDF in your browser and drop it here.`, parsed.href);
   }
 
   const fallbackName = `${slugifyName(discoveredTitle || dispositionName || basename(new URL(pdfUrl).pathname) || "dissertation")}.pdf`;
@@ -404,6 +650,7 @@ export async function createProjectFromUrl({
     ...result,
     sourceUrl: parsed.href,
     pdfUrl,
+    recoverySource,
   };
 }
 

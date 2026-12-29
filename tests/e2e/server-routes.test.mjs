@@ -840,3 +840,39 @@ node -e 'require("node:fs").writeFileSync(process.argv[1], Buffer.from("${validP
     assert.equal(gsFail.json().code, "page_out_of_range");
   });
 });
+
+test("POST /api/pubbug/screen-references returns public citation IDs only and rejects projects without citation IDs", async () => {
+  await withTempDir("thesis-wb-srv-screen-", async (dir) => {
+    const adapter = new FakePubBugAdapter();
+    const settingsPath = join(dir, "settings.json");
+    writeFixtureFiles(dir, {
+      "chapters/ch1.md": "# Unpublished Draft\n\nPrivate student notes without any DOIs.\n",
+    });
+    await initProject(dir, { adapter });
+
+    const handler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+    });
+    const drv = createWorkbenchDriver(handler);
+
+    // 1. No citation IDs -> clean 400
+    const emptyRes = await drv.screenReferences();
+    assert.equal(emptyRes.statusCode, 400);
+    assert.equal(emptyRes.json().eligible, false);
+
+    // 2. Adding a .bib file returns a /screen?ids=... URL with ONLY public identifiers
+    writeFixtureFiles(dir, {
+      "refs.bib": "@article{a, title={Private Note}, doi={10.1038/nature12373}}\n@article{b, note={PMID: 32511404}}\n",
+    });
+    const okRes = await drv.screenReferences();
+    assert.equal(okRes.statusCode, 200, okRes.body);
+    const body = okRes.json();
+    assert.equal(body.eligible, true);
+    assert.deepEqual(body.identifiers, ["10.1038/nature12373", "PMID:32511404"]);
+    assert.ok(body.url.startsWith("https://pubbug.org/screen?ids="));
+    assert.doesNotMatch(body.url, /Private|Unpublished/i);
+  });
+});

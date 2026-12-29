@@ -94,8 +94,11 @@ export const {
 } = provenanceMod;
 export const {
   buildPubBugHandoff,
+  buildPubBugScreenHandoff,
   buildTypedProofFromFinding,
   extractDoiFromUrl,
+  extractProjectReferenceIdentifiersFromStore,
+  extractReferenceIdentifiers,
   isValidPubBugDoi,
   normalizeDoi,
 } = handoffMod;

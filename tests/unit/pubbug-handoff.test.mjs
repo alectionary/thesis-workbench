@@ -8,10 +8,14 @@ import test from "node:test";
 import {
   auditIncomingBundle,
   buildPubBugHandoff,
+  buildPubBugScreenHandoff,
   buildTypedProofFromFinding,
   BUNDLE_SCHEMA,
   extractDoiFromUrl,
+  extractProjectReferenceIdentifiersFromStore,
+  extractReferenceIdentifiers,
   isValidPubBugDoi,
+  MemoryWorkspaceStore,
   normalizeDoi,
 } from "../helpers/sut-domain.mjs";
 
@@ -326,4 +330,72 @@ test("buildPubBugHandoff strips internal [Gate: ...] annotations from outbound s
   });
   assert.equal(hMixed.kind, "studio");
   assert.equal(hMixed.studioPayload.summary, "Table 5 prints CAIC under the AIC header.");
+});
+
+test("reference screener extracts only public citation IDs from .bib/text via WorkspaceStore and builds /screen handoff without leaking draft prose", async () => {
+  const bibContent = [
+    "@article{smith2020,",
+    "  title = {Secret Draft Context Never Sent},",
+    "  doi = {10.1038/nature12373},",
+    "}",
+    "@article{jones2021,",
+    "  url = {https://doi.org/10.1016/s0140-6736(07)60669-2.},",
+    "  note = {See also PMID: 32511404 and https://arxiv.org/abs/2401.12345v2},",
+    "}",
+  ].join("\n");
+
+  const directIds = extractReferenceIdentifiers(bibContent);
+  assert.deepEqual(directIds, [
+    "10.1038/nature12373",
+    "10.1016/s0140-6736(07)60669-2",
+    "PMID:32511404",
+    "10.48550/arXiv.2401.12345",
+  ]);
+
+  const store = new MemoryWorkspaceStore({
+    "references.bib": bibContent,
+    "chapters/ch1.md": [
+      "# Confidential Unpublished Dissertation Chapter",
+      "Private cohort notes from University Clinic.",
+      "We cite (10.1055/a-2870-7457) and our own published preprint 10.12794/metadc1833419.",
+    ].join("\n"),
+    ".thesis-workbench/cache/ignored.txt": "10.9999/should-be-ignored",
+  });
+
+  const extracted = await extractProjectReferenceIdentifiersFromStore(store, {
+    excludeDoi: "10.12794/metadc1833419",
+  });
+  assert.deepEqual(extracted.identifiers, [
+    "10.1038/nature12373",
+    "10.1016/s0140-6736(07)60669-2",
+    "PMID:32511404",
+    "10.48550/arXiv.2401.12345",
+    "10.1055/a-2870-7457",
+  ]);
+  assert.equal(extracted.sources[0].path, "references.bib");
+  assert.equal(extracted.sources[1].path, "chapters/ch1.md");
+
+  const screen = buildPubBugScreenHandoff({ identifiers: extracted.identifiers });
+  assert.equal(screen.eligible, true);
+  assert.equal(screen.kind, "screen");
+  assert.equal(screen.count, 5);
+  assert.equal(screen.truncatedInUrl, false);
+  assert.ok(screen.url.startsWith("https://pubbug.org/screen?ids="));
+  const decodedIds = decodeURIComponent(screen.url.split("?ids=")[1]);
+  assert.equal(decodedIds, extracted.identifiers.join("\n"));
+  assert.doesNotMatch(screen.url, /Confidential|Clinic|Secret|should-be-ignored|metadc1833419/i);
+
+  // Empty input -> ineligible cleanly
+  const empty = buildPubBugScreenHandoff({ text: "No citations in this unpublished draft." });
+  assert.equal(empty.eligible, false);
+  assert.equal(empty.count, 0);
+
+  // >maxUrlIds truncates URL safely while preserving full copyPayload
+  const manyIds = Array.from({ length: 50 }, (_, i) => `10.1000/ref-${i + 1}`);
+  const large = buildPubBugScreenHandoff({ identifiers: manyIds, maxUrlIds: 10 });
+  assert.equal(large.eligible, true);
+  assert.equal(large.count, 50);
+  assert.equal(large.urlCount, 10);
+  assert.equal(large.truncatedInUrl, true);
+  assert.equal(large.copyPayload.split("\n").length, 50);
 });

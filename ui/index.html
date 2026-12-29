@@ -494,7 +494,7 @@
     </div>
 
     <div class="url-bar">
-      <input id="hub-url-input" type="url" placeholder="Or paste a direct public PDF link (e.g. https://arxiv.org/pdf/...)" />
+      <input id="hub-url-input" type="text" placeholder="Or paste a public PDF link or published DOI (e.g. 10.12794/...)" />
       <button class="btn secondary" type="button" id="btn-import-url">Import URL</button>
     </div>
 
@@ -1666,6 +1666,7 @@
           doiBar.innerHTML = `
             <div><strong>Published DOI:</strong> <code>${esc(currentDoi)}</code> <span class="meta">· Confirmed true positives can be sent to PubBug for review</span></div>
             <div style="display:flex; gap:8px; align-items:center;">
+              <button class="btn secondary small" type="button" onclick="screenProjectReferences()" title="Send only cited public DOIs/PMIDs/arXiv IDs to PubBug /screen — never draft prose">Screen References ↗</button>
               <button class="btn ghost small" type="button" onclick="promptEditDoi()">Edit DOI</button>
             </div>
           `;
@@ -1675,7 +1676,8 @@
               <strong>Have a published DOI?</strong>
               <span class="meta">Add a DOI (or UNT link) to enable 1-click PubBug submission for confirmed errors. Unpublished drafts stay local.</span>
             </div>
-            <div style="display:flex; gap:8px; align-items:center;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <button class="btn ghost small" type="button" onclick="screenProjectReferences()" title="Send only cited public DOIs/PMIDs/arXiv IDs to PubBug /screen — never draft prose">Screen References ↗</button>
               <input id="doi-inline-input" type="text" placeholder="10.12794/metadc1833419" style="width:210px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; font-size:12px;" />
               <button class="btn secondary small" type="button" onclick="saveInlineDoi()">Save DOI</button>
             </div>
@@ -1884,6 +1886,20 @@
         });
         window.open(res.url, "_blank", "noopener");
         setToast(`Opened PubBug (${res.kind}) for review.`);
+      } catch (e) {
+        setToast(e.message);
+      }
+    }
+
+    async function screenProjectReferences() {
+      try {
+        const res = await api("/api/pubbug/screen-references", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        window.open(res.url, "_blank", "noopener");
+        setToast(`Opened PubBug /screen with ${res.urlCount} reference ID(s) (no draft text sent).`);
       } catch (e) {
         setToast(e.message);
       }

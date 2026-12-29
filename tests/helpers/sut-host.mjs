@@ -40,6 +40,8 @@ export const {
   getDefaultWorkspaceDir,
   isBlockedHost,
   listHubProjects,
+  resolveOpenAlexPdfCandidates,
+  runFetchPdfFallback,
 } = hubMod;
 export const {
   buildClientCopyPrompt,

@@ -16,6 +16,7 @@ const BASE_ROUTES = Object.freeze({
   verifyChapter: "/api/verify-chapter",
   metadata: "/api/metadata",
   pubbugHandoff: "/api/pubbug/handoff",
+  pubbugScreenReferences: "/api/pubbug/screen-references",
   disagreements: "/api/disagreements",
   blockers: "/api/blockers",
   dossier: "/api/dossier",
@@ -122,6 +123,9 @@ export function createWorkbenchDriver(handler, options = {}) {
     pubbugHandoff(body = {}) {
       return invokeHandler(handler, "POST", routes.pubbugHandoff, body, mergeHeaders());
     },
+    screenReferences(body = {}) {
+      return invokeHandler(handler, "POST", routes.pubbugScreenReferences, body, mergeHeaders());
+    },
     saveDisagreement(body) {
       return invokeHandler(handler, "POST", routes.disagreements, body, mergeHeaders());
     },
@@ -172,8 +176,8 @@ export function createWorkbenchDriver(handler, options = {}) {
       if (title) headers["x-title"] = encodeURIComponent(title);
       return invokeRawHandler(handler, "POST", routes.hubUpload, buffer, mergeHeaders(headers));
     },
-    importHubUrl(url) {
-      return invokeHandler(handler, "POST", routes.hubImportUrl, { url }, mergeHeaders());
+    importHubUrl(url, extra = {}) {
+      return invokeHandler(handler, "POST", routes.hubImportUrl, { url, ...extra }, mergeHeaders());
     },
     deleteHubProject(body) {
       return invokeHandler(handler, "POST", routes.hubDelete, body, mergeHeaders());

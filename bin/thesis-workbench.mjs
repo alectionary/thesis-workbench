@@ -7,7 +7,9 @@ import { pathToFileURL } from "node:url";
 import { applyBundle, extractBundleFromText } from "../src/ai-helper.mjs";
 import { exportDossier } from "../src/dossier.mjs";
 import { exportStandardArtifact } from "../src/exporters.mjs";
+import { createProjectFromUrl } from "../src/hub.mjs";
 import { importReplicationPlan, initProject } from "../src/manifest.mjs";
+import { NodeWorkspaceStore } from "../src/node-workspace-store.mjs";
 import {
   getProjectStatus,
   rehearseDeclaredJob,
@@ -18,7 +20,13 @@ import {
   verifyChapter,
 } from "../src/orchestrator.mjs";
 import { PubBugAdapter } from "../src/pubbug-adapter.mjs";
-import { buildPubBugHandoff, isValidPubBugDoi, normalizeDoi } from "../src/pubbug-handoff.mjs";
+import {
+  buildPubBugHandoff,
+  buildPubBugScreenHandoff,
+  extractProjectReferenceIdentifiersFromStore,
+  isValidPubBugDoi,
+  normalizeDoi,
+} from "../src/pubbug-handoff.mjs";
 import { startUiServer } from "../src/server.mjs";
 
 const USAGE = [
@@ -34,13 +42,27 @@ const USAGE = [
   "  thesis-workbench preflight [--dir <dir>] [--json]",
   "  thesis-workbench apply <bundle.json> [--dir <dir>] [--pubbug <path>] [--json]",
   "  thesis-workbench submit-pubbug [--dir <dir>] [--doi <doi>] [--id <disagreement-id>] [--include-raw-flags] [--json]",
+  "  thesis-workbench screen-references [--dir <dir>] [--origin <url>] [--json]",
+  "  thesis-workbench import-url <url-or-doi> [--workspace <dir>] [--openalex] [--no-openalex] [--fetchpdf] [--email <email>] [--pubbug <path>] [--json]",
   "  thesis-workbench export [--dir <dir>] [--format markdown|codecheck-yml|codecheck-html|ssde-readme] [--out <file>]",
   "  thesis-workbench import-plan <study-dir> [--out <dir>]",
   "  thesis-workbench app [--port <4321>] [--workspace <dir>] [--open]",
   "  thesis-workbench ui [--dir <dir>] [--port <4321>] [--hub] [--open]",
 ].join("\n");
 
-const VALUE_FLAGS = new Set(["--dir", "--mode", "--pubbug", "--out", "--format", "--port", "--workspace", "--doi", "--id"]);
+const VALUE_FLAGS = new Set([
+  "--dir",
+  "--mode",
+  "--pubbug",
+  "--out",
+  "--format",
+  "--port",
+  "--workspace",
+  "--doi",
+  "--id",
+  "--email",
+  "--origin",
+]);
 
 function getFlag(argv, name) {
   const idx = argv.indexOf(name);
@@ -81,7 +103,10 @@ function printStatusTable(status) {
   }
 }
 
-export async function runCli(argv, { adapter: injectedAdapter, startServer = startUiServer } = {}) {
+export async function runCli(
+  argv,
+  { adapter: injectedAdapter, startServer = startUiServer, fetchImpl, fetchpdfRunner } = {},
+) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "--help" || cmd === "-h") {
     console.log(USAGE);
@@ -328,6 +353,91 @@ export async function runCli(argv, { adapter: injectedAdapter, startServer = sta
       for (const h of handoffs) {
         console.log(`  - [${h.kind}] ${h.label}\n    ${h.url}`);
       }
+    }
+    return 0;
+  }
+
+  if (cmd === "screen-references") {
+    const targetDir = resolve(dirFlag || pos[0] || process.cwd());
+    const status = await getProjectStatus(targetDir);
+    const manifest = status.manifest || {};
+    const store = new NodeWorkspaceStore(targetDir);
+    const extracted = await extractProjectReferenceIdentifiersFromStore(store, {
+      excludeDoi: manifest.doi || "",
+    });
+    const handoff = buildPubBugScreenHandoff({
+      identifiers: extracted.identifiers,
+      origin: getFlag(rest, "--origin") || "https://pubbug.org",
+    });
+    if (jsonMode) {
+      console.log(
+        JSON.stringify(
+          {
+            ...handoff,
+            sources: extracted.sources,
+            totalFound: extracted.totalFound,
+            truncated: extracted.truncated,
+          },
+          null,
+          2,
+        ),
+      );
+    } else if (!handoff.eligible) {
+      console.log(handoff.reason);
+    } else {
+      console.log(`Found ${handoff.count} public reference identifier(s) across ${extracted.sources.length} file(s).`);
+      console.log(`PubBug /screen link (only public DOIs/PMIDs/arXiv IDs — no draft text):`);
+      console.log(`  ${handoff.url}`);
+    }
+    return handoff.eligible ? 0 : 1;
+  }
+
+  if (cmd === "import-url") {
+    const targetUrl = pos[0];
+    if (!targetUrl) {
+      console.error(
+        "Usage: thesis-workbench import-url <url-or-doi> [--workspace <dir>] [--openalex] [--no-openalex] [--fetchpdf] [--email <email>] [--json]",
+      );
+      return 1;
+    }
+    const workspaceDir = getFlag(rest, "--workspace");
+    const openAlexFallback = rest.includes("--no-openalex")
+      ? false
+      : rest.includes("--openalex")
+        ? true
+        : undefined;
+    const fetchpdfFallback = rest.includes("--fetchpdf") ? true : undefined;
+    const unpaywallEmail = getFlag(rest, "--email");
+    const res = await createProjectFromUrl({
+      ...(workspaceDir ? { workspaceDir: resolve(workspaceDir) } : {}),
+      inputUrl: targetUrl,
+      pubbugBin: pubbugBin || "auto",
+      adapter: injectedAdapter,
+      ...(fetchImpl ? { fetchImpl } : {}),
+      ...(openAlexFallback !== undefined ? { openAlexFallback } : {}),
+      ...(fetchpdfFallback !== undefined ? { fetchpdfFallback } : {}),
+      ...(unpaywallEmail ? { unpaywallEmail } : {}),
+      ...(fetchpdfRunner ? { fetchpdfRunner } : {}),
+    });
+    if (jsonMode) {
+      console.log(
+        JSON.stringify(
+          {
+            projectDir: res.projectDir,
+            sourceUrl: res.sourceUrl,
+            pdfUrl: res.pdfUrl,
+            recoverySource: res.recoverySource,
+            doi: res.manifest.doi || "",
+            title: res.manifest.title,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(`Imported published work into ${res.projectDir} (via ${res.recoverySource})`);
+      if (res.manifest.doi) console.log(`  DOI: ${res.manifest.doi}`);
+      console.log(`  PDF: ${res.pdfUrl}`);
     }
     return 0;
   }
