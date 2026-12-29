@@ -1,56 +1,63 @@
-# Thesis Workbench → Production `dnncha/pubbug` Single-PR Migration Plan
+# Thesis Workbench → Production `dnncha/pubbug` Single-PR Migration Plan (Model 4: Browser-First + Shared Local CLI Core)
 
-This document specifies the **single-PR, complete end-state** migration plan for moving all Thesis Workbench code into production [`dnncha/pubbug`](https://github.com/dnncha/pubbug). Once this single PR merges, **all Thesis Workbench code lives inside `dnncha/pubbug`**—there is no second-stage cutover or ongoing shim maintenance in `thesis-workbench`.
+This document specifies the **single-PR, complete end-state** migration plan for folding all Thesis Workbench functionality into production [`dnncha/pubbug`](https://github.com/dnncha/pubbug) using a **zero-duplication, 3-tier Model 4 architecture**:
 
-Every target path, build constraint, security invariant, and test tier below is grounded directly in both codebases, the merged upstream seam [PR #162](https://github.com/dnncha/pubbug/pull/162) (`8a513d6b`), and the merged dissertation-chapter continuation fix [PR #245](https://github.com/dnncha/pubbug/pull/245) (`351f1b83`).
+- **Shared browser-pure core (`src/lib/dissertation-workspace/core/`):** 11 zero-`node:*`, zero-`Buffer` TypeScript modules backed by a tiny `WorkspaceStore` interface (Web Crypto `crypto.subtle` SHA-256 + POSIX path helpers) — already extracted, verified by an automated browser-purity guard, and parity-tested in `thesis-workbench`.
+- **Browser UI inside PubBug’s existing `/author-review` (Tier 1 & Tier 2):** Lazy-loaded via dynamic `import()` (matching `/author-review`’s existing `project-review.ts` pattern so the `-81%` initial client bundle stays untouched), upgrading storage from `localStorage` (5 MB cap) to **IndexedDB** (Tier 1, zero install on Safari/Firefox/Chrome) with optional **`showDirectoryPicker()`** local folder sync (Tier 2 on Chrome/Edge) and graceful CLI handoff for script execution.
+- **Local CLI & Disk Runtime under `pubbug dissertation` (Tier 3):** Uses the exact same core modules via `NodeWorkspaceStore` + `InProcessPubBugEngineAdapter` (with `fflate` `.docx` extraction) for terminal automation, ad hoc `pubbug dissertation check <file>`, `--approve` 2× determinism rehearsal of R/Python/Stata/Julia scripts, Lean 4 audits, and optional local server (`pubbug dissertation app`).
+
+Once this single PR merges into `dnncha/pubbug`, **all Thesis Workbench code lives inside `dnncha/pubbug`**—there is no second-stage cutover or ongoing shim maintenance in `thesis-workbench`.
 
 See [tests/MIGRATION-MAP.md](./tests/MIGRATION-MAP.md) for the companion module-by-module test map and single-command parity runner (`npm run test:parity`).
 
 ---
 
-## 1. Executive Summary, Product Mission & Minimal-Blast-Radius Scope
+## 1. Executive Summary, Product Mission & 3-Tier Model 4 Architecture
 
-### 1.1 Primary Mission: Local-First Pre-Submission & Ad Hoc Draft Evaluation
+### 1.1 Primary Mission: Informal, No-DOI Pre-Submission Self-Audit
 
-Thesis Workbench exists primarily so **students and professors can evaluate their own unpublished manuscripts, dissertations, tables, and analysis scripts locally before submission**—without needing a DOI, creating a public preprint, signing into PubBug, uploading private drafts, or being forced to submit a report anywhere:
+Thesis Workbench exists primarily so **students and professors can run informal self-audits on unpublished, non-finalized manuscripts, dissertations, tables, and analysis scripts before submission**—with **no DOI required, no account, no public upload, and zero forced submission**:
 
-- **Ad hoc & no-DOI first (`author_draft` default):** Dropping any standalone `.pdf`, `.docx`, `.tex`, or `.md` draft into the local Hub (`pubbug dissertation app`) or running `pubbug dissertation check <draft-file>` (zero `thesis.yaml`, zero disk writes) or `pubbug dissertation init` + `check` works immediately offline (`PUBBUG_OFFLINE_ONLY=1`, `allow_network: false`) with no DOI and zero forced submission.
-- **Optional DOI-gated integration:** When a dissertation or paper *does* have a valid DOI (e.g., `external_replication` mode or a methods seminar), the opt-in 1-click handoff to **Audit Studio** (`/studio#import=...`) and **Contribute** (`/contribute#draft=...`) activates cleanly with mandatory PII/secret redaction. Unpublished no-DOI drafts never prompt for or permit public submission.
+- **Zero-install browser self-audit (`/author-review`, Tiers 1–2):** Drop any unpublished `.docx`, `.pdf`, `.tex`, `.md`, plus optional scripts/tables into `/author-review` with no account, no DOI, and no server upload. Get chapter segmentation, `>40%` skipped-pages coverage warnings, 7-rule static script portability preflight, SHA-256 exhibit/script staleness tracking, printed-page visual inspection (browser `pdfjs-dist` `<canvas>`), Two-Hypothesis disagreement tracking, PII egress redaction, and downloadable Committee/CODECHECK/SSDE exports.
+- **Full local disk & execution self-audit (`pubbug dissertation`, Tier 3):** Run `pubbug dissertation check <draft-file>` (ad hoc offline check, zero `thesis.yaml`, zero disk writes) or `pubbug dissertation init`/`check`/`preflight`/`rehearse --approve`/`export`/`app` on `127.0.0.1` for local R/Python/Stata/Julia execution, Lean 4 proof checks, and air-gapped workflows.
+- **Strictly opt-in DOI integration:** If a document *does* have a valid published DOI (e.g., `external_replication` mode or a seminar), the opt-in 1-click handoff into **Audit Studio** (`/studio#import=...`) and **Contribute** (`/contribute#draft=...`) activates with mandatory PII redaction. Unpublished no-DOI drafts never prompt for or permit public submission.
 
-### 1.2 Minimal-Blast-Radius Single PR Boundary (Zero Unnecessary Work)
+### 1.2 Three-Tier Progressive Fallback Matrix (Zero Duplication)
 
-To keep the `dnncha/pubbug` PR clean, safe, and easy to review, the PR avoids all unnecessary refactors of unrelated `dnncha/pubbug` files:
+| Capability | Tier 1: Pure Browser + IndexedDB *(Zero install, any browser)* | Tier 2: Browser + Linked Local Folder *(`showDirectoryPicker`, Chrome/Edge)* | Tier 3: Local CLI (`pubbug dissertation` + `NodeWorkspaceStore`) |
+| :--- | :--- | :--- | :--- |
+| **Ad hoc no-DOI draft check (`.pdf`, `.docx`, `.tex`, `.md`)** | Full (IndexedDB removes `localStorage` 5 MB quota & 30 MB recovery ceiling) | Full | Full (`pubbug dissertation check <file>` & `app`) |
+| **Chapter segmentation, `>40%` skipped-pages warning, `N`-drift** | Full (pure TS `provenance.ts`) | Full | Full |
+| **7-rule static script portability preflight (`.r`/`.py`/`.do`/`.jl`/`.inp`)** | Full (pure TS `preflight-core.ts`) | Full (rescans folder in 1 click) | Full |
+| **Two-Hypothesis gates & PII/participant-table egress redaction** | Full (pure TS `gates-core.ts`) | Full | Full |
+| **Printed page visual inspector** | Full (browser `pdfjs-dist` `<canvas>` per page) | Full | Full (`GET /api/page-preview` `pdftoppm`/`gs`/PDFKit) |
+| **Committee & archival exports (`VERIFICATION-APPENDIX.md`, HTML certificate, `codecheck.yml`, SSDE `README`)** | Full (browser download + exportable `thesis.yaml`) | Full (writes directly to thesis folder) | Full |
+| **SHA-256 exhibit freshness & script→table lineage DAG** | Snapshot-based (re-hashes dropped updates; persisted in IndexedDB) | Live on-disk (1-click re-hash without re-uploading) | Live on-disk (`thesis.yaml` + CLI) |
+| **Execute & 2×-rehearse local R/Python/Stata/Julia scripts (`--approve`) + Lean 4** | Graceful fallback: static preflight + exact copy-paste `pubbug dissertation rehearse <job> --approve` command | Graceful fallback (browser sandbox cannot spawn OS processes) | Full local execution (`--approve` gate) |
 
-- **Only 3 existing files in `dnncha/pubbug` are modified:**
-  1. `bin/dissertation.mjs` — wire the stateful workspace subcommands (`init`, `status`, `check [chapter-id|file]`, `verify-chapter`, `run`, `rehearse`, `preflight`, `apply`, `submit-pubbug`, `export`, `import-plan`, `ui`, `app`), add optional `{ adapter, startServer }` DI to `runDissertationCli`, return exit `0` on `--help`/`-h`/empty args, and delegate document/Lean loading to `src/lib/dissertation-workspace/document-loader.ts` (adding `.docx` `word/document.xml` extraction via `fflate`).
-  2. `bin/pubbug.mjs` — delegate `version --json` hash calculation to `src/lib/dissertation-workspace/engine-info.ts` and advertise `"dissertation-workspace"` in `capabilities` + usage help.
-  3. `NET.md` — register the new `scripts/dissertation-workspace-*.test.mjs` test signals.
-- **Strictly UNTOUCHED in this PR (zero unrelated churn or bundle risk):**
-  - `src/app/api/mcp/route.ts` (keep `isBlockedHost` self-contained in `src/lib/dissertation-workspace/hub.ts`)
-  - `src/lib/forensics/dissertation-inventory.ts` (keep `normalizeExhibitLabel` & `coverage_warning` helpers in `src/lib/dissertation-workspace/provenance.ts`)
-  - `src/components/Studio.tsx`, `src/app/studio/`, `src/app/workbench/` (preserves Studio's `-51%` client bundle diet and avoids colliding with PubBug's Assumption Workbench)
+### 1.3 Minimal-Blast-Radius Single PR Boundary
+
+- **Strictly UNTOUCHED in `dnncha/pubbug`:**
+  - `src/app/api/mcp/route.ts` (keep SSRF guard self-contained in `hub.ts`)
+  - `src/lib/forensics/dissertation-inventory.ts` (keep `normalizeExhibitLabel` & `coverage_warning` in `provenance.ts`)
+  - `src/components/Studio.tsx`, `src/app/studio/`, `src/app/workbench/` (zero Studio bundle regression; never collide with Assumption Workbench)
   - `public/companion.tgz` and `public/mcp.tgz` (zero tarball bloat; `scripts/check-packages.mjs` passes unchanged)
-  - No binary example assets (`examples/` PNG crops stay out of `dnncha/pubbug`; tests use synthetic PDF/DOCX/text generators)
-
-### 1.3 Capabilities Migrated Into `src/lib/dissertation-workspace/`
-
-1. **Stateful Local Workspace & Ad Hoc File Check (`manifest.ts`, `orchestrator.ts`, `project-status.ts`, `yaml.ts`):** `author_draft` default vs. `external_replication`, chapter lifecycle (`planned` → `drafting` → `ready` → `verified` → `stale`), `engineHash`-keyed check caches, `runAdHocFileCheck` (zero-setup single-file offline check with no `thesis.yaml`), cross-chapter `N`-drift alerts, and availability blockers.
-2. **Exhibit Freshness, Coverage Warning & Compute Lineage DAG (`hash-graph.ts`, `lineage.ts`, `provenance.ts`):** Canonical exhibit normalization (`Table 1` ≠ `Table 10`), `>40%` skipped-pages `coverage_warning` diagnostics, 4 base exhibit freshness states (`unpinned`, `in_sync`, `stale`, `missing_output`), and upstream job `inputs` + `depends` + `command` SHA-256 propagation (`upstream_stale`).
-3. **Static Script Portability Preflight & 2× Determinism Rehearsal (`preflight.ts`):** 7 zero-execution portability rules across `.r`, `.py`, `.do`, `.jl`, `.mjs`, `.js`, and `.inp` plus `rehearseJobDeterminism()` (clean `TZ=UTC`, `LC_ALL=C`, `LANG=C`, `PYTHONHASHSEED=0`, proxy-stripped environment).
-4. **Two-Hypothesis Triage Gates, PII Egress Redaction & Contained AI Bundle Loop (`gates.ts`, `ai-helper.ts`):** H1-before-H2 rubric, unexecuted-job-output downgrade (`auditIncomingBundle`), unconditional `scanOutboundEgress` PII/secret/participant-table redaction, and path-contained `THESIS_WORKBENCH_BUNDLE_V1` application without auto-executing scripts.
-5. **Committee & Archival Exports + Opt-In DOI Handoff (`dossier.ts`, `exporters.ts`, `pubbug-handoff.ts`):** PII-redacted 6-section `VERIFICATION-APPENDIX.md`, CODECHECK v2.0 `codecheck.yml`, zero-CDN XSS-escaped HTML5 `VERIFICATION-CERTIFICATE.html`, SSDE `REPLICATION-README.md`, `REPLICATION-PLAN.yaml` import (all offline without a DOI), plus opt-in DOI-gated Audit Studio (`/studio#import=...`) & Contribute (`/contribute#draft=...`) handoff delegating wire encoding to `src/lib/handoff.ts`.
-6. **Hardened Local Visual Start Hub, Printed Page Preview & AI Runner (`hub.ts`, `ai-runner.ts`, `server.ts`, `ui.html`):** Zero-config `.pdf`/`.docx`/`.tex`/`.md` drag-and-drop Hub, SSRF-hardened academic URL ingestion, path-contained CSV/asset preview, 2× cached `GET /api/page-preview` (`pdftoppm`/`gs`/macOS PDFKit with clean `501` fallback), `0o600` opt-in AI settings/runner, and loopback `Host`/`Origin`/`Sec-Fetch-Site`/`X-PubBug` CSRF protection on `127.0.0.1:4321`.
+  - Zero binary example fixtures committed (tests use synthetic PDF/DOCX/text generators)
+- **Existing files touched in `dnncha/pubbug` (strictly bounded):**
+  1. `src/app/author-review/` (`AuthorReview.tsx` + `Recovery.tsx` + `project-review.ts`) — strictly additive, lazy-loaded (`next/dynamic` / dynamic `import()`) workspace/export/preflight panels + IndexedDB storage upgrade + optional `showDirectoryPicker` folder link, preserving existing single-manuscript `/author-review` flows and Playwright gates 100%.
+  2. `bin/dissertation.mjs` — wire workspace subcommands (`init`, `status`, `check [chapter-id|file]`, `verify-chapter`, `run`, `rehearse`, `preflight`, `apply`, `submit-pubbug`, `export`, `import-plan`, `ui`, `app`), add `{ adapter, startServer }` DI to `runDissertationCli`, return exit `0` on `--help`/`-h`, and delegate document/Lean loading to `document-loader.ts` (adding `fflate` `.docx` `word/document.xml` extraction).
+  3. `bin/pubbug.mjs` — delegate `version --json` hash calculation to `engine-info.ts` and advertise `"dissertation-workspace"`.
+  4. `NET.md` — register the new `scripts/dissertation-workspace-*.test.mjs` test signals.
 
 ### 1.4 Non-Negotiable Product, Security & Privacy Invariants
 
-- **Ad hoc no-DOI pre-submission default (zero forced submission):** `initProject`, Hub uploads, and `runAdHocFileCheck` default to `mode: "author_draft"`, require no DOI, work completely offline, export all committee/archival artifacts without a DOI, and keep PubBug handoff strictly opt-in and hard-gated to valid DOIs.
+- **Browser-purity boundary (CI-enforced):** All 11 browser-pure core modules MUST have **zero `node:*` imports**, **zero `Buffer.*` calls**, and **zero `process.*` globals**, proven by the automated guard in `tests/e2e/ui-and-tooling.test.mjs` and verified byte-for-byte across `MemoryWorkspaceStore` and `NodeWorkspaceStore` in `tests/contracts/workspace-store-parity.test.mjs`.
+- **Ad hoc no-DOI pre-submission default (zero forced submission):** Browser `/author-review`, local Hub uploads, `initProject`, and `runAdHocFileCheck` default to `mode: "author_draft"`, require no DOI, work offline, export all committee/archival artifacts without a DOI, and keep PubBug handoff strictly opt-in and hard-gated to valid DOIs.
 - **Offline-by-default deterministic engine:** `manifest.engine.allow_network` is locked to `false`; in-process calls invoke strictly local forensic functions (`dissertation-inventory.ts`, `local-dossier.ts`, `lean-audit.ts`, `pdf-links-audit.ts`).
-- **Loopback-only server binding & cross-origin defense:** Local HTTP endpoints bind exclusively to `"127.0.0.1"` and enforce loopback `Host` validation, same-origin `Origin` validation, `Sec-Fetch-Site: cross-site` rejection, and `X-PubBug` CSRF token verification (injected via `<meta name="pubbug-csrf">` on `GET /` and exposed on `handler.csrfToken`) on all state-mutating and browser-origin `/api/*` requests while allowing origin-less native desktop readiness polls (`GET /api/hub/projects`).
+- **Loopback-only server binding & cross-origin defense:** Local HTTP endpoints bind exclusively to `"127.0.0.1"` and enforce loopback `Host` validation, same-origin `Origin` validation, `Sec-Fetch-Site: cross-site` rejection, and `X-PubBug` CSRF token verification (`<meta name="pubbug-csrf">` + `handler.csrfToken`) on all state-mutating and browser-origin `/api/*` requests while allowing origin-less native readiness polls (`GET /api/hub/projects`).
 - **Explicit human `--approve` execution gate:** `runDeclaredJob` and `rehearseDeclaredJob` refuse execution without explicit `approve: true` / `--approve`; `applyBundle` never executes scripts.
 - **Mandatory outbound PII / secret / participant-table egress redaction:** `scanOutboundEgress` runs unconditionally on AI prompts, exported dossiers, and optional DOI handoffs (stripping `[Gate: ...]` annotations and gating raw flags behind `--include-raw-flags`).
-- **`0o600` local settings permissions:** Persisted AI configuration / API key files are written with `0o600` permissions on POSIX filesystems.
-- **SSRF & magic-header validation on URL ingestion:** Rejects non-HTTP(S) schemes, loopback, `0.0.0.0/8`, RFC1918, link-local, ULA, CGNAT, all IPv4-mapped IPv6 (`::ffff:...` including hex-normalized `[::ffff:7f00:1]`), `.local`/`.internal` hosts, and 1st/2nd-hop redirects to private targets, and verifies `%PDF-` magic bytes.
-- **Strict filesystem containment:** `applyBundle`, `/api/asset`, `/api/preview`, `/api/page-preview`, `.tex` `\input`/`\include`/`\subfile` expansion, and Hub deletion reject symlink/path escapes.
+- **`0o600` local settings permissions, SSRF protection, and strict filesystem containment** preserved across all Node/CLI/server surfaces.
 
 ---
 
@@ -60,44 +67,62 @@ To keep the `dnncha/pubbug` PR clean, safe, and easy to review, the PR avoids al
 
 1. **Strict `tsconfig.json` flags:** `strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `noImplicitReturns: true`, `noFallthroughCasesInSwitch: true`, `allowUnreachableCode: false`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `verbatimModuleSyntax: true`, `erasableSyntaxOnly: true` (string literal unions + `as const`, explicit `| undefined` on optional interface fields).
 2. **Type-aware `oxlint` (`pnpm check`):** Runs `oxlint --type-aware --type-check --deny-warnings` across `src/`, `scripts/`, and `bin/` (`typescript/no-explicit-any`, `typescript/no-non-null-assertion`, `typescript/consistent-type-imports`, `typescript/only-throw-error`, `typescript/no-floating-promises`, `import/no-cycle`).
-3. **CommonJS transpile compatibility (`scripts/load-engine.mjs`) & Node test runner:** `load-engine.mjs` transpiles `.ts` to CommonJS (`ES2022`) and `pnpm test` runs `node scripts/run-node-tests.mjs scripts/*.test.mjs`. **Never use `import.meta.url` or `import.meta.dirname` inside `src/lib/**/*.ts`**; inject `examplesDir` / `uiHtmlPath` from `bin/dissertation.mjs`.
+3. **CommonJS transpile compatibility (`scripts/load-engine.mjs`) & Node test runner:** `load-engine.mjs` transpiles `.ts` to CommonJS (`ES2022`) and `pnpm test` runs `node scripts/run-node-tests.mjs scripts/*.test.mjs`. **Never use `import.meta.url` or `import.meta.dirname` inside `src/lib/**/*.ts`**.
 
 ### 2.2 Module-by-Module Ownership Matrix (1:1 Port Into `dnncha/pubbug`)
 
+#### A. Browser-Pure Core (ZERO `node:*`, ZERO `Buffer` — Shared by `/author-review` Browser UI & `pubbug dissertation` CLI)
+
+| `thesis-workbench` Source | Target Path in `dnncha/pubbug` | Role in Browser (`/author-review`) & CLI |
+| :--- | :--- | :--- |
+| `src/constants.mjs` | `src/lib/dissertation-workspace/types.ts` | Leaf constants & strict TS interfaces (`MANIFEST_FILENAME`, `STATE_DIRNAME`, modes, statuses). |
+| `src/workspace-store.mjs` | `src/lib/dissertation-workspace/workspace-store.ts` | `WorkspaceStore` interface, `MemoryWorkspaceStore`, Web Crypto `sha256Bytes`/`sha256TextAsync`, `toBase64UrlUtf8`, pure POSIX path helpers. |
+| `src/yaml.mjs` | `src/lib/dissertation-workspace/yaml.ts` | Zero-dep YAML 1.2 subset (`parseYaml`, `stringifyYaml`) for browser & CLI `thesis.yaml` import/export. |
+| `src/provenance.mjs` | `src/lib/dissertation-workspace/provenance.ts` | `normalizeExhibitLabel`, `>40%` skipped-pages `coverage_warning` (`extractAuditPageCoverage`, `aggregatePageCoverage`, `buildCoverageWarning`), binding coverage. |
+| `src/hash-graph-core.mjs` | `src/lib/dissertation-workspace/hash-graph-core.ts` | Store-backed `hashFileListFromStore`, `hashFilesCombinedFromStore`, `evaluateChapterStalenessFromStore`, `computeChapterCacheKeyAsync`. |
+| `src/lineage-core.mjs` | `src/lib/dissertation-workspace/lineage-core.ts` | Store-backed `hashJobInputsAndCommandFromStore`, `evaluateJobLineageFromStore`, `attachUpstreamStalenessFromStore`. |
+| `src/gates-core.mjs` | `src/lib/dissertation-workspace/gates-core.ts` | `BUNDLE_SCHEMA`, `scanOutboundEgress`, `evaluateTwoHypothesisRubric`, `auditIncomingBundlePure`. |
+| `src/preflight-core.mjs` | `src/lib/dissertation-workspace/preflight-core.ts` | 7-rule static portability scanner (`scanScriptPreflightPure`, `scanProjectPreflightFromStore`, `buildCleanRehearsalEnv`). |
+| `src/exporters-core.mjs` | `src/lib/dissertation-workspace/exporters-core.ts` | Pure generators (`buildAiDisclosure`, `generateCodecheckYaml`, `generateCodecheckCertificateHtml`, `generateSsdeReadmeMarkdown`, `renderStandardArtifact`). |
+| `src/dossier-core.mjs` | `src/lib/dissertation-workspace/dossier-core.ts` | Pure 6-section `renderDossierMarkdown(status)` with mandatory `scanOutboundEgress` redaction. |
+| `src/pubbug-handoff.mjs` | `src/lib/dissertation-workspace/pubbug-handoff.ts` | Opt-in DOI/UNT-ARK normalization, APA `()`/`[]` proof parsing, `[Gate: ...]` stripping, Web-safe base64url / `src/lib/handoff.ts` delegation. |
+
+#### B. Node / CLI / Local Host Layer (Thin Disk & Process Adapters for Tier 3 `pubbug dissertation`)
+
 | `thesis-workbench` Source | Target Path in `dnncha/pubbug` | Notes |
 | :--- | :--- | :--- |
-| `src/constants.mjs` | `src/lib/dissertation-workspace/types.ts` | Leaf constants (`MANIFEST_FILENAME`, `STATE_DIRNAME`, `VALID_MODES`, `VALID_CHAPTER_STATUSES`, `VALID_DISAGREEMENT_STATUSES`) + strict TS interfaces. |
-| `src/yaml.mjs` | `src/lib/dissertation-workspace/yaml.ts` | Zero-dep YAML 1.2 subset (`parseYaml`, `stringifyYaml`). |
-| `src/hash-graph.mjs` | `src/lib/dissertation-workspace/hash-graph.ts` | `sha256File`, `sha256Text`, `hashFileList`, `hashFilesCombined`, `evaluateChapterStaleness`, `computeChapterCacheKey`. |
-| `src/lineage.mjs` | `src/lib/dissertation-workspace/lineage.ts` | `hashJobInputsAndCommand`, `evaluateJobLineage`, `attachUpstreamStaleness`. |
-| `src/provenance.mjs` | `src/lib/dissertation-workspace/provenance.ts` | `normalizeExhibitLabel`, `extractAuditPageCoverage`, `aggregatePageCoverage`, `buildCoverageWarning`, `SKIPPED_PAGES_WARNING_THRESHOLD`, binding coverage helpers. |
-| `src/gates.mjs` | `src/lib/dissertation-workspace/gates.ts` | `scanOutboundEgress`, `evaluateTwoHypothesisRubric`, `auditIncomingBundle`, `BUNDLE_SCHEMA`. |
-| `src/preflight.mjs` | `src/lib/dissertation-workspace/preflight.ts` | `scanScriptPreflight`, `scanProjectPreflight`, `buildCleanRehearsalEnv`, `rehearseJobDeterminism`. |
-| `src/pubbug-handoff.mjs` | `src/lib/dissertation-workspace/pubbug-handoff.ts` | Opt-in DOI/UNT-ARK normalization, APA `()`/`[]` proof parsing, `[Gate: ...]` stripping, PII redaction, delegating wire encoding to `src/lib/handoff.ts`. |
-| `src/pubbug-adapter.mjs` | `src/lib/dissertation-workspace/{engine-adapter,document-loader,engine-info}.ts` | Collapses CLI subprocess seam into `InProcessPubBugEngineAdapter` (accepting `{ rootDir, pubbugBin }`), extracts `.tex`/PDF/Lean loader + **adds `fflate` `.docx` `word/document.xml` extraction** in `document-loader.ts`, and centralizes `computeEngineInfo` (`engine-info.ts`, preserving `offline-dossier.ts` in `hashInputs`). |
+| `src/node-workspace-store.mjs` | `src/lib/dissertation-workspace/node-workspace-store.ts` | `NodeWorkspaceStore` implementing `WorkspaceStore` over `node:fs` / `node:crypto`. |
+| `src/hash-graph.mjs` | `src/lib/dissertation-workspace/hash-graph.ts` | Thin Node wrapper accepting `projectDir` or `WorkspaceStore` + sync `sha256Text`/`computeChapterCacheKey`. |
+| `src/lineage.mjs` | `src/lib/dissertation-workspace/lineage.ts` | Thin Node wrapper delegating to `lineage-core.ts` + `NodeWorkspaceStore`. |
+| `src/gates.mjs` | `src/lib/dissertation-workspace/gates.ts` | Thin Node wrapper supplying `existsSync` or `store.hasSync` to `gates-core.ts`. |
+| `src/preflight.mjs` | `src/lib/dissertation-workspace/preflight.ts` | Thin Node wrapper delegating static scans to `preflight-core.ts` + adding `--approve` `rehearseJobDeterminism`. |
+| `src/exporters.mjs` | `src/lib/dissertation-workspace/exporters.ts` | Thin Node wrapper writing `renderStandardArtifact` output to disk (`exportStandardArtifact`). |
+| `src/dossier.mjs` | `src/lib/dissertation-workspace/dossier.ts` | Thin Node wrapper calling `getProjectStatus` + `renderDossierMarkdown` + `writeFile`. |
+| `src/pubbug-adapter.mjs` | `src/lib/dissertation-workspace/{engine-adapter,document-loader,engine-info}.ts` | Collapses CLI subprocess seam into `InProcessPubBugEngineAdapter`, wires `fflate` `.docx` `word/document.xml` extraction in `document-loader.ts`, centralizes `computeEngineInfo` (`engine-info.ts`, preserving `offline-dossier.ts` in `hashInputs`). |
 | `src/manifest.mjs` | `src/lib/dissertation-workspace/manifest.ts` | `normalizeManifest`, `validateManifest`, `loadManifest`, `saveManifest`, `initProject` (`author_draft` default), `importReplicationPlan`. |
 | `src/project-status.mjs` | `src/lib/dissertation-workspace/project-status.ts` | Acyclic leaf status aggregator (`getProjectStatus` with `coverage_warning` rollup). |
-| `src/exporters.mjs` | `src/lib/dissertation-workspace/exporters.ts` | Offline no-DOI exports (`codecheck.yml`, HTML5 certificate, SSDE `REPLICATION-README.md`). |
-| `src/dossier.mjs` | `src/lib/dissertation-workspace/dossier.ts` | 6-section `VERIFICATION-APPENDIX.md` with `coverage_warning` + mandatory `scanOutboundEgress`. |
 | `src/ai-helper.mjs` | `src/lib/dissertation-workspace/ai-helper.ts` | `buildAiHelperPrompt`, `extractBundleFromText`, `applyBundle`, `resolveSafeTarget`. |
-| `src/orchestrator.mjs` | `src/lib/dissertation-workspace/orchestrator.ts` | `runChecks`, `runAdHocFileCheck` (zero-setup single-file draft check), `verifyChapter`, `runDeclaredJob`, `rehearseDeclaredJob`, `runProjectPreflight`. |
-| `src/hub.mjs` | `src/lib/dissertation-workspace/hub.ts` | `isBlockedHost` SSRF guard + Hub project lifecycle (`listHubProjects`, `createProjectFromUpload`, `createProjectFromUrl`, `deleteLocalProject`, `clearProjectCache`) with injectable `{ examplesDir }`. |
+| `src/orchestrator.mjs` | `src/lib/dissertation-workspace/orchestrator.ts` | `runChecks`, `runAdHocFileCheck`, `verifyChapter`, `runDeclaredJob`, `rehearseDeclaredJob`, `runProjectPreflight`. |
+| `src/hub.mjs` | `src/lib/dissertation-workspace/hub.ts` | Self-contained `isBlockedHost` SSRF guard + local Hub lifecycle (`listHubProjects`, `createProjectFromUpload`, `createProjectFromUrl`, `deleteLocalProject`, `clearProjectCache`). |
 | `src/ai-runner.mjs` | `src/lib/dissertation-workspace/ai-runner.ts` | `0o600` settings, opt-in CLI/Gemini runner, NDJSON streaming (keeps `public/companion.tgz` untouched). |
-| `src/server.mjs`, `ui/index.html` | `src/lib/dissertation-workspace/{server.ts,ui.html}` | Hardened loopback server (`Host`/`Origin`/`Sec-Fetch-Site`/`X-PubBug` CSRF + `handler.csrfToken` + `<meta name="pubbug-csrf">`), ad hoc `.pdf`/`.docx`/`.tex`/`.md` Hub, `GET /api/page-preview` (`pdftoppm`/`gs`/PDFKit + `501` fallback), served by `pubbug dissertation app`/`ui`. |
-| `bin/thesis-workbench.mjs` | `bin/dissertation.mjs` + `bin/pubbug.mjs` | Extends `runDissertationCli(argv, { adapter, startServer } = {})` with workspace subcommands (`init`, `status`, `check [chapter-id\|file]`, `verify-chapter`, `run`, `rehearse`, `preflight`, `apply`, `submit-pubbug`, `export`, `import-plan`, `ui`, `app`) alongside existing stateless `inventory`/`audit`/`validate`/`lean-audit`/`pdf-links`. |
+| `src/server.mjs`, `ui/index.html` | `src/lib/dissertation-workspace/{server.ts,ui.html}` | Hardened `127.0.0.1:4321` local UI (`Host`/`Origin`/`Sec-Fetch-Site`/`X-PubBug` CSRF + `/api/page-preview`) for air-gapped / offline `pubbug dissertation app` users. |
+| `bin/thesis-workbench.mjs` | `bin/dissertation.mjs` + `bin/pubbug.mjs` | Extends `runDissertationCli(argv, { adapter, startServer } = {})` with workspace subcommands (`init`, `status`, `check [chapter-id\|file]`, `verify-chapter`, `run`, `rehearse`, `preflight`, `apply`, `submit-pubbug`, `export`, `import-plan`, `ui`, `app`). |
 
 ---
 
 ## 3. Single-PR Internal Build Sequence & Verification Gate
 
-All work lands in **ONE PR on `dnncha/pubbug`** (4 clean internal commits/milestones):
+All work lands in **ONE PR on `dnncha/pubbug`** (5 clean internal commits):
 
-1. **Commit 1 — Pure Domain Library:** Port `types.ts`, `yaml.ts`, `hash-graph.ts`, `lineage.ts`, `provenance.ts`, `gates.ts`, `preflight.ts`, `pubbug-handoff.ts` + `scripts/dissertation-workspace-unit.test.mjs`.
-2. **Commit 2 — In-Process Engine Adapter (`.docx` + `.pdf` + `.tex` + Lean) & Workflow:** Add `document-loader.ts` (wiring `fflate` `.docx` `word/document.xml` extraction), `engine-info.ts`, `engine-adapter.ts`, `manifest.ts`, `project-status.ts`, `exporters.ts`, `dossier.ts`, `ai-helper.ts`, `orchestrator.ts`, `hub.ts`, `index.ts` + `scripts/dissertation-workspace-contracts.test.mjs`.
-3. **Commit 3 — Unified `pubbug dissertation` CLI:** Wire workspace subcommands (including ad hoc `check <file>`) into `bin/dissertation.mjs` and `"dissertation-workspace"` capability into `bin/pubbug.mjs` + `scripts/dissertation-workspace-cli.test.mjs`.
-4. **Commit 4 — Hardened Local Pre-Submission UI & `NET.md` Registration:** Add `ai-runner.ts`, `server.ts`, `ui.html` + `scripts/dissertation-workspace-server.test.mjs` and register all 4 new `scripts/dissertation-workspace-*.test.mjs` signals in `NET.md`.
+1. **Commit 1 — Browser-Pure Core Library:** Port the 11 zero-`node:*` core modules into `src/lib/dissertation-workspace/` + `scripts/dissertation-workspace-unit.test.mjs`.
+2. **Commit 2 — Node Store, In-Process Engine Adapter (`.docx`/`.pdf`/`.tex`/Lean) & Workflow:** Port `node-workspace-store.ts`, `document-loader.ts` (with `fflate` `.docx` extraction), `engine-info.ts`, `engine-adapter.ts`, wrappers, `manifest.ts`, `project-status.ts`, `ai-helper.ts`, `orchestrator.ts`, `hub.ts`, `index.ts` + `scripts/dissertation-workspace-contracts.test.mjs` (including dual-store `MemoryWorkspaceStore` vs `NodeWorkspaceStore` parity).
+3. **Commit 3 — Unified `pubbug dissertation` CLI & Optional Offline Local UI:** Wire workspace subcommands (including ad hoc `check <file>`) into `bin/dissertation.mjs`, `"dissertation-workspace"` capability into `bin/pubbug.mjs`, plus `ai-runner.ts`, `server.ts`, `ui.html` + `scripts/dissertation-workspace-cli.test.mjs` & `scripts/dissertation-workspace-server.test.mjs`.
+4. **Commit 4 — Browser-First `/author-review` Integration (Tiers 1 & 2):**
+   - Add `IndexedDbWorkspaceStore` (replacing the 5 MB `localStorage` ceiling for multi-file/large-draft persistence) and optional `FileSystemAccessWorkspaceStore` (`showDirectoryPicker()` on Chrome/Edge with automatic fallback to IndexedDB on Safari/Firefox).
+   - Wire the lazy-loaded browser-pure core (`provenance.ts` `>40%` skipped-pages warning, `preflight-core.ts` 7-rule script scan, `hash-graph-core.ts`/`lineage-core.ts` staleness DAG, `dossier-core.ts` + `exporters-core.ts` Committee/CODECHECK/SSDE downloads, and graceful Tier 3 CLI rehearsal instructions) into `/author-review` behind dynamic `import()` so initial client bundle size and existing single-paper flows stay untouched.
+5. **Commit 5 — `NET.md` Registration & Full Gate Verification:** Register all new `scripts/dissertation-workspace-*.test.mjs` signals in `NET.md` and pass the full CI + Playwright gate.
 
-### Pre-Merge Verification Gate (Run Before Opening & Merging the Single PR)
+### Pre-Merge Verification Gate (Single PR)
 1. **In `dnncha/pubbug`:**
    ```sh
    corepack pnpm typecheck
@@ -106,37 +131,20 @@ All work lands in **ONE PR on `dnncha/pubbug`** (4 clean internal commits/milest
    for f in bin/*.mjs; do node --check "$f"; done
    bash scripts/gate.sh
    ```
-2. **Single-command cross-repo parity check from `thesis-workbench` (all 22 suites, zero edits):**
+2. **Single-command cross-repo parity check from `thesis-workbench` (all 23 suites, zero edits):**
    ```sh
    PUBBUG_ROOT=/path/to/dnncha-pubbug npm run test:parity
    ```
 
-Once this single PR merges into `dnncha/pubbug`, **all Thesis Workbench code lives in `dnncha/pubbug`** and `thesis-workbench` requires no further code changes.
+Once this single PR merges into `dnncha/pubbug`, **all Thesis Workbench code lives inside `dnncha/pubbug`**.
 
 ---
 
-## 4. Alignment Defaults Locked for the Single PR
-
-| # | Decision Topic | Locked Default |
-| :--- | :--- | :--- |
-| **D1** | **Manifest filename** | `thesis.yaml` (lossless compatibility with existing workspaces) |
-| **D2** | **Local state & settings dir** | `.thesis-workbench/` (project) & `~/.pubbug/workspace-settings.json` with read fallback to `~/.thesis-workbench/settings.json` |
-| **D3** | **CLI namespace** | `pubbug dissertation <subcmd>` (`init`, `status`, `check [chapter-id\|file]`, `verify-chapter`, `run`, `rehearse`, `preflight`, `apply`, `submit-pubbug`, `export`, `import-plan`, `ui`, `app`) |
-| **D4** | **UI surface** | Local `pubbug dissertation app`/`ui` on `127.0.0.1:4321`; zero changes to `/studio`, `/workbench`, or `public/companion.tgz` |
-| **D5** | **Loopback HTTP security** | `Host`, `Origin`, `Sec-Fetch-Site`, and `X-PubBug` CSRF token (`handler.csrfToken` + `<meta name="pubbug-csrf">`) |
-| **D6** | **AI Runner posture** | Opt-in only, `0o600` settings, `scanOutboundEgress`-redacted prompts, explicit `--approve` for any job execution |
-| **D7** | **Two-Hypothesis rubric** | `>= 6` chars for interactive `author_draft` entries; strict H1-before-H2 gate on closed/AI/external records |
-| **D8** | **Fixtures & binaries** | Synthetic text/CSV/PDF/DOCX generators only inside `dnncha/pubbug` (zero binary assets committed) |
-| **D9** | **YAML parser** | Zero-dependency `yaml.ts` (adds zero npm dependencies) |
-| **D10** | **CJS transpile & strict TS** | Zero `import.meta.url` in `src/lib/**/*.ts`; satisfies all `tsconfig.json` & `oxlint` rules |
-
----
-
-## 5. Single-Command Parity Verification Matrix (`SUT_TARGET=pubbug`)
+## 4. Single-Command Parity Verification Matrix (`SUT_TARGET=pubbug`)
 
 | Tier & Suite(s) | `thesis-workbench` Files | Single-PR Parity Expectation (`npm run test:parity`) | Target Test File in `dnncha/pubbug` |
 | :--- | :--- | :--- | :--- |
 | **Tier 1: `PORTABLE`** (11 unit suites) | `tests/unit/{yaml,hash-graph,lineage,gates,preflight,provenance,pubbug-handoff,manifest,exporters,dossier,ai-helper}.test.mjs` | **All 11 suites pass unchanged** against `src/lib/dissertation-workspace/*.ts` | `scripts/dissertation-workspace-unit.test.mjs` |
-| **Tier 2: `CONTRACT`** (3 dual-mode suites) | `tests/contracts/{engine-adapter-contract,orchestrator-lifecycle,handoff-schema-contract}.test.mjs` | **All 3 suites pass** against `InProcessPubBugEngineAdapter`, covering ad hoc no-DOI `author_draft` + `runAdHocFileCheck` + live Zod handoff parity | `scripts/dissertation-workspace-contracts.test.mjs` |
-| **Tier 3: `ADAPTER-SEAM`** (4 boundary suites) | `tests/adapters/{pubbug-adapter,hub-workspace,hub-ingestion,ai-runner}.test.mjs` | `hub-workspace`, `hub-ingestion`, and `ai-runner` pass against `hub.ts` & `ai-runner.ts`; `pubbug-adapter` skips cleanly under `SUT_TARGET=pubbug` (CLI offline lock already verified by `scripts/workbench-upstream-seam.test.mjs`) | `scripts/workbench-upstream-seam.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
-| **Tier 4: `STANDALONE-HOST`** (4 host & E2E suites) | `tests/e2e/{cli-host,server-routes,ui-and-tooling,pubbug-live-seam}.test.mjs` | `cli-host` verifies `pubbug dissertation` (including ad hoc `check <file>` & `ui`/`app` flags); `server-routes` verifies all 32 routes, `.docx` upload, mocked `pdftoppm`/`gs` `/api/page-preview`, & CSRF/Origin/Host security; `ui-and-tooling` checks ported `server.ts` & `ui.html`; `pubbug-live-seam` runs via `InProcessPubBugEngineAdapter` | `scripts/dissertation-workspace-cli.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
+| **Tier 2: `CONTRACT`** (4 dual-mode suites) | `tests/contracts/{engine-adapter-contract,orchestrator-lifecycle,handoff-schema-contract,workspace-store-parity}.test.mjs` | **All 4 suites pass**, proving `InProcessPubBugEngineAdapter`, ad hoc no-DOI `author_draft` + `runAdHocFileCheck`, live Zod handoff, and byte-identical `MemoryWorkspaceStore` vs `NodeWorkspaceStore` parity | `scripts/dissertation-workspace-contracts.test.mjs` |
+| **Tier 3: `ADAPTER-SEAM`** (4 boundary suites) | `tests/adapters/{pubbug-adapter,hub-workspace,hub-ingestion,ai-runner}.test.mjs` | `hub-workspace`, `hub-ingestion`, and `ai-runner` pass against `hub.ts` & `ai-runner.ts`; `pubbug-adapter` skips cleanly under `SUT_TARGET=pubbug` | `scripts/workbench-upstream-seam.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |
+| **Tier 4: `STANDALONE-HOST`** (4 host & E2E suites) | `tests/e2e/{cli-host,server-routes,ui-and-tooling,pubbug-live-seam}.test.mjs` | `cli-host` verifies `pubbug dissertation` (including ad hoc `check <file>` & `ui`/`app` flags); `server-routes` verifies all 32 routes, `.docx` upload, mocked `pdftoppm`/`gs` `/api/page-preview`, & CSRF/Origin/Host security; `ui-and-tooling` enforces the browser-purity guard & ported `server.ts`/`ui.html` parity; `pubbug-live-seam` runs via `InProcessPubBugEngineAdapter` | `scripts/dissertation-workspace-cli.test.mjs` + `scripts/dissertation-workspace-server.test.mjs` |

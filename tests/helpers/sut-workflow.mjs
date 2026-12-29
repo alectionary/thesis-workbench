@@ -50,11 +50,13 @@ export const {
   generateCodecheckCertificateHtml,
   generateCodecheckYaml,
   generateSsdeReadmeMarkdown,
+  renderStandardArtifact,
 } = exportersMod;
 export const {
   DEFAULT_DOSSIER_FILENAME,
   exportDossier,
   generateDossierMarkdown,
+  renderDossierMarkdown,
 } = dossierMod;
 export const {
   applyBundle,

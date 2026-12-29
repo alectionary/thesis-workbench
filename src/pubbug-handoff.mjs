@@ -6,7 +6,8 @@
  * without requiring API keys or sending unpublished drafts automatically.
  */
 
-import { scanOutboundEgress } from "./gates.mjs";
+import { scanOutboundEgress } from "./gates-core.mjs";
+import { toBase64UrlUtf8 } from "./workspace-store.mjs";
 
 const DOI_RE = /^10\.\d{4,9}\/[-._;()/:a-z0-9]+$/i;
 const MAX_ENCODED_CHARS = 24_000;
@@ -77,7 +78,7 @@ export function extractDoiFromUrl(inputUrl, htmlText = "") {
 }
 
 function toBase64Url(json) {
-  return Buffer.from(json, "utf8").toString("base64url");
+  return toBase64UrlUtf8(json);
 }
 
 function normalizeOp(op) {

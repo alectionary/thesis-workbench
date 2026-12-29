@@ -39,22 +39,37 @@ const handoffMod = pubbugMode
 const constantsMod = pubbugMode
   ? await loadPubBugTsModule("@/lib/dissertation-workspace/types")
   : await import("../../src/constants.mjs");
+const workspaceStoreMod = pubbugMode
+  ? await loadPubBugTsModule("@/lib/dissertation-workspace/workspace-store")
+  : await import("../../src/workspace-store.mjs");
+const nodeWorkspaceStoreMod = pubbugMode
+  ? await loadPubBugTsModule("@/lib/dissertation-workspace/node-workspace-store")
+  : await import("../../src/node-workspace-store.mjs");
 
 export const { parseYaml, stringifyYaml } = yamlMod;
 export const {
   computeChapterCacheKey,
+  computeChapterCacheKeyAsync,
   evaluateChapterStaleness,
+  evaluateChapterStalenessFromStore,
   hashFileList,
+  hashFileListFromStore,
   hashFilesCombined,
+  hashFilesCombinedFromStore,
   sha256File,
+  sha256Text,
 } = hashGraphMod;
 export const {
   attachUpstreamStaleness,
+  attachUpstreamStalenessFromStore,
   evaluateJobLineage,
+  evaluateJobLineageFromStore,
   hashJobInputsAndCommand,
+  hashJobInputsAndCommandFromStore,
 } = lineageMod;
 export const {
   auditIncomingBundle,
+  auditIncomingBundlePure,
   BUNDLE_SCHEMA,
   evaluateTwoHypothesisRubric,
   scanOutboundEgress,
@@ -63,7 +78,9 @@ export const {
   buildCleanRehearsalEnv,
   rehearseJobDeterminism,
   scanProjectPreflight,
+  scanProjectPreflightFromStore,
   scanScriptPreflight,
+  scanScriptPreflightPure,
 } = preflightMod;
 export const {
   aggregatePageCoverage,
@@ -88,3 +105,15 @@ export const {
   VALID_DISAGREEMENT_STATUSES,
   VALID_MODES,
 } = constantsMod;
+export const {
+  basenameRel,
+  extnameRel,
+  isWorkspaceStore,
+  MemoryWorkspaceStore,
+  normalizeRelPath,
+  sha256Bytes,
+  sha256TextAsync,
+  toBase64UrlUtf8,
+  utf8ByteLength,
+} = workspaceStoreMod;
+export const { NodeWorkspaceStore } = nodeWorkspaceStoreMod;

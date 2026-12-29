@@ -313,3 +313,60 @@ test("single-PR SUT_TARGET parity switch defaults to local, accepts pubbug, and 
     /PUBBUG_ROOT does not exist/,
   );
 });
+
+test("browser-pure core modules have zero node:* imports, zero Buffer calls, and zero process globals", async () => {
+  const { dirname, relative, resolve } = await import("node:path");
+  const BROWSER_PURE_FILES = new Set([
+    "src/constants.mjs",
+    "src/yaml.mjs",
+    "src/provenance.mjs",
+    "src/pubbug-handoff.mjs",
+    "src/workspace-store.mjs",
+    "src/hash-graph-core.mjs",
+    "src/lineage-core.mjs",
+    "src/gates-core.mjs",
+    "src/preflight-core.mjs",
+    "src/exporters-core.mjs",
+    "src/dossier-core.mjs",
+  ]);
+
+  function walkBrowserDeps(entryAbs, seen = new Set()) {
+    if (seen.has(entryAbs)) return seen;
+    seen.add(entryAbs);
+    const src = readFileSync(entryAbs, "utf8");
+    const rel = relative(REPO_ROOT, entryAbs).split("\\").join("/");
+
+    assert.equal(
+      /from\s+["']node:/.test(src) || /import\(\s*["']node:/.test(src),
+      false,
+      `Browser-pure module ${rel} must not import node:* built-ins`,
+    );
+    assert.equal(
+      /\bBuffer\s*\./.test(src),
+      false,
+      `Browser-pure module ${rel} must not use Node Buffer.* (use Web TextEncoder/Uint8Array)`,
+    );
+    assert.equal(
+      /\bprocess\.(?:env|cwd|platform|versions|argv)\b/.test(src),
+      false,
+      `Browser-pure module ${rel} must not access Node process.* globals`,
+    );
+
+    for (const m of src.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)) {
+      const targetAbs = resolve(dirname(entryAbs), m[1]);
+      const targetRel = relative(REPO_ROOT, targetAbs).split("\\").join("/");
+      assert.ok(
+        BROWSER_PURE_FILES.has(targetRel),
+        `Browser-pure module ${rel} imports non-browser module ${targetRel}`,
+      );
+      walkBrowserDeps(targetAbs, seen);
+    }
+    return seen;
+  }
+
+  for (const rel of BROWSER_PURE_FILES) {
+    const abs = join(REPO_ROOT, rel);
+    assert.ok(existsSync(abs), `Expected browser-pure core module ${rel} to exist`);
+    walkBrowserDeps(abs);
+  }
+});
