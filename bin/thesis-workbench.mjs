@@ -105,7 +105,7 @@ function printStatusTable(status) {
 
 export async function runCli(
   argv,
-  { adapter: injectedAdapter, startServer = startUiServer, fetchImpl, fetchpdfRunner } = {},
+  { adapter: injectedAdapter, startServer = startUiServer, fetchImpl, fetchpdfRunner, env } = {},
 ) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "--help" || cmd === "-h") {
@@ -418,6 +418,7 @@ export async function runCli(
       ...(fetchpdfFallback !== undefined ? { fetchpdfFallback } : {}),
       ...(unpaywallEmail ? { unpaywallEmail } : {}),
       ...(fetchpdfRunner ? { fetchpdfRunner } : {}),
+      ...(env ? { env } : {}),
     });
     if (jsonMode) {
       console.log(

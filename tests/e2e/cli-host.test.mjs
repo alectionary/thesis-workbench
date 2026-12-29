@@ -479,6 +479,7 @@ test("CLI screen-references and import-url expose opt-in /screen handoff and pub
       ],
       {
         adapter,
+        env: {},
         fetchImpl: async () => ({ ok: false, status: 403, headers: new Headers() }),
         fetchpdfRunner: async (doi, opts) => {
           assert.equal(doi, "10.5555/cli-doi.2026");

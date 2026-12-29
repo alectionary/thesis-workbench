@@ -86,7 +86,7 @@ Preserved DI parameters:
 - `listHubProjects({ workspaceDir, activeDir, examplesDir })`, `createProjectFromUpload({ ..., doi, pubbugBin, adapter })`, and `createProjectFromUrl({ ..., pubbugBin, adapter, fetchImpl, fetchTimeoutMs, openAlexFallback, openAlexApiKey, fetchpdfFallback, unpaywallEmail, fetchpdfRunner, env })` (`src/hub.mjs`)
 - `detectAiBackends({ settingsPath, searchPath, env })` and `runAutonomousAnalysis(projectDir, { ..., mode, adapter, settingsPath, searchPath, env, fetchImpl, spawnRunner })` (`src/ai-runner.mjs`)
 - `createWorkbenchHandler(projectDir, { pubbugBin, adapter, workspaceDir, examplesDir, uiHtmlPath, startOnHub, settingsPath, fetchImpl, aiRunnerOptions, pdfRendererOptions, apiPrefix, csrfToken })` (`src/server.mjs`, attaches `handler.csrfToken`)
-- `runCli(argv, { adapter, startServer, fetchImpl, fetchpdfRunner })` (`bin/thesis-workbench.mjs`)
+- `runCli(argv, { adapter, startServer, fetchImpl, fetchpdfRunner, env })` (`bin/thesis-workbench.mjs`)
 
 ---
 
