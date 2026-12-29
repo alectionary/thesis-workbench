@@ -15,6 +15,7 @@ import {
   initProject,
   loadManifest,
   rehearseDeclaredJob,
+  runAdHocFileCheck,
   runChecks,
   runDeclaredJob,
   saveManifest,
@@ -526,5 +527,19 @@ test("ad hoc pre-submission author_draft workflow succeeds end-to-end with no DO
     });
     assert.equal(noDoiHandoff.eligible, false);
     assert.ok(!noDoiHandoff.url);
+
+    // Zero-setup ad hoc single-file check runs offline without creating thesis.yaml or requiring a DOI
+    await withTempDir("thesis-wb-adhoc-file-only-", async (soloDir) => {
+      const draftPath = join(soloDir, "standalone-draft.md");
+      writeFixtureFiles(soloDir, {
+        "standalone-draft.md": "# Chapter 1: Solo Draft\n\nPrimary check: 10 of 20 (50.0%) passed.\n",
+      });
+      const soloRes = await runAdHocFileCheck(draftPath, { adapter });
+      assert.equal(soloRes.adhoc, true);
+      assert.equal(soloRes.mode, "author_draft");
+      assert.equal(soloRes.totalFlags, 0);
+      assert.equal(existsSync(join(soloDir, "thesis.yaml")), false, "Ad hoc check must not write thesis.yaml");
+      await assert.rejects(() => runAdHocFileCheck(join(soloDir, "missing.pdf"), { adapter }), /not found/i);
+    });
   });
 });

@@ -28,9 +28,11 @@ import {
 } from "../helpers/sut-workflow.mjs";
 import { createWorkbenchDriver } from "../helpers/workbench-driver.mjs";
 import { REPO_ROOT, requireLivePubBug, resolveLivePubBugBin } from "../helpers/pubbug-locator.mjs";
+import { isPubBugTarget, resolvePubBugRoot } from "../helpers/sut-target.mjs";
 
+const PUBBUG_PARITY_MODE = isPubBugTarget();
 const ENGINE_SEAM_PUBBUG = resolveLivePubBugBin();
-const LIVE_SKIP = !ENGINE_SEAM_PUBBUG && !requireLivePubBug()
+const LIVE_SKIP = !PUBBUG_PARITY_MODE && !ENGINE_SEAM_PUBBUG && !requireLivePubBug()
   ? "No local PubBug checkout found (set PUBBUG_BIN to run live seam E2E)"
   : false;
 
@@ -38,7 +40,19 @@ function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
+function createLiveAdapter() {
+  if (PUBBUG_PARITY_MODE) {
+    return new PubBugAdapter({ rootDir: resolvePubBugRoot() });
+  }
+  return new PubBugAdapter({ pubbugBin: ENGINE_SEAM_PUBBUG });
+}
+
 function assertLivePubBugAvailable() {
+  if (PUBBUG_PARITY_MODE) {
+    const root = resolvePubBugRoot();
+    assert.ok(fs.existsSync(root), `Expected local PubBug checkout at ${root}`);
+    return;
+  }
   assert.ok(
     ENGINE_SEAM_PUBBUG && fs.existsSync(ENGINE_SEAM_PUBBUG),
     `Expected local PubBug CLI at ${ENGINE_SEAM_PUBBUG}`,
@@ -71,7 +85,7 @@ test("end-to-end in-progress dissertation lifecycle via local PubBug engine seam
       "utf8",
     );
 
-    const adapter = new PubBugAdapter({ pubbugBin: ENGINE_SEAM_PUBBUG });
+    const adapter = createLiveAdapter();
     const initRes = await initProject(dir, {
       mode: "author_draft",
       pubbugBin: ENGINE_SEAM_PUBBUG,
@@ -294,7 +308,7 @@ test("monolithic dissertation init + per-chapter --chapter filtering via PubBug 
       "utf8",
     );
 
-    const adapter = new PubBugAdapter({ pubbugBin: ENGINE_SEAM_PUBBUG });
+    const adapter = createLiveAdapter();
     const initRes = await initProject(dir, { pubbugBin: ENGINE_SEAM_PUBBUG, adapter });
     assert.equal(initRes.manifest.chapters.length, 2);
     assert.ok(initRes.manifest.chapters[0].segment_id);
@@ -621,7 +635,7 @@ test("wired peer adaptations (1, 2, 3, 4a, 5a/5b) work end-to-end across orchest
       "utf8",
     );
 
-    const adapter = new PubBugAdapter({ pubbugBin: ENGINE_SEAM_PUBBUG });
+    const adapter = createLiveAdapter();
     await initProject(dir, { mode: "author_draft", pubbugBin: ENGINE_SEAM_PUBBUG, adapter });
     const { manifest } = await loadManifest(dir);
     manifest.author = "A. Researcher";

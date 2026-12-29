@@ -65,6 +65,7 @@ export const getProjectStatus =
   orchestratorMod.getProjectStatus ?? projectStatusMod.getProjectStatus;
 export const {
   rehearseDeclaredJob,
+  runAdHocFileCheck,
   runChecks,
   runDeclaredJob,
   runProjectPreflight,

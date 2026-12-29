@@ -20,9 +20,6 @@ const pubbugMode = isPubBugTarget();
 const hubMod = pubbugMode
   ? await loadPubBugTsModule("@/lib/dissertation-workspace/hub")
   : await import("../../src/hub.mjs");
-const netSafetyMod = pubbugMode
-  ? await loadPubBugTsModule("@/lib/net-safety")
-  : hubMod;
 const aiRunnerMod = pubbugMode
   ? await loadPubBugTsModule("@/lib/dissertation-workspace/ai-runner")
   : await import("../../src/ai-runner.mjs");
@@ -41,9 +38,9 @@ export const {
   deleteLocalProject,
   discoverPdfFromHtml,
   getDefaultWorkspaceDir,
+  isBlockedHost,
   listHubProjects,
 } = hubMod;
-export const isBlockedHost = hubMod.isBlockedHost ?? netSafetyMod.isBlockedHost;
 export const {
   buildClientCopyPrompt,
   detectAiBackend,

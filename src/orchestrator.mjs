@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { DEFAULT_DOSSIER_FILENAME, exportDossier } from "./dossier.mjs";
 import {
@@ -608,6 +608,56 @@ async function refreshExistingDossierIfPresent(rootDir) {
   } catch {
     // Non-fatal: never break core verify/run/rehearse if optional dossier refresh fails
   }
+}
+
+export async function runAdHocFileCheck(
+  filePath,
+  { pubbugBin = "auto", adapter: injectedAdapter } = {},
+) {
+  const absFile = resolve(filePath);
+  if (!existsSync(absFile) || !statSync(absFile).isFile()) {
+    throw new Error(`Draft file not found: ${absFile}`);
+  }
+  const adapter = injectedAdapter || new PubBugAdapter({ pubbugBin });
+  const engine = await adapter.getEngineInfo();
+  const auditRes = await adapter.dissertationAudit(absFile);
+  const report = auditRes?.report || {};
+  const rawChapters = Array.isArray(report.chapters) ? report.chapters : [];
+  const chapters = rawChapters.map((ch, idx) => {
+    const findings = Array.isArray(ch.findings) ? ch.findings : [];
+    const totalFlags = typeof ch.totalFlags === "number" ? ch.totalFlags : findings.length;
+    const consistentChecks = typeof ch.consistentChecks === "number" ? ch.consistentChecks : 0;
+    return {
+      chapterId: String(ch.chapterId || ch.id || `ch-${idx + 1}`),
+      title: String(ch.title || ch.chapterId || `Chapter ${idx + 1}`),
+      totalFlags,
+      consistentChecks,
+      findings,
+    };
+  });
+  const totalFlags =
+    typeof report.totals?.totalFlags === "number"
+      ? report.totals.totalFlags
+      : chapters.reduce((sum, c) => sum + c.totalFlags, 0);
+  const totalConsistentChecks =
+    typeof report.totals?.consistentChecks === "number"
+      ? report.totals.consistentChecks
+      : chapters.reduce((sum, c) => sum + c.consistentChecks, 0);
+  const entryCoverage = extractAuditPageCoverage(report, { source: basename(absFile) });
+  const pageCoverage = aggregatePageCoverage([entryCoverage]);
+  const coverage_warning = buildCoverageWarning(pageCoverage);
+
+  return {
+    adhoc: true,
+    mode: "author_draft",
+    file: absFile,
+    engine,
+    totalFlags,
+    totalConsistentChecks,
+    chapters,
+    pageCoverage,
+    coverage_warning,
+  };
 }
 
 export async function verifyChapter(projectDir, chapterId, { force = false } = {}) {

@@ -406,3 +406,40 @@ test("CLI ui/app flags pass port, workspace, and startOnHub options, and submit-
     assert.equal(calls[1].opts.startOnHub, true);
   });
 });
+
+test("CLI check <file> runs ad hoc offline draft checks without init, thesis.yaml, or DOI", async () => {
+  await withTempDir("thesis-wb-cli-adhoc-", async (dir) => {
+    const adapter = new FakePubBugAdapter();
+    const cleanFile = join(dir, "clean-draft.md");
+    const flaggedFile = join(dir, "flagged-draft.txt");
+    writeFixtureFiles(dir, {
+      "clean-draft.md": "# Chapter 1: Clean Draft\n\nAll 20 of 40 (50.0%) respondents finished.\n",
+      "flagged-draft.txt": [
+        "# Chapter 1: Draft With Flag\n\nReported t(38) = 4.20, p = 0.45.",
+        "# References\n\nRef 1.",
+        "Ref 2.",
+      ].join("\n\f\n"),
+    });
+
+    // Clean standalone file -> exit 0, no thesis.yaml written
+    const cleanText = await captureCli(["check", cleanFile], { adapter });
+    assert.equal(cleanText.code, 0);
+    assert.match(cleanText.stdout, /Ad hoc offline check/i);
+    assert.match(cleanText.stdout, /CLEAN/);
+    assert.equal(existsSync(join(dir, MANIFEST_FILENAME)), false);
+
+    // Flagged standalone file -> exit 2, JSON includes adhoc + coverage_warning (>40% skipped)
+    const flaggedJson = await captureCli(["check", flaggedFile, "--json"], { adapter });
+    assert.equal(flaggedJson.code, 2);
+    const parsed = JSON.parse(flaggedJson.stdout);
+    assert.equal(parsed.adhoc, true);
+    assert.equal(parsed.mode, "author_draft");
+    assert.ok(parsed.totalFlags >= 1);
+    assert.ok(parsed.coverage_warning);
+    assert.equal(existsSync(join(dir, MANIFEST_FILENAME)), false);
+
+    const flaggedText = await captureCli(["check", flaggedFile], { adapter });
+    assert.equal(flaggedText.code, 2);
+    assert.match(flaggedText.stdout, /Incomplete scan coverage/i);
+  });
+});

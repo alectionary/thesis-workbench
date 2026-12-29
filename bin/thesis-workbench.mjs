@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
@@ -10,6 +11,7 @@ import { importReplicationPlan, initProject } from "../src/manifest.mjs";
 import {
   getProjectStatus,
   rehearseDeclaredJob,
+  runAdHocFileCheck,
   runChecks,
   runDeclaredJob,
   runProjectPreflight,
@@ -25,7 +27,7 @@ const USAGE = [
   "Usage:",
   "  thesis-workbench init [dir] [--mode author_draft|external_replication] [--pubbug <path>] [--force]",
   "  thesis-workbench status [dir] [--json]",
-  "  thesis-workbench check [chapter-id] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
+  "  thesis-workbench check [chapter-id|file] [--dir <dir>] [--no-cache] [--pubbug <path>] [--json]",
   "  thesis-workbench verify-chapter <chapter-id> [--dir <dir>] [--force] [--json]",
   "  thesis-workbench run <job-id> [--dir <dir>] --approve [--json]",
   "  thesis-workbench rehearse <job-id> [--dir <dir>] --approve [--json]",
@@ -117,6 +119,29 @@ export async function runCli(argv, { adapter: injectedAdapter, startServer = sta
   }
 
   if (cmd === "check") {
+    const candidateFile = !dirFlag && pos[0] ? resolve(pos[0]) : null;
+    if (candidateFile && existsSync(candidateFile) && statSync(candidateFile).isFile()) {
+      const adhocReport = await runAdHocFileCheck(candidateFile, {
+        pubbugBin,
+        adapter: injectedAdapter,
+      });
+      if (jsonMode) {
+        console.log(JSON.stringify(adhocReport, null, 2));
+      } else {
+        console.log(
+          `Ad hoc offline check: ${adhocReport.file} (PubBug ${adhocReport.engine.pubbugVersion} ${adhocReport.engine.engineHash})`,
+        );
+        for (const ch of adhocReport.chapters) {
+          const tag = ch.totalFlags > 0 ? "FLAGS   " : "CLEAN   ";
+          console.log(`  ${tag}  ${ch.chapterId.padEnd(18)}  flags=${ch.totalFlags}  consistent=${ch.consistentChecks}`);
+        }
+        if (adhocReport.coverage_warning?.message) {
+          console.log(`\nWarning — Incomplete scan coverage:\n  ${adhocReport.coverage_warning.message}`);
+        }
+      }
+      return adhocReport.totalFlags > 0 ? 2 : 0;
+    }
+
     const targetDir = resolve(dirFlag || process.cwd());
     const chapterId = pos[0] || null;
     const useCache = !rest.includes("--no-cache");

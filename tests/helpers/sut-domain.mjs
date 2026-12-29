@@ -27,9 +27,6 @@ const lineageMod = pubbugMode
 const gatesMod = pubbugMode
   ? await loadPubBugTsModule("@/lib/dissertation-workspace/gates")
   : await import("../../src/gates.mjs");
-const egressMod = pubbugMode
-  ? await loadPubBugTsModule("@/lib/dissertation-workspace/egress")
-  : gatesMod;
 const preflightMod = pubbugMode
   ? await loadPubBugTsModule("@/lib/dissertation-workspace/preflight")
   : await import("../../src/preflight.mjs");
@@ -60,8 +57,8 @@ export const {
   auditIncomingBundle,
   BUNDLE_SCHEMA,
   evaluateTwoHypothesisRubric,
+  scanOutboundEgress,
 } = gatesMod;
-export const scanOutboundEgress = egressMod.scanOutboundEgress ?? gatesMod.scanOutboundEgress;
 export const {
   buildCleanRehearsalEnv,
   rehearseJobDeterminism,
