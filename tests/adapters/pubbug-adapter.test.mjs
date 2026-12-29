@@ -3,10 +3,15 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
+import { isPubBugTarget } from "../helpers/sut-target.mjs";
 import { PubBugAdapter, resolvePubBugInvocation } from "../helpers/sut-workflow.mjs";
 import { withTempDir, writeExecutableScript, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
-test("resolvePubBugInvocation enforces precedence and wraps .mjs scripts vs native binaries", async () => {
+const SUBPROCESS_SEAM_SKIP = isPubBugTarget()
+  ? "Subprocess PubBugAdapter seam is collapsed into InProcessPubBugEngineAdapter under SUT_TARGET=pubbug"
+  : false;
+
+test("resolvePubBugInvocation enforces precedence and wraps .mjs scripts vs native binaries", { skip: SUBPROCESS_SEAM_SKIP }, async () => {
   await withTempDir("thesis-wb-resolve-", async (dir) => {
     const explicitMjs = join(dir, "explicit", "bin", "pubbug.mjs");
     const envBin = join(dir, "envbin", "pubbug-native");
@@ -60,7 +65,7 @@ test("resolvePubBugInvocation enforces precedence and wraps .mjs scripts vs nati
   });
 });
 
-test("PubBugAdapter strips remote API env vars, enforces PUBBUG_OFFLINE_ONLY=1, and handles exit codes 0/1/2", async () => {
+test("PubBugAdapter strips remote API env vars, enforces PUBBUG_OFFLINE_ONLY=1, and handles exit codes 0/1/2", { skip: SUBPROCESS_SEAM_SKIP }, async () => {
   const prevPubbugApi = process.env.PUBBUG_API_URL;
   const prevPapercveApi = process.env.PAPERCVE_API_URL;
 
@@ -189,7 +194,7 @@ test("PubBugAdapter strips remote API env vars, enforces PUBBUG_OFFLINE_ONLY=1, 
   });
 });
 
-test("PubBugAdapter falls back to legacy engineInfo and bin/dissertation.mjs when version --json fails", async () => {
+test("PubBugAdapter falls back to legacy engineInfo and bin/dissertation.mjs when version --json fails", { skip: SUBPROCESS_SEAM_SKIP }, async () => {
   await withTempDir("thesis-wb-adapter-legacy-", async (dir) => {
     const mockPubbug = join(dir, "bin", "pubbug.mjs");
     writeFixtureFiles(dir, {

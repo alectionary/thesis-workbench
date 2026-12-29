@@ -14,7 +14,7 @@ import {
 } from "../helpers/sut-workflow.mjs";
 import { FakePubBugAdapter } from "../helpers/fake-pubbug-adapter.mjs";
 import { createWorkbenchDriver, prefixRoutes, ROUTES } from "../helpers/workbench-driver.mjs";
-import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
+import { buildSyntheticDocx, buildSyntheticPdf, withTempDir, writeExecutableScript, writeFixtureFiles } from "../helpers/workspace-fixtures.mjs";
 
 test("server routes cover Hub, upload, URL import, asset/preview containment, verification, exports, and jobs", async () => {
   await withTempDir("thesis-wb-srv-ws-", async (wsDir) => {
@@ -471,6 +471,7 @@ test("server AI routes isolate settingsPath, recover interrupted runs, quarantin
       uiHtmlPath: customUiPath,
       settingsPath,
       apiPrefix: "/workspace/api",
+      csrfToken: "test-csrf-token",
       aiRunnerOptions: { searchPath: "", env: {} },
     });
     const prefixedHandler = async (req, res) => {
@@ -650,5 +651,192 @@ test("ad hoc student/professor draft upload evaluates locally without a DOI and 
     });
     assert.equal(handoffRes.statusCode, 400);
     assert.equal(handoffRes.json().eligible, false);
+
+    // 5. Ad hoc Word (.docx) draft upload also evaluates locally with zero DOI
+    const draftDocx = buildSyntheticDocx([
+      "Chapter 1: Word Manuscript Draft",
+      "Survey sample: 20 of 40 (50.0%) participants completed follow-up.",
+    ]);
+    const docxUpload = await drv.uploadToHub(draftDocx, {
+      filename: "student-word-draft.docx",
+      title: "Word Manuscript Draft",
+    });
+    assert.equal(docxUpload.statusCode, 200, docxUpload.body);
+    assert.equal(docxUpload.json().ok, true);
+    const docxState = (await drv.getState()).json();
+    assert.equal(docxState.manifest.mode, "author_draft");
+    assert.ok(!docxState.manifest.doi);
+    assert.ok(docxState.manifest.chapters.length >= 1);
+  });
+});
+
+test("loopback security enforces Host, Origin, Sec-Fetch-Site, and X-PubBug CSRF token while allowing native readiness polls", async () => {
+  await withTempDir("thesis-wb-sec-", async (dir) => {
+    const settingsPath = join(dir, ".test-settings.json");
+    const adapter = new FakePubBugAdapter();
+    writeFixtureFiles(dir, { "chapters/ch1.md": "# Chapter 1\n\nAll 5 of 10 (50.0%) passed.\n" });
+    await initProject(dir, { adapter });
+
+    const handler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      csrfToken: "fixed-test-csrf-token-1234",
+      aiRunnerOptions: { searchPath: "", env: {} },
+    });
+    assert.equal(handler.csrfToken, "fixed-test-csrf-token-1234");
+    const drv = createWorkbenchDriver(handler);
+
+    // 1. GET / injects <meta name="pubbug-csrf"> and X-Content-Type-Options: nosniff
+    const uiRes = await drv.getUi();
+    assert.equal(uiRes.statusCode, 200);
+    assert.match(uiRes.body, /<meta name="pubbug-csrf" content="fixed-test-csrf-token-1234" \/>/);
+    assert.equal(uiRes.headers["X-Content-Type-Options"], "nosniff");
+
+    // 2. Native desktop launcher readiness poll (no Origin, loopback Host) succeeds with 200
+    const pollRes = await drv.request("GET", ROUTES.hubProjects, undefined, {
+      host: "127.0.0.1:4321",
+      origin: null,
+      "x-pubbug": null,
+    });
+    assert.equal(pollRes.statusCode, 200);
+
+    // 3. DNS-rebinding / foreign Host header rejected with 403
+    const badHost = await drv.request("GET", ROUTES.state, undefined, { host: "evil.example:4321" });
+    assert.equal(badHost.statusCode, 403);
+    assert.match(badHost.json().error, /Forbidden host/i);
+
+    // 4. Foreign Origin rejected with 403
+    const badOrigin = await drv.request("POST", ROUTES.check, {}, { origin: "https://evil.example" });
+    assert.equal(badOrigin.statusCode, 403);
+    assert.match(badOrigin.json().error, /cross-origin/i);
+
+    // 5. Origin/Host port mismatch rejected with 403
+    const mismatchOrigin = await drv.request("POST", ROUTES.check, {}, {
+      host: "127.0.0.1:4321",
+      origin: "http://127.0.0.1:9999",
+    });
+    assert.equal(mismatchOrigin.statusCode, 403);
+    assert.match(mismatchOrigin.json().error, /Origin does not match Host/i);
+
+    // 6. Cross-site Sec-Fetch-Site rejected with 403
+    const crossSite = await drv.request("GET", ROUTES.state, undefined, {
+      origin: null,
+      "x-pubbug": null,
+      "sec-fetch-site": "cross-site",
+    });
+    assert.equal(crossSite.statusCode, 403);
+    assert.match(crossSite.json().error, /cross-site/i);
+
+    // 7. POST missing or wrong X-PubBug CSRF token rejected with 403
+    const noCsrfPost = await drv.request("POST", ROUTES.check, {}, { "x-pubbug": null });
+    assert.equal(noCsrfPost.statusCode, 403);
+    assert.match(noCsrfPost.json().error, /CSRF token/i);
+
+    const wrongCsrfPost = await drv.request("POST", ROUTES.check, {}, { "x-pubbug": "wrong-token" });
+    assert.equal(wrongCsrfPost.statusCode, 403);
+
+    // 8. Browser-origin GET /api/* missing X-PubBug rejected with 403
+    const noCsrfBrowserGet = await drv.request("GET", ROUTES.state, undefined, {
+      origin: "http://127.0.0.1:4321",
+      "x-pubbug": null,
+    });
+    assert.equal(noCsrfBrowserGet.statusCode, 403);
+  });
+});
+
+test("GET /api/page-preview exercises mocked pdftoppm and gs renderer fallbacks and error branches", { skip: process.platform === "win32" }, async () => {
+  await withTempDir("thesis-wb-mock-render-", async (dir) => {
+    const settingsPath = join(dir, ".test-settings.json");
+    const adapter = new FakePubBugAdapter();
+    const validPngHex = "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de";
+    const pdfA = buildSyntheticPdf([{ lines: ["PDF A page 1"] }]);
+    const pdfB = buildSyntheticPdf([{ lines: ["PDF B page 1"] }]);
+    const pdfC = buildSyntheticPdf([{ lines: ["PDF C page 1"] }]);
+    writeFixtureFiles(dir, {
+      "chapters/a.pdf": pdfA,
+      "chapters/b.pdf": pdfB,
+      "chapters/c.pdf": pdfC,
+    });
+    await initProject(dir, { adapter });
+
+    // 1. Mock pdftoppm succeeds for page 1 and exits non-zero for page 9
+    const binPpm = join(dir, "mock-bin-ppm");
+    writeExecutableScript(
+      join(binPpm, "pdftoppm"),
+      `#!/bin/sh
+page=""
+prefix=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-f" ]; then shift; page="$1"; fi
+  prefix="$1"
+  shift
+done
+if [ "$page" = "9" ]; then
+  echo "invalid page" >&2
+  exit 1
+fi
+node -e 'require("node:fs").writeFileSync(process.argv[1], Buffer.from("${validPngHex}", "hex"))' "$prefix.png"
+`,
+    );
+    const ppmHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      pdfRendererOptions: { searchPath: binPpm, disableMacPdfKit: true },
+    });
+    const ppmDrv = createWorkbenchDriver(ppmHandler);
+    const ppmOk = await ppmDrv.getPagePreview("chapters/a.pdf", 1);
+    assert.equal(ppmOk.statusCode, 200, ppmOk.body);
+    assert.equal(ppmOk.headers["Content-Type"], "image/png");
+    assert.equal(ppmOk.headers["X-Page-Preview-Cache"], "miss");
+    assert.deepEqual([...ppmOk.rawBody.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+    const ppmOor = await ppmDrv.getPagePreview("chapters/a.pdf", 9);
+    assert.equal(ppmOor.statusCode, 400);
+    assert.equal(ppmOor.json().code, "page_out_of_range");
+
+    // 2. Mock gs fallback when pdftoppm is absent
+    const binGs = join(dir, "mock-bin-gs");
+    writeExecutableScript(
+      join(binGs, "gs"),
+      `#!/bin/sh
+out=""
+for arg in "$@"; do
+  case "$arg" in
+    -sOutputFile=*) out="\${arg#-sOutputFile=}" ;;
+  esac
+done
+node -e 'require("node:fs").writeFileSync(process.argv[1], Buffer.from("${validPngHex}", "hex"))' "$out"
+`,
+    );
+    const gsHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      pdfRendererOptions: { searchPath: binGs, disableMacPdfKit: true },
+    });
+    const gsDrv = createWorkbenchDriver(gsHandler);
+    const gsOk = await gsDrv.getPagePreview("chapters/b.pdf", 1);
+    assert.equal(gsOk.statusCode, 200, gsOk.body);
+    assert.equal(gsOk.headers["Content-Type"], "image/png");
+    assert.equal(gsOk.headers["X-Page-Preview-Cache"], "miss");
+    assert.deepEqual([...gsOk.rawBody.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+
+    // 3. Mock gs failing exits cleanly with 400 page_out_of_range
+    const binGsFail = join(dir, "mock-bin-gs-fail");
+    writeExecutableScript(join(binGsFail, "gs"), "#!/bin/sh\necho bad page >&2\nexit 1\n");
+    const gsFailHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: dir,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      pdfRendererOptions: { searchPath: binGsFail, disableMacPdfKit: true },
+    });
+    const gsFailDrv = createWorkbenchDriver(gsFailHandler);
+    const gsFail = await gsFailDrv.getPagePreview("chapters/c.pdf", 1);
+    assert.equal(gsFail.statusCode, 400);
+    assert.equal(gsFail.json().code, "page_out_of_range");
   });
 });

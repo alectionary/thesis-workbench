@@ -16,8 +16,14 @@ import { withTempDir } from "../helpers/workspace-fixtures.mjs";
 const execFileAsync = promisify(execFile);
 
 test("ui/index.html inline script compiles cleanly and every UI /api/* call matches server routes and workbench-driver ROUTES", () => {
-  const htmlPath = join(REPO_ROOT, "ui", "index.html");
-  const serverPath = join(REPO_ROOT, "src", "server.mjs");
+  const pubbugMode = isPubBugTarget();
+  const targetRoot = pubbugMode ? resolvePubBugRoot() : REPO_ROOT;
+  const htmlPath = pubbugMode
+    ? join(targetRoot, "src", "lib", "dissertation-workspace", "ui.html")
+    : join(REPO_ROOT, "ui", "index.html");
+  const serverPath = pubbugMode
+    ? join(targetRoot, "src", "lib", "dissertation-workspace", "server.ts")
+    : join(REPO_ROOT, "src", "server.mjs");
   const html = readFileSync(htmlPath, "utf8");
   const serverSrc = readFileSync(serverPath, "utf8");
 
@@ -58,12 +64,13 @@ test("ui/index.html inline script compiles cleanly and every UI /api/* call matc
     );
   }
 
-  // 3. UI contains coverage warning banner & one-click Inspect Printed Page lightbox hooks
+  // 3. UI contains coverage warning banner, CSRF token header, & Inspect Printed Page lightbox hooks
   assert.ok(html.includes('id="coverage-warning-banner"'), "ui/index.html missing coverage-warning-banner element");
   assert.ok(html.includes("Incomplete Scan Coverage"), "ui/index.html missing plain-English skipped-pages banner copy");
   assert.ok(html.includes("Inspect Printed Page"), "ui/index.html missing Inspect Printed Page button label");
   assert.ok(html.includes("openPrintedPageInspector"), "ui/index.html missing openPrintedPageInspector modal handler");
   assert.ok(html.includes("/api/page-preview"), "ui/index.html missing /api/page-preview endpoint hook");
+  assert.ok(html.includes("pubbug-csrf") && html.includes("X-PubBug"), "ui/index.html missing X-PubBug CSRF token wiring");
 });
 
 test("site/index.html inline script compiles cleanly and all referenced local images, docs, and raw installer paths exist", () => {

@@ -346,3 +346,63 @@ test("CLI check and status emit structured coverage_warning in JSON and plain-En
     assert.doesNotMatch(cleanText.stdout, /Incomplete scan coverage/i);
   });
 });
+
+test("CLI ui/app flags pass port, workspace, and startOnHub options, and submit-pubbug formats disagreement links in text mode", async () => {
+  await withTempDir("thesis-wb-cli-ui-flags-", async (dir) => {
+    const adapter = new FakePubBugAdapter();
+    writeFixtureFiles(dir, {
+      "chapters/ch1.md": "# Chapter 1: Results\n\nReported F(2, 40) = 5.12, p = .041.\n",
+    });
+    await captureCli(["init", dir, "--json"], { adapter });
+    const { manifest } = await loadManifest(dir);
+    manifest.disagreements.push({
+      id: "dis-1",
+      chapter: manifest.chapters[0].id,
+      exhibit: "Table 1",
+      reported: "p = .041",
+      computed: "p = .010",
+      status: "open",
+      resolution: "Recomputed from printed F-ratio.",
+      hypotheses: [],
+    });
+    await saveManifest(dir, manifest);
+
+    // 1. submit-pubbug without DOI fails cleanly (opt-in only for DOI-bearing works)
+    const noDoi = await captureCli(["submit-pubbug", "--dir", dir]);
+    assert.equal(noDoi.code, 1);
+    assert.match(noDoi.stderr, /valid published DOI/i);
+
+    // 2. submit-pubbug with explicit --doi prints review links in text mode
+    const withDoi = await captureCli(["submit-pubbug", "--dir", dir, "--doi", "10.12794/metadc1833419"]);
+    assert.equal(withDoi.code, 0);
+    assert.match(withDoi.stdout, /10\.12794\/metadc1833419/);
+    assert.match(withDoi.stdout, /https:\/\/pubbug\.org\/studio#import=/);
+
+    // 3. app / ui subcommands forward --port, --workspace, --hub, and targetDir cleanly
+    const calls = [];
+    const fakeStartServer = async (targetDir, opts) => {
+      calls.push({ targetDir, opts });
+      return { url: `http://127.0.0.1:${opts.port}` };
+    };
+    const appRes = await captureCli(["app", "--port", "4555", "--workspace", dir], {
+      adapter,
+      startServer: fakeStartServer,
+    });
+    assert.equal(appRes.code, null);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].targetDir, null);
+    assert.equal(calls[0].opts.port, 4555);
+    assert.equal(calls[0].opts.startOnHub, true);
+    assert.equal(calls[0].opts.workspaceDir, dir);
+
+    const uiRes = await captureCli(["ui", dir, "--port", "4666", "--hub"], {
+      adapter,
+      startServer: fakeStartServer,
+    });
+    assert.equal(uiRes.code, null);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].targetDir, dir);
+    assert.equal(calls[1].opts.port, 4666);
+    assert.equal(calls[1].opts.startOnHub, true);
+  });
+});

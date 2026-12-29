@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -39,6 +40,52 @@ const execFileAsync = promisify(execFile);
 const UI_HTML_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "ui", "index.html");
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PDF_MAGIC = Buffer.from("%PDF-", "ascii");
+const LOOPBACK_HOST_RE = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
+
+function normalizeLoopbackHost(raw) {
+  return String(raw || "").trim().toLowerCase();
+}
+
+function validateLoopbackRequest(req, pathname, csrfToken) {
+  const hostHeader = normalizeLoopbackHost(req.headers?.host);
+  if (hostHeader && !LOOPBACK_HOST_RE.test(hostHeader)) {
+    return "Forbidden host header";
+  }
+
+  const originHeader = String(req.headers?.origin || "").trim();
+  if (originHeader) {
+    let parsedOrigin;
+    try {
+      parsedOrigin = new URL(originHeader);
+    } catch {
+      return "Forbidden cross-origin request";
+    }
+    const originHost = normalizeLoopbackHost(parsedOrigin.host);
+    if (parsedOrigin.protocol !== "http:" || !LOOPBACK_HOST_RE.test(originHost)) {
+      return "Forbidden cross-origin request";
+    }
+    if (hostHeader && originHost !== hostHeader) {
+      return "Origin does not match Host header";
+    }
+  }
+
+  const secFetchSite = String(req.headers?.["sec-fetch-site"] || "").trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return "Forbidden cross-site request";
+  }
+
+  const method = String(req.method || "GET").toUpperCase();
+  const isMutating = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+  const isApiRoute = pathname.startsWith("/api/");
+  const suppliedToken = String(req.headers?.["x-pubbug"] || "").trim();
+  if (isMutating || (isApiRoute && originHeader)) {
+    if (!csrfToken || suppliedToken !== csrfToken) {
+      return "Missing or invalid X-PubBug CSRF token";
+    }
+  }
+
+  return null;
+}
 
 const MAC_PDFKIT_RENDER_SWIFT = `import Foundation
 import PDFKit
@@ -358,6 +405,7 @@ export function createWorkbenchHandler(
     aiRunnerOptions = {},
     pdfRendererOptions = {},
     apiPrefix = "/api",
+    csrfToken = randomBytes(24).toString("hex"),
   } = {},
 ) {
   const cleanApiPrefix = String(apiPrefix || "/api").replace(/\/+$/, "") || "/api";
@@ -484,7 +532,10 @@ export function createWorkbenchHandler(
     }
   }
 
-  return async (req, res) => {
+  const handler = async (req, res) => {
+    if (typeof res.setHeader === "function") {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+    }
     const rawUrl = new URL(req.url || "/", "http://127.0.0.1");
     const pathname =
       cleanApiPrefix !== "/api" && rawUrl.pathname.startsWith(`${cleanApiPrefix}/`)
@@ -493,9 +544,18 @@ export function createWorkbenchHandler(
           ? "/__unmounted__"
           : rawUrl.pathname;
     const url = { pathname, searchParams: rawUrl.searchParams };
+    const authError = validateLoopbackRequest(req, pathname, csrfToken);
+    if (authError) {
+      sendJson(res, 403, { error: authError });
+      return;
+    }
     try {
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-        const html = await readFile(uiHtmlPath, "utf8");
+        const rawHtml = await readFile(uiHtmlPath, "utf8");
+        const metaTag = `<meta name="pubbug-csrf" content="${csrfToken}" />`;
+        const html = rawHtml.includes("</head>")
+          ? rawHtml.replace("</head>", `  ${metaTag}\n</head>`)
+          : `${metaTag}\n${rawHtml}`;
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(html);
         return;
@@ -1255,6 +1315,8 @@ export function createWorkbenchHandler(
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     }
   };
+  handler.csrfToken = csrfToken;
+  return handler;
 }
 
 export async function startUiServer(
@@ -1272,6 +1334,7 @@ export async function startUiServer(
     aiRunnerOptions,
     pdfRendererOptions,
     apiPrefix,
+    csrfToken,
   } = {},
 ) {
   const server = createServer(
@@ -1287,6 +1350,7 @@ export async function startUiServer(
       aiRunnerOptions,
       pdfRendererOptions,
       apiPrefix,
+      csrfToken,
     }),
   );
   await new Promise((resolveListen, rejectListen) => {

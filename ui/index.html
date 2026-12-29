@@ -747,8 +747,15 @@
       el.classList.toggle("error", Boolean(isError));
     }
 
-    async function api(path, options) {
-      const res = await fetch(path, options);
+    function getCsrfToken() {
+      const meta = document.querySelector('meta[name="pubbug-csrf"]');
+      return meta ? meta.getAttribute("content") || "" : "";
+    }
+
+    async function api(path, options = {}) {
+      const token = getCsrfToken();
+      const mergedHeaders = { ...(options.headers || {}), ...(token ? { "X-PubBug": token } : {}) };
+      const res = await fetch(path, { ...options, headers: mergedHeaders });
       const data = await res.json();
       if (!res.ok) {
         const err = new Error(data.error || "Request failed");
@@ -870,9 +877,14 @@
       try {
         setHubStatus(`Checking "${file.name}" offline...`);
         const buf = await file.arrayBuffer();
+        const token = getCsrfToken();
         const res = await fetch("/api/hub/upload", {
           method: "POST",
-          headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(file.name) },
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "X-Filename": encodeURIComponent(file.name),
+            ...(token ? { "X-PubBug": token } : {}),
+          },
           body: buf,
         });
         const data = await res.json();
@@ -1000,7 +1012,11 @@
       stage.innerHTML = `<div class="meta">Rendering printed page ${esc(page)}...</div>`;
 
       try {
-        const res = await fetch(`/api/page-preview?file=${encodeURIComponent(file)}&page=${encodeURIComponent(page)}`);
+        const token = getCsrfToken();
+        const res = await fetch(
+          `/api/page-preview?file=${encodeURIComponent(file)}&page=${encodeURIComponent(page)}`,
+          token ? { headers: { "X-PubBug": token } } : undefined,
+        );
         if (!res.ok) {
           let errMsg = "Could not load this printed page preview.";
           try {

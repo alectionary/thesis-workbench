@@ -82,10 +82,18 @@ export function createWorkbenchDriver(handler, options = {}) {
     typeof options === "object" &&
     ("routes" in options || "defaultHeaders" in options);
   const routes = isOptionsObj ? options.routes || ROUTES : options.ui ? options : ROUTES;
+  const handlerCsrf = handler && typeof handler.csrfToken === "string" ? { "x-pubbug": handler.csrfToken } : {};
   const defaultHeaders = isOptionsObj
-    ? { ...DEFAULT_HEADERS, ...(options.defaultHeaders || {}) }
-    : DEFAULT_HEADERS;
-  const mergeHeaders = (headers = {}) => ({ ...defaultHeaders, ...headers });
+    ? { ...DEFAULT_HEADERS, ...handlerCsrf, ...(options.defaultHeaders || {}) }
+    : { ...DEFAULT_HEADERS, ...handlerCsrf };
+  const mergeHeaders = (headers = {}) => {
+    const out = { ...defaultHeaders };
+    for (const [k, v] of Object.entries(headers || {})) {
+      if (v === undefined || v === null) delete out[k];
+      else out[k] = v;
+    }
+    return out;
+  };
 
   return {
     routes,

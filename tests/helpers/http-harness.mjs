@@ -18,9 +18,12 @@ export async function invokeRawHandler(handler, method, urlPath, rawBuffer = nul
   let resHeaders = {};
   const chunks = [];
   const res = {
+    setHeader(name, value) {
+      resHeaders[name] = value;
+    },
     writeHead(code, hdrs) {
       statusCode = code;
-      resHeaders = hdrs || {};
+      resHeaders = { ...resHeaders, ...(hdrs || {}) };
     },
     end(chunk) {
       if (chunk !== undefined && chunk !== null) {

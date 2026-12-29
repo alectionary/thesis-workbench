@@ -244,6 +244,44 @@ test("createProjectFromUrl handles direct PDF, HTML discovery, and browser-downl
     assert.equal(fromHtml.manifest.title, "Discovered Thesis");
     assert.equal(fromHtml.pdfUrl, "https://repo.example.edu/files/diss99.pdf");
 
+    // 2b. application/octet-stream whose body is actually HTML falls back to HTML link discovery + RFC 5987 filename*
+    const fromOctetHtml = await createProjectFromUrl({
+      workspaceDir: wsDir,
+      inputUrl: "https://repo.example.edu/download/101",
+      adapter,
+      fetchImpl: async (url) => {
+        if (String(url).endsWith("/download/101")) {
+          const htmlBytes = Buffer.from(
+            '<html><head><meta name="citation_title" content="Octet Fallback Thesis" /><meta name="citation_pdf_url" content="/files/real101.pdf" /></head></html>',
+            "utf8",
+          );
+          return {
+            ok: true,
+            status: 200,
+            url: String(url),
+            headers: new Headers({ "content-type": "application/octet-stream" }),
+            async arrayBuffer() {
+              return htmlBytes;
+            },
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          url: String(url),
+          headers: new Headers({
+            "content-type": "application/pdf",
+            "content-disposition": "attachment; filename*=UTF-8''Real%20Thesis%20101.pdf",
+          }),
+          async arrayBuffer() {
+            return pdfBytes;
+          },
+        };
+      },
+    });
+    assert.equal(fromOctetHtml.manifest.title, "Octet Fallback Thesis");
+    assert.equal(fromOctetHtml.pdfUrl, "https://repo.example.edu/files/real101.pdf");
+
     // 3. Cloudflare 403 -> needsBrowserDownload: true
     await assert.rejects(
       () =>

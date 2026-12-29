@@ -79,7 +79,7 @@ function printStatusTable(status) {
   }
 }
 
-export async function runCli(argv, { adapter: injectedAdapter } = {}) {
+export async function runCli(argv, { adapter: injectedAdapter, startServer = startUiServer } = {}) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "--help" || cmd === "-h") {
     console.log(USAGE);
@@ -352,7 +352,7 @@ export async function runCli(argv, { adapter: injectedAdapter } = {}) {
     const startOnHub = cmd === "app" || rest.includes("--hub");
     const port = Number(getFlag(rest, "--port") || 4321);
     const shouldOpen = rest.includes("--open");
-    const { url } = await startUiServer(targetDir, { port, pubbugBin, adapter: injectedAdapter, workspaceDir, startOnHub });
+    const { url } = await startServer(targetDir, { port, pubbugBin, adapter: injectedAdapter, workspaceDir, startOnHub });
     console.log("");
     console.log(`Thesis Workbench is running locally at:     ${url}`);
     console.log(`Mode:                                       ${startOnHub ? "Visual Start Hub (drag & drop PDF / paste URL)" : targetDir}`);
