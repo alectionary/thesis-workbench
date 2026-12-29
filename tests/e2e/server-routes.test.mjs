@@ -874,5 +874,70 @@ test("POST /api/pubbug/screen-references returns public citation IDs only and re
     assert.deepEqual(body.identifiers, ["10.1038/nature12373", "PMID:32511404"]);
     assert.ok(body.url.startsWith("https://pubbug.org/screen?ids="));
     assert.doesNotMatch(body.url, /Private|Unpublished/i);
+
+    // 3. Invalid origin scheme is rejected with 400 on both /api/pubbug/screen-references and /api/pubbug/handoff
+    const badScreenOrigin = await drv.screenReferences({ origin: "javascript:alert(1)" });
+    assert.equal(badScreenOrigin.statusCode, 400);
+    assert.equal(badScreenOrigin.json().eligible, false);
+
+    const badHandoffOrigin = await drv.pubbugHandoff({
+      doi: "10.12794/metadc1833419",
+      finding: { chapterId: "ch1", page: 1, excerpt: "F(1, 437) = 4.14, p = .036" },
+      origin: "javascript:alert(1)",
+    });
+    assert.equal(badHandoffOrigin.statusCode, 400);
+    assert.equal(badHandoffOrigin.json().eligible, false);
+
+    // 4. POST /api/hub/import-url forwards openAlexFallback and reports recoverySource
+    const pdfBytes = buildSyntheticPdf([{ lines: ["Chapter 1: Server OA Recovery"] }]);
+    const hubWs = join(dir, "hub-ws");
+    const oaHandler = createWorkbenchHandler(dir, {
+      adapter,
+      workspaceDir: hubWs,
+      settingsPath,
+      aiRunnerOptions: { searchPath: "", env: {} },
+      fetchImpl: async (url) => {
+        const s = String(url);
+        if (s.startsWith("https://publisher.example.org/")) {
+          return { ok: false, status: 403, headers: new Headers() };
+        }
+        if (s.startsWith("https://api.openalex.org/works/")) {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ "content-type": "application/json" }),
+            async json() {
+              return {
+                title: "Server OA Thesis",
+                best_oa_location: { pdf_url: "https://oa.example.org/server-oa.pdf" },
+              };
+            },
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          url: s,
+          headers: new Headers({ "content-type": "application/pdf" }),
+          async arrayBuffer() {
+            return pdfBytes;
+          },
+        };
+      },
+    });
+    const oaDrv = createWorkbenchDriver(oaHandler);
+    const savedOffline = process.env.PUBBUG_OFFLINE_ONLY;
+    delete process.env.PUBBUG_OFFLINE_ONLY;
+    try {
+      const imported = await oaDrv.importHubUrl("https://publisher.example.org/doi/10.5555/server-oa.2026", {
+        openAlexFallback: true,
+      });
+      assert.equal(imported.statusCode, 200, imported.body);
+      const impJson = imported.json();
+      assert.equal(impJson.recoverySource, "openalex_best_oa");
+      assert.equal(impJson.pdfUrl, "https://oa.example.org/server-oa.pdf");
+    } finally {
+      if (savedOffline !== undefined) process.env.PUBBUG_OFFLINE_ONLY = savedOffline;
+    }
   });
 });

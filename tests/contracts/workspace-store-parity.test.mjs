@@ -17,6 +17,7 @@ import {
   evaluateChapterStalenessFromStore,
   evaluateJobLineage,
   evaluateJobLineageFromStore,
+  extractProjectReferenceIdentifiersFromStore,
   hashFilesCombined,
   hashFilesCombinedFromStore,
   MemoryWorkspaceStore,
@@ -43,7 +44,14 @@ import { withTempDir, writeFixtureFiles } from "../helpers/workspace-fixtures.mj
 test("MemoryWorkspaceStore (browser-pure) and NodeWorkspaceStore (CLI) produce identical hashes, staleness, lineage, preflight, and gate outcomes", async () => {
   await withTempDir("thesis-wb-dual-store-", async (dir) => {
     const fixtureFiles = {
-      "chapters/ch1.md": "# Chapter 1: Empirical\n\nTable 1.1 summarizes N = 120 cases.\n",
+      "chapters/ch1.md": [
+        "# Chapter 1: Empirical",
+        "",
+        "Table 1.1 summarizes N = 120 cases.",
+        "12500",
+        "We cite 10.1055/a-2870-7457 and own preprint 10.12794/metadc1833419.",
+      ].join("\n"),
+      "references.bib": "@article{k, doi = {10.1038/nature12373}, note = {PMID: 32511404}}\n",
       "data/clean.csv": "id,y\n1,2.5\n2,3.1\n",
       "scripts/fit.R": 'df <- read.csv("data/clean.csv")\nx <- rnorm(10)\n',
       "scripts/missing_ref.py": 'import pandas as pd\ndf = pd.read_csv("data/missing.csv")\n',
@@ -159,6 +167,20 @@ test("MemoryWorkspaceStore (browser-pure) and NodeWorkspaceStore (CLI) produce i
     assert.equal(memAudit.downgradedDisagreements.length, 1);
     assert.deepEqual(memAudit.downgradedDisagreements, nodeAudit.downgradedDisagreements);
     assert.deepEqual(memAudit.warnings, nodeAudit.warnings);
+
+    // 6b. extractProjectReferenceIdentifiersFromStore matches identically across MemoryWorkspaceStore & NodeWorkspaceStore
+    const memRefs = await extractProjectReferenceIdentifiersFromStore(memStore, {
+      excludeDoi: "10.12794/metadc1833419",
+    });
+    const nodeRefs = await extractProjectReferenceIdentifiersFromStore(nodeStore, {
+      excludeDoi: "10.12794/metadc1833419",
+    });
+    assert.deepEqual(memRefs, nodeRefs);
+    assert.deepEqual(memRefs.identifiers, [
+      "10.1038/nature12373",
+      "PMID:32511404",
+      "10.1055/a-2870-7457",
+    ]);
 
     // 7. Browser-pure renderDossierMarkdown & renderStandardArtifact match disk exporters
     const adapter = new FakePubBugAdapter();

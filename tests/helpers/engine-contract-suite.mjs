@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { buildSyntheticPdf, withTempDir, writeFixtureFiles } from "./workspace-fixtures.mjs";
+import { buildSyntheticDocx, buildSyntheticPdf, withTempDir, writeFixtureFiles } from "./workspace-fixtures.mjs";
 
 export function registerEngineContractSuite(suiteName, createAdapter, { skipReason = null } = {}) {
   test(`[${suiteName}] getEngineInfo returns version, 16-hex engineHash, and dissertation capabilities`, { skip: skipReason || false }, async () => {
@@ -306,6 +306,38 @@ export function registerEngineContractSuite(suiteName, createAdapter, { skipReas
       });
       assert.equal(strictFail.exitCode, 2);
       assert.equal(strictFail.validation.valid, false);
+    });
+  });
+
+  test(`[${suiteName}] .docx document extraction segments chapters and detects statistical flags (dissertation-workspace capability)`, { skip: skipReason || false }, async (t) => {
+    const adapter = createAdapter();
+    const info = await adapter.getEngineInfo();
+    if (!info.capabilities.includes("dissertation-workspace")) {
+      t.skip("Engine does not yet advertise dissertation-workspace (.docx) capability");
+      return;
+    }
+
+    await withTempDir("thesis-wb-contract-docx-", async (dir) => {
+      const docxPath = join(dir, "draft.docx");
+      writeFileSync(
+        docxPath,
+        buildSyntheticDocx([
+          "Chapter 1: Methods",
+          "Table 1.1 summarizes baseline measures for N = 80 participants.",
+          "In the primary comparison, t(38) = 4.20, p = 0.45.",
+        ]),
+      );
+
+      const inv = await adapter.dissertationInventory(docxPath);
+      assert.ok(inv.chapters.length >= 1, "Expected .docx inventory to discover at least one chapter");
+      assert.ok(
+        inv.items.some((it) => /Table\s+1\.1/i.test(it.label)),
+        `Expected .docx inventory to extract Table 1.1, got: ${JSON.stringify(inv.items)}`,
+      );
+
+      const audit = await adapter.dissertationAudit(docxPath);
+      assert.equal(audit.exitCode, 0);
+      assert.ok(audit.report.totals.totalFlags >= 1, "Expected .docx audit to flag inconsistent t(38) = 4.20, p = 0.45");
     });
   });
 }

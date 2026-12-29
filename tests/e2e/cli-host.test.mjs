@@ -478,7 +478,7 @@ test("CLI screen-references and import-url expose opt-in /screen handoff and pub
     // 2. import-url missing arg returns exit 1; with <doi> --fetchpdf works in JSON and text modes
     const missingUrl = await captureCli(["import-url"]);
     assert.equal(missingUrl.code, 1);
-    assert.match(missingUrl.stderr, /Usage: thesis-workbench import-url/);
+    assert.match(missingUrl.stderr, /Usage: (?:thesis-workbench|pubbug dissertation) import-url/);
 
     const wsDir = join(dir, "hub-ws");
     const pdfBytes = buildSyntheticPdf([{ lines: ["Chapter 1: Imported DOI"] }]);

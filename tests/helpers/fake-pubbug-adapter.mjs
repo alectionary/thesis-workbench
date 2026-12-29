@@ -24,12 +24,31 @@ function slug(text, fallback) {
 }
 
 function extractTextFromFileBuffer(filePath, buf) {
-  if (extname(filePath).toLowerCase() === ".pdf") {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === ".pdf") {
     const raw = buf.toString("latin1");
     const matches = [...raw.matchAll(/\(([^()]*)\)\s*Tj/g)].map((m) =>
       m[1].replace(/\\\(/g, "(").replace(/\\\)/g, ")").replace(/\\\\/g, "\\"),
     );
     return matches.length > 0 ? matches.join("\n") : raw;
+  }
+  if (ext === ".docx") {
+    // Stored ZIP fixture (from buildSyntheticDocx) embeds raw UTF-8 word/document.xml
+    const xml = buf.toString("utf8");
+    const paras = [...xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)]
+      .map((m) =>
+        [...m[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)]
+          .map((t) =>
+            t[1]
+              .replace(/&lt;/g, "<")
+              .replace(/&gt;/g, ">")
+              .replace(/&quot;/g, '"')
+              .replace(/&amp;/g, "&"),
+          )
+          .join(""),
+      )
+      .filter(Boolean);
+    if (paras.length > 0) return paras.join("\n");
   }
   return buf.toString("utf8");
 }
@@ -155,6 +174,7 @@ export class FakePubBugAdapter {
       "verify",
       "dissertation",
       "dissertation-chapter-filter",
+      "dissertation-workspace",
       "offline-lock",
       "reanalyze",
       "reproduce",

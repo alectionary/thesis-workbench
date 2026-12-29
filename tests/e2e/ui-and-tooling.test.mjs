@@ -221,17 +221,34 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
     "sut-workflow.mjs must not statically or dynamically pull Phase 3–4 host modules",
   );
 
-  // Enforce strict acyclic module graph across src/*.mjs (both static and dynamic imports) for oxlint import/no-cycle compatibility
-  const srcDir = join(REPO_ROOT, "src");
+  // Enforce strict acyclic module graph across src/*.mjs (or ported dnncha/pubbug src/lib/dissertation-workspace/*.ts under SUT_TARGET=pubbug)
+  const pubbugMode = isPubBugTarget();
+  const srcDir = pubbugMode
+    ? join(resolvePubBugRoot(), "src", "lib", "dissertation-workspace")
+    : join(REPO_ROOT, "src");
+  const srcExt = pubbugMode ? ".ts" : ".mjs";
   const srcFiles = readdirSync(srcDir)
-    .filter((f) => f.endsWith(".mjs"))
+    .filter((f) => f.endsWith(srcExt))
     .map((f) => join(srcDir, f));
   const adj = new Map();
   for (const abs of srcFiles) {
     const s = readFileSync(abs, "utf8");
+    if (pubbugMode) {
+      assert.equal(
+        /\bimport\.meta\b/.test(s),
+        false,
+        `Ported TS module ${relative(srcDir, abs)} must not use import.meta (breaks scripts/load-engine.mjs CJS transpile)`,
+      );
+    }
+    const resolveRelEdge = (spec) => {
+      const candidate = resolve(dirname(abs), spec);
+      if (existsSync(candidate)) return candidate;
+      if (pubbugMode && existsSync(`${candidate}.ts`)) return `${candidate}.ts`;
+      return candidate;
+    };
     const edges = [
-      ...[...s.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)].map((m) => resolve(dirname(abs), m[1])),
-      ...[...s.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)].map((m) => resolve(dirname(abs), m[1])),
+      ...[...s.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)].map((m) => resolveRelEdge(m[1])),
+      ...[...s.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)].map((m) => resolveRelEdge(m[1])),
     ];
     adj.set(abs, edges);
   }
@@ -243,7 +260,7 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
       const [curr, trail] = stack.pop();
       for (const nxt of adj.get(curr) || []) {
         if (nxt === start && trail.length > 1) {
-          cycles.push([...trail, start].map((p) => relative(REPO_ROOT, p)).join(" -> "));
+          cycles.push([...trail, start].map((p) => relative(srcDir, p)).join(" -> "));
         } else if (!trail.includes(nxt) && !visited.has(nxt)) {
           visited.add(nxt);
           stack.push([nxt, [...trail, nxt]]);
@@ -251,14 +268,16 @@ test("migration test architecture guard: zero direct src/bin imports, phase-isol
       }
     }
   }
-  assert.deepEqual(cycles, [], `Detected circular imports in src/ (blocks oxlint import/no-cycle): ${cycles.join("; ")}`);
+  assert.deepEqual(cycles, [], `Detected circular imports in ${srcDir} (blocks oxlint import/no-cycle): ${cycles.join("; ")}`);
 
   const planText = readFileSync(join(REPO_ROOT, "MIGRATION-PLAN.md"), "utf8");
   const mapText = readFileSync(join(REPO_ROOT, "tests", "MIGRATION-MAP.md"), "utf8");
-  for (const abs of srcFiles) {
-    const rel = relative(REPO_ROOT, abs).split("\\").join("/");
-    assert.ok(planText.includes(`\`${rel}\``), `MIGRATION-PLAN.md is missing module entry for ${rel}`);
-    assert.ok(mapText.includes(`\`${rel}\``), `tests/MIGRATION-MAP.md is missing module entry for ${rel}`);
+  if (!pubbugMode) {
+    for (const abs of srcFiles) {
+      const rel = relative(REPO_ROOT, abs).split("\\").join("/");
+      assert.ok(planText.includes(`\`${rel}\``), `MIGRATION-PLAN.md is missing module entry for ${rel}`);
+      assert.ok(mapText.includes(`\`${rel}\``), `tests/MIGRATION-MAP.md is missing module entry for ${rel}`);
+    }
   }
 
   for (const abs of walkTests(join(REPO_ROOT, "tests"))) {
@@ -316,25 +335,48 @@ test("single-PR SUT_TARGET parity switch defaults to local, accepts pubbug, and 
 
 test("browser-pure core modules have zero node:* imports, zero Buffer calls, and zero process globals", async () => {
   const { dirname, relative, resolve } = await import("node:path");
-  const BROWSER_PURE_FILES = new Set([
-    "src/constants.mjs",
-    "src/yaml.mjs",
-    "src/provenance.mjs",
-    "src/pubbug-handoff.mjs",
-    "src/workspace-store.mjs",
-    "src/hash-graph-core.mjs",
-    "src/lineage-core.mjs",
-    "src/gates-core.mjs",
-    "src/preflight-core.mjs",
-    "src/exporters-core.mjs",
-    "src/dossier-core.mjs",
+  const pubbugMode = isPubBugTarget();
+  const targetBase = pubbugMode ? resolvePubBugRoot() : REPO_ROOT;
+  const BROWSER_PURE_FILES = new Set(
+    pubbugMode
+      ? [
+          "src/lib/dissertation-workspace/types.ts",
+          "src/lib/dissertation-workspace/yaml.ts",
+          "src/lib/dissertation-workspace/provenance.ts",
+          "src/lib/dissertation-workspace/pubbug-handoff.ts",
+          "src/lib/dissertation-workspace/workspace-store.ts",
+          "src/lib/dissertation-workspace/hash-graph-core.ts",
+          "src/lib/dissertation-workspace/lineage-core.ts",
+          "src/lib/dissertation-workspace/gates-core.ts",
+          "src/lib/dissertation-workspace/preflight-core.ts",
+          "src/lib/dissertation-workspace/exporters-core.ts",
+          "src/lib/dissertation-workspace/dossier-core.ts",
+        ]
+      : [
+          "src/constants.mjs",
+          "src/yaml.mjs",
+          "src/provenance.mjs",
+          "src/pubbug-handoff.mjs",
+          "src/workspace-store.mjs",
+          "src/hash-graph-core.mjs",
+          "src/lineage-core.mjs",
+          "src/gates-core.mjs",
+          "src/preflight-core.mjs",
+          "src/exporters-core.mjs",
+          "src/dossier-core.mjs",
+        ],
+  );
+  // In dnncha/pubbug, pubbug-handoff.ts may optionally delegate to PubBug's browser-pure handoff/reference helpers
+  const ALLOWED_PUBBUG_SHARED_IMPORTS = new Set([
+    "src/lib/handoff.ts",
+    "src/lib/domain/reference-input.ts",
   ]);
 
   function walkBrowserDeps(entryAbs, seen = new Set()) {
     if (seen.has(entryAbs)) return seen;
     seen.add(entryAbs);
     const src = readFileSync(entryAbs, "utf8");
-    const rel = relative(REPO_ROOT, entryAbs).split("\\").join("/");
+    const rel = relative(targetBase, entryAbs).split("\\").join("/");
 
     assert.equal(
       /from\s+["']node:/.test(src) || /import\(\s*["']node:/.test(src),
@@ -357,15 +399,20 @@ test("browser-pure core modules have zero node:* imports, zero Buffer calls, and
       `Browser-pure module ${rel} must not use CJS/Node globals or import.meta`,
     );
 
-    const relDeps = [
-      ...[...src.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+)["']/g)].map((m) => m[1]),
-      ...[...src.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)].map((m) => m[1]),
+    const depSpecs = [
+      ...[...src.matchAll(/(?:import|export)[\s\S]*?from\s+["'](\.[^"']+|@\/[^"']+)["']/g)].map((m) => m[1]),
+      ...[...src.matchAll(/import\(\s*["'](\.[^"']+|@\/[^"']+)["']\s*\)/g)].map((m) => m[1]),
     ];
-    for (const spec of relDeps) {
-      const targetAbs = resolve(dirname(entryAbs), spec);
-      const targetRel = relative(REPO_ROOT, targetAbs).split("\\").join("/");
+    for (const spec of depSpecs) {
+      let targetAbs = spec.startsWith("@/")
+        ? resolve(targetBase, "src", spec.slice(2))
+        : resolve(dirname(entryAbs), spec);
+      if (pubbugMode && !existsSync(targetAbs) && existsSync(`${targetAbs}.ts`)) {
+        targetAbs = `${targetAbs}.ts`;
+      }
+      const targetRel = relative(targetBase, targetAbs).split("\\").join("/");
       assert.ok(
-        BROWSER_PURE_FILES.has(targetRel),
+        BROWSER_PURE_FILES.has(targetRel) || (pubbugMode && ALLOWED_PUBBUG_SHARED_IMPORTS.has(targetRel)),
         `Browser-pure module ${rel} imports non-browser module ${targetRel}`,
       );
       walkBrowserDeps(targetAbs, seen);
@@ -374,7 +421,7 @@ test("browser-pure core modules have zero node:* imports, zero Buffer calls, and
   }
 
   for (const rel of BROWSER_PURE_FILES) {
-    const abs = join(REPO_ROOT, rel);
+    const abs = join(targetBase, rel);
     assert.ok(existsSync(abs), `Expected browser-pure core module ${rel} to exist`);
     walkBrowserDeps(abs);
   }
