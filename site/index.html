@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Thesis Workbench — Now Built Into PubBug Author Review</title>
-  <meta name="description" content="Thesis Workbench is now built directly into PubBug. Start a private, no-DOI pre-submission self-review in your browser at pubbug.org/author-review or run the local PubBug Dissertation Workspace app." />
-  <meta property="og:title" content="Thesis Workbench — Now Built Into PubBug Author Review" />
-  <meta property="og:description" content="Start a private, no-DOI pre-submission self-review right in your browser at pubbug.org/author-review, or run the local PubBug Dissertation Workspace app." />
+  <title>Dissertation Workspace — Check Your Dissertation Before You Submit</title>
+  <meta name="description" content="Catch statistical, table, and script errors in your dissertation before your advisor or committee does. Check drafts privately in your browser with no account or DOI needed, or run locally on your laptop." />
+  <meta property="og:title" content="Dissertation Workspace — Check Your Dissertation Before You Submit" />
+  <meta property="og:description" content="Check statistics, catch outdated tables when scripts change, inspect page evidence side by side, and export a clean Verification Report — privately in your browser or on your laptop." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://thesisworkbench.org/" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23111827'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='-apple-system,sans-serif' font-weight='700' font-size='14'>TW</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23111827'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='-apple-system,sans-serif' font-weight='700' font-size='13'>DW</text></svg>" />
   <style>
     :root {
       --bg: #fafafa;
@@ -262,6 +262,22 @@
       font-size: 13.5px;
       color: var(--muted);
     }
+
+    /* Start Browser Banner */
+    .browser-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 18px;
+    }
+    .browser-banner strong { display: block; color: var(--text); font-size: 15px; margin-bottom: 2px; }
+    .browser-banner span { font-size: 13.5px; color: var(--muted); }
 
     /* Install Box */
     .install-card {
@@ -539,18 +555,18 @@
     <div class="nav-inner">
       <div style="display:flex;align-items:center;gap:12px;">
         <a class="brand" href="#">
-          <span class="logo">TW</span>
-          <span>Thesis Workbench</span>
+          <span class="logo">DW</span>
+          <span>Dissertation Workspace</span>
         </a>
-        <span class="offline-pill"><span class="offline-dot"></span>Now Built Into PubBug</span>
+        <span class="offline-pill"><span class="offline-dot"></span>Free &middot; Private &middot; No Account</span>
       </div>
       <nav class="nav-links" aria-label="Primary">
         <a class="hide-sm" href="#video">Video</a>
-        <a class="hide-sm" href="#install">Start / CLI</a>
+        <a class="hide-sm" href="#install">Get Started</a>
         <a class="hide-sm" href="#preview">Preview</a>
         <a class="hide-sm" href="#walkthrough">Example</a>
-        <a class="hide-sm" href="https://github.com/dnncha/pubbug" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn small" href="https://pubbug.org/author-review" target="_blank" rel="noopener">Open on PubBug &rarr;</a>
+        <a class="hide-sm" href="#architecture">How It Works</a>
+        <a class="btn small" href="https://pubbug.org/author-review" target="_blank" rel="noopener">Check Your Draft &rarr;</a>
       </nav>
     </div>
   </header>
@@ -559,20 +575,20 @@
     <!-- Hero -->
     <section class="hero">
       <div class="container">
-        <div class="eyebrow">Now Built Into PubBug (<a href="https://github.com/dnncha/pubbug/pull/265" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;">PR #265</a>) · Private · No DOI Needed</div>
-        <h1>Thesis Workbench is now live inside PubBug Author Review.</h1>
+        <div class="eyebrow">Free &amp; Private · No Account or Published DOI Needed</div>
+        <h1>Catch errors in your dissertation before anyone else does.</h1>
         <p class="lead">
-          Start a private pre-submission self-review right in your browser at <strong>pubbug.org/author-review</strong> — with no install, no account, and no published DOI required. Check chapters, scripts, and linked tables on your device, or launch the matching local desktop app for full dissertation PDFs.
+          Verify every chapter, table, and analysis script in one place before you share your draft with your advisor or committee. Start privately right in your browser with nothing to install, or run the matching desktop app on your laptop for full multi-hundred-page PDFs.
         </p>
         <div class="hero-actions">
-          <a class="btn" href="https://pubbug.org/author-review" target="_blank" rel="noopener">Open Dissertation Workspace on PubBug &rarr;</a>
-          <a class="btn secondary" href="#video">Watch Updated Walkthrough</a>
-          <a class="btn secondary" href="#install">Local App &amp; CLI Commands</a>
+          <a class="btn" href="https://pubbug.org/author-review" target="_blank" rel="noopener">Check Your Draft in Browser &rarr;</a>
+          <a class="btn secondary" href="#video">Watch Walkthrough Video</a>
+          <a class="btn secondary" href="#install">Run on Your Laptop</a>
         </div>
         <div class="privacy-strip">
           <span><span class="offline-dot"></span><strong>Stays on your device</strong></span>
           <span>No account or DOI required</span>
-          <span>Browser workspace + local desktop app</span>
+          <span>Browser workspace + desktop app</span>
           <span>Optional one-click AI analysis</span>
         </div>
       </div>
@@ -582,16 +598,16 @@
     <section id="video">
       <div class="container">
         <div class="section-head centered">
-          <div class="section-label">Updated Walkthrough Video</div>
-          <h2>See the new browser &amp; local workflow in action</h2>
-          <p>Watch the full tour — from private self-review at <code>pubbug.org/author-review</code> to the local desktop app, built-in statistical checks, optional AI review, and printable PDF reports.</p>
+          <div class="section-label">Walkthrough Video</div>
+          <h2>See Dissertation Workspace in action</h2>
+          <p>Watch a full tour on a real 2026 dissertation &mdash; from private browser self-review to the desktop app, built-in statistical checks, optional AI review, and printable PDF reports.</p>
         </div>
 
         <div class="video-shell">
           <div class="video-frame">
             <iframe
               src="https://www.youtube-nocookie.com/embed/XN1xW56IzL4?rel=0"
-              title="PubBug Author Review &amp; Dissertation Workspace Walkthrough: Private Self-Review (Okusipe 2026)"
+              title="Dissertation Workspace Walkthrough: Private Self-Review (Okusipe 2026)"
               loading="lazy"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               referrerpolicy="strict-origin-when-cross-origin"
@@ -599,50 +615,57 @@
             </iframe>
           </div>
           <div class="video-caption">
-            <span>Includes chapters covering browser self-review, script portability preflight, local app, built-in checks, optional AI, and printable PDF export.</span>
+            <span>Covers private browser self-review, script checks, the desktop app, built-in statistical checks, optional AI review, and printable PDF certificates.</span>
             <a href="https://youtu.be/XN1xW56IzL4" target="_blank" rel="noopener">Watch on YouTube &rarr;</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Start in Browser or Local CLI -->
+    <!-- Start in Browser or Desktop App -->
     <section id="install">
       <div class="container">
         <div class="section-head centered">
           <div class="section-label">Two Ways to Start</div>
-          <h2>Start privately in your browser — or run locally with PubBug</h2>
-          <p>Open <a href="https://pubbug.org/author-review" target="_blank" rel="noopener"><strong>pubbug.org/author-review</strong></a> and click <strong>Dissertation workspace</strong> with zero install, or use the integrated <a href="https://github.com/dnncha/pubbug" target="_blank" rel="noopener">PubBug</a> CLI for large PDFs and repeat-run script checks.</p>
+          <h2>Start privately in your browser &mdash; or run on your laptop</h2>
+          <p>Check unpublished chapters, scripts, and linked tables right in your browser with zero install, or install the matching desktop app for full multi-hundred-page dissertation PDFs.</p>
         </div>
 
         <div class="install-card">
-          <div class="install-tabs">
-            <div class="seg-group" role="tablist" aria-label="Launch mode">
-              <button class="seg-btn active" type="button" data-os="pubbug" role="tab" aria-selected="true">PubBug Local App (Recommended)</button>
-              <button class="seg-btn" type="button" data-os="check" role="tab" aria-selected="false">One-Shot CLI Check</button>
-              <button class="seg-btn" type="button" data-os="mac" role="tab" aria-selected="false">Legacy macOS</button>
-              <button class="seg-btn" type="button" data-os="win" role="tab" aria-selected="false">Legacy Windows</button>
+          <div class="browser-banner">
+            <div>
+              <strong>Fastest: Check right in your browser (no install)</strong>
+              <span>Click <strong>Dissertation workspace</strong>, leave the DOI blank for unpublished drafts, and drop in your chapters, scripts, and tables.</span>
             </div>
-            <span style="font-size:12.5px;color:var(--subtle);" id="install-meta">Launches the local Dissertation Workspace UI on your machine (private, no DOI required).</span>
+            <a class="btn" href="https://pubbug.org/author-review" target="_blank" rel="noopener">Open Browser Workspace &rarr;</a>
+          </div>
+
+          <div class="install-tabs">
+            <div class="seg-group" role="tablist" aria-label="Laptop setup">
+              <button class="seg-btn active" type="button" data-os="mac" role="tab" aria-selected="true">macOS Desktop App</button>
+              <button class="seg-btn" type="button" data-os="win" role="tab" aria-selected="false">Windows Desktop App</button>
+              <button class="seg-btn" type="button" data-os="pubbug" role="tab" aria-selected="false">Already Have PubBug</button>
+            </div>
+            <span style="font-size:12.5px;color:var(--subtle);" id="install-meta">Requires <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js 22+</a> (free). Creates a double-clickable desktop app on your Mac.</span>
           </div>
 
           <div class="cmd-box">
-            <code id="install-cmd">pubbug dissertation app --open</code>
+            <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.sh | bash</code>
             <button class="copy-btn" type="button" id="copy-install">Copy</button>
           </div>
 
           <div class="install-notes">
             <div class="install-note">
-              <strong>1. Zero-Install Browser Self-Review</strong>
-              Visit <a href="https://pubbug.org/author-review" target="_blank" rel="noopener"><code>pubbug.org/author-review</code></a> and click <strong>Dissertation workspace</strong> to check drafts, scripts, and linked tables directly in your browser.
+              <strong>1. Start Privately in Your Browser</strong>
+              Open the browser workspace and click <strong>Dissertation workspace</strong> to check unpublished drafts, scripts, and tables with nothing to install.
             </div>
             <div class="install-note">
-              <strong>2. Full Local Desktop App</strong>
-              Run <code>pubbug dissertation app --open</code> to drop multi-hundred-page PDFs, Word, LaTeX, or Markdown files — or paste a public PDF link or DOI.
+              <strong>2. Full Dissertation Files on Your Laptop</strong>
+              Use the desktop app to drop multi-hundred-page <code>.pdf</code>, Word <code>.docx</code>, LaTeX <code>.tex</code>, or Markdown files &mdash; or paste a public PDF link or DOI.
             </div>
             <div class="install-note">
-              <strong>3. Explore Okusipe (2026) Built In</strong>
-              Try the bundled UK universities biodiversity dissertation example to see reversed ANOVA &amp; correlation catches, page crops, and optional AI checks.
+              <strong>3. Explore an Example Dissertation First</strong>
+              Open the bundled Okusipe (2026) UK biodiversity dissertation example in one click to see reversed ANOVA &amp; correlation catches, page crops, and optional AI checks.
             </div>
           </div>
         </div>
@@ -673,7 +696,7 @@
           </div>
 
           <div class="preview-stage">
-            <img id="preview-img" src="images/okusipe-01-chapters.svg" alt="Thesis Workbench Chapters board" />
+            <img id="preview-img" src="images/okusipe-01-chapters.svg" alt="Dissertation Workspace Chapters board" />
           </div>
 
           <div class="preview-caption">
@@ -729,7 +752,7 @@
           <div class="section-label">Explore an Example Dissertation</div>
           <h2>See how a real 2026 dissertation checks out</h2>
           <p>
-            Auditing Chapter 4 and Appendix 4 of <em>Okusipe (2026)</em> (UK Universities&rsquo; Biodiversity Action Plans, <code>N = 69</code>) shows how Thesis Workbench separates explained one-tailed tests from reversed ANOVA conclusions, impossible correlation p-values, and hidden Excel range-selection bugs.
+            Auditing Chapter 4 and Appendix 4 of <em>Okusipe (2026)</em> (UK Universities&rsquo; Biodiversity Action Plans, <code>N = 69</code>) shows how Dissertation Workspace separates explained one-tailed tests from reversed ANOVA conclusions, impossible correlation p-values, and hidden Excel range-selection bugs.
           </p>
         </div>
 
@@ -792,7 +815,7 @@
         <div class="section-head">
           <div class="section-label">How It Works</div>
           <h2>Built-in statistical checks + a clean workspace for your dissertation</h2>
-          <p>Thesis Workbench pairs <a href="https://github.com/dnncha/pubbug/" target="_blank" rel="noopener">PubBug</a>&rsquo;s automatic statistical checks with a chapter-by-chapter workspace and optional one-click AI analysis.</p>
+          <p>Dissertation Workspace pairs automatic statistical checks (powered by <a href="https://pubbug.org/author-review" target="_blank" rel="noopener">PubBug</a>) with a chapter-by-chapter workspace and optional one-click AI analysis.</p>
         </div>
 
         <div class="split-grid">
@@ -808,7 +831,7 @@
           </div>
           <div class="split-card">
             <span class="pill ok">Workspace + AI</span>
-            <h3>Thesis Workbench</h3>
+            <h3>Dissertation Workspace</h3>
             <ul>
               <li>Tracks every chapter, data file, and analysis script in one clean dashboard</li>
               <li>Flags outdated tables automatically whenever a script produces new numbers</li>
@@ -823,12 +846,12 @@
 
   <footer>
     <div class="container footer-inner">
-      <div><strong>Thesis Workbench</strong> &middot; Now integrated into <a href="https://pubbug.org/author-review" target="_blank" rel="noopener">PubBug Author Review</a> &middot; MIT License &middot; Copyright &copy; 2026 alectionary</div>
+      <div><strong>Dissertation Workspace</strong> &middot; Powered by <a href="https://pubbug.org/author-review" target="_blank" rel="noopener">PubBug</a> &middot; MIT License &middot; Copyright &copy; 2026 alectionary</div>
       <div class="footer-links">
-        <a href="https://pubbug.org/author-review" target="_blank" rel="noopener">Open on PubBug</a>
-        <a href="https://github.com/dnncha/pubbug" target="_blank" rel="noopener">PubBug GitHub</a>
-        <a href="https://github.com/alectionary/thesis-workbench" target="_blank" rel="noopener">Archive Repo</a>
+        <a href="https://pubbug.org/author-review" target="_blank" rel="noopener">Browser Workspace</a>
         <a href="https://youtu.be/XN1xW56IzL4" target="_blank" rel="noopener">Walkthrough Video</a>
+        <a href="https://github.com/alectionary/thesis-workbench/blob/main/docs/okusipe-2026-walkthrough.md" target="_blank" rel="noopener">Example Walkthrough</a>
+        <a href="https://github.com/dnncha/pubbug" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </footer>
@@ -836,21 +859,17 @@
   <script>
     (function () {
       const INSTALL = {
-        pubbug: {
-          cmd: "pubbug dissertation app --open",
-          meta: "Launches the integrated local Dissertation Workspace UI (from <a href=\"https://github.com/dnncha/pubbug\" target=\"_blank\" rel=\"noopener\">dnncha/pubbug</a>)."
-        },
-        check: {
-          cmd: "pubbug dissertation check ./chapter-1.pdf",
-          meta: "Instant ad hoc no-DOI statistical &amp; table check — zero config files created."
-        },
         mac: {
           cmd: "curl -fsSL https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.sh | bash",
-          meta: "Legacy standalone installer: creates <code>~/Applications/Thesis Workbench.app</code>."
+          meta: "Requires <a href=\"https://nodejs.org\" target=\"_blank\" rel=\"noopener\">Node.js 22+</a> (free). Creates a double-clickable desktop app on your Mac."
         },
         win: {
           cmd: "irm https://raw.githubusercontent.com/alectionary/thesis-workbench/main/install.ps1 | iex",
-          meta: "Legacy standalone installer: creates a double-clickable Desktop shortcut."
+          meta: "Requires <a href=\"https://nodejs.org\" target=\"_blank\" rel=\"noopener\">Node.js 22+</a> (free). Creates a double-clickable Desktop shortcut on Windows."
+        },
+        pubbug: {
+          cmd: "pubbug dissertation app --open",
+          meta: "Launches the local Dissertation Workspace directly on your computer (private, no DOI required)."
         }
       };
 
