@@ -3,7 +3,7 @@
 **Audience:** Graduate students verifying an in-progress dissertation or thesis, and researchers learning quantitative verification workflows.  
 **Example Dissertation:** Obafemi McArthur Okusipe (2026), *Assessment of United Kingdom Universities’ Biodiversity Action Plans* (Ph.D. dissertation, University of Surrey; DOI [`10.15126/thesis.902434`](https://doi.org/10.15126/thesis.902434)).  
 **Runnable Workspace:** [`examples/okusipe-2026`](../examples/okusipe-2026)  
-**Video Walkthrough:** [Watch on YouTube (`youtu.be/Tz7bDUMsOhA`)](https://youtu.be/Tz7bDUMsOhA)
+**Video Walkthrough:** [Watch on YouTube (`youtu.be/XN1xW56IzL4`)](https://youtu.be/XN1xW56IzL4)
 
 ---
 

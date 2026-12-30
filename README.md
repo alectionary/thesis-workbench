@@ -1,11 +1,16 @@
 # Thesis Workbench
 
+> **Now integrated into PubBug ([dnncha/pubbug#265](https://github.com/dnncha/pubbug/pull/265))!**
+> - **Browser self-review (private, no install, no DOI required):** [**pubbug.org/author-review**](https://pubbug.org/author-review) → click **Dissertation workspace**
+> - **Local desktop app & CLI:** `pubbug dissertation app --open` or `pubbug dissertation check ./chapter-1.pdf` in [github.com/dnncha/pubbug](https://github.com/dnncha/pubbug)
+> - **Updated Walkthrough Video:** [**Watch on YouTube (Okusipe 2026)**](https://youtu.be/XN1xW56IzL4)
+
 Verify every chapter of your dissertation in one place. Check statistics, tables, and sample sizes automatically on your laptop, get alerted when an analysis script changes an output table, run deeper checks with your AI assistant in one click, and export a clean Verification Report.
 
 ![Thesis Workbench Chapters Board](docs/images/01-chapters.svg)
 
 > **Guides & Walkthroughs:**
-> - [**Watch the 5-Minute Walkthrough Video (Okusipe 2026)**](https://youtu.be/Tz7bDUMsOhA)
+> - [**Watch the Updated Walkthrough Video (Okusipe 2026)**](https://youtu.be/XN1xW56IzL4)
 > - [**Explore an Example Dissertation: Full Okusipe (2026) Walkthrough**](docs/okusipe-2026-walkthrough.md)
 > - [In-Progress Draft Walkthrough](docs/walkthrough.md)
 > - [Related Open-Source Projects](docs/peer-projects.md)
